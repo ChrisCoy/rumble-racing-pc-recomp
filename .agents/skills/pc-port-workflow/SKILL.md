@@ -1,31 +1,24 @@
 ---
 name: pc-port-workflow
-description: Build, develop, and debug the Rumble Racing native PC port using the verified C decompilation in ps2-decomp/ (submodule), the CMake PC HAL in src/ + include/rr/, the R5900/VU0/IPU oracle in ps2-decomp/ps2tr/, and the Three-MCP stack (ghydra, pcsx2, rea). Use for any native PC port implementation, HAL backend, x64 compatibility layer, or oracle-driven debugging task.
+description: Build, develop, and debug the Rumble Racing portable native port (PC / Web / Multiplayer) by directly porting verified C from ps2-decomp/ into src/game/ and src/engine/ over a thin src/platform/ layer, validated against the R5900/VU0/IPU oracle in ps2-decomp/ps2tr/ and Three-MCP (ghydra, pcsx2, rea).
 ---
 
-# Rumble Racing Native PC Port Workflow
+# Rumble Racing Native Port Workflow
 
 ## Architecture Summary
-- **Decompiled C source (submodule):** `ps2-decomp/src/{sdk,engine,game}/` (2,172 verified functions) + `ps2-decomp/include/` + `ps2-decomp/symbols/`.
-- **Native PC Runtime / HAL:** `CMakeLists.txt`, `include/rr/hal/`, `include/rr/compat/`, `src/hal/`, `src/main.cpp`, `tests/`.
-- **Reference Docs:** `docs/ARCHITECTURE.md`, `docs/WORKFLOW.md`, `docs/ps2-hardware-notes.md`, and `ps2-decomp/docs/TOOLS_OVERVIEW.md`.
+- **Reference & Oracle (submodule):** `ps2-decomp/src/{sdk,engine,game}/` (2,172 verified PS2 functions) + `ps2-decomp/ps2tr/` + `ps2-decomp/symbols/`.
+- **Native Port Codebase:** `src/game/`, `src/engine/`, `src/platform/`, `include/rr/platform/`, `src/main.cpp`, `tests/`.
+- **Docs:** `docs/ARCHITECTURE.md`, `docs/WORKFLOW.md`, `docs/ps2-hardware-notes.md`, and `ps2-decomp/docs/TOOLS_OVERVIEW.md`.
 
-## Build & Test Loop (PC Port)
+## Build & Test Loop
 ```powershell
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Oracle & Submodule Verification (`ps2-decomp/`)
-Always run `ps2-decomp` tools from inside `ps2-decomp/` with `ps2-decomp/.venv/Scripts/python`:
-- Offline interpreter & ABI suite: `tests/run_tests.py`
-- Differential test against retail samples: `tools/difftest.py replay <ADDR>` / `vary <ADDR>` / `tree <CALLER> --bisect`
-- Readability binary-neutral check: `tools/readable.py verify --changed`
-- Full PS2 ELF / ISO build: `tools/build_full_elf.py`, `tools/build_iso.py`
-
-## Porting Principles
-1. **Replace SDK boundaries, don't emulate IOP instructions:** Intercept clean C SDK/engine entry points (`sceCd*`, `scePad*`, `sceGs*`, `sceMpeg*`, `sceIpu*`, audio RPCs) and route them to `src/hal/`.
-2. **Preserve PS2 bit-exactness in `ps2-decomp/`:** Never break `ps2-decomp` PS2 compilation or `difftest.py` parity when adding PC compatibility hooks.
-3. **Validate behavior against ground truth:** Compare PC port outputs against `ps2-decomp/ps2tr/` recorded states, live `PCSX2-MCP`, and `ps2-decomp/mods/debug_sandbox/`.
+## Porting Principles (Option A — Direct Source Port)
+1. **No PS2 hardware emulation:** Replace high-level engine/SDK boundaries directly (modern rendering, audio, input, BYOD file loading) instead of emulating EE RAM, DMAC, GIF/VIF, VU1, or IOP.
+2. **Design for PC, Web (Emscripten/WASM), and Multiplayer:** Use portable C/C++ types, avoid hardcoded 32-bit addresses, keep simulation state (`src/game/`) decoupled from platform I/O (`src/platform/`), and keep player input abstract (`ControllerState`).
+3. **Validate against ground truth:** When porting physics, AI, stunts, or asset parsers, cross-check against `ps2-decomp/ps2tr/` (`tools/difftest.py`), live `PCSX2-MCP`, and `ps2-decomp/mods/debug_sandbox/`.
 4. **Strict BYOD:** Never commit anything from `ps2gamefiles/` or `local/`.

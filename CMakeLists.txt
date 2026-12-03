@@ -7,46 +7,43 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(RR_BUILD_TESTS "Build PC runtime/HAL unit and regression tests" ON)
-
-# Path to the verified PS2 C decompilation submodule
-set(RR_PS2_DECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp" CACHE PATH "Path to rumble-racing-ps2-decomp submodule")
+option(RR_BUILD_TESTS "Build platform/game unit and regression tests" ON)
 
 # -----------------------------------------------------------------------------
-# PC Runtime / HAL Library
+# Portable Platform Layer (Desktop today; Emscripten/WebAssembly ready)
 # -----------------------------------------------------------------------------
-add_library(rr_runtime STATIC
-    src/hal/runtime.cpp
+add_library(rr_platform STATIC
+    src/platform/platform.cpp
 )
 
-target_include_directories(rr_runtime
+target_include_directories(rr_platform
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
 if(MSVC)
-    target_compile_options(rr_runtime PRIVATE /W4)
+    target_compile_options(rr_platform PRIVATE /W4)
 else()
-    target_compile_options(rr_runtime PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(rr_platform PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # -----------------------------------------------------------------------------
-# Native PC Port Executable
+# Native PC Port Executable (src/engine/ and src/game/ will be added here)
 # -----------------------------------------------------------------------------
 add_executable(rumble_racing_pc
     src/main.cpp
 )
 
-target_link_libraries(rumble_racing_pc PRIVATE rr_runtime)
+target_link_libraries(rumble_racing_pc PRIVATE rr_platform)
 
 # -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
 if(RR_BUILD_TESTS)
     enable_testing()
-    add_executable(rr_runtime_tests
-        tests/test_runtime_smoke.cpp
+    add_executable(rr_platform_tests
+        tests/test_platform_smoke.cpp
     )
-    target_link_libraries(rr_runtime_tests PRIVATE rr_runtime)
-    add_test(NAME rr_runtime_smoke COMMAND rr_runtime_tests)
+    target_link_libraries(rr_platform_tests PRIVATE rr_platform)
+    add_test(NAME rr_platform_smoke COMMAND rr_platform_tests)
 endif()
