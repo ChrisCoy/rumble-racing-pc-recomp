@@ -24,8 +24,8 @@ This repository contains **zero** copyrighted game assets, disc images, extracte
 
 ```powershell
 # 1. Clone with submodule
-git clone --recursive <repo-url>
-cd rumble-racing-recomp
+git clone --recursive https://github.com/ChrisCoy/rumble-racing-pc-recomp.git
+cd rumble-racing-pc-recomp
 
 # 2. Configure, build, and run runtime smoke tests
 cmake -S . -B build -G Ninja
@@ -38,4 +38,4 @@ ctest --test-dir build --output-on-failure
 
 ## Verification & Reference Oracle
 
-All tooling from the PS2 decompilation repository — including the R5900/VU0/IPU interpreter, `difftest.py`, `readable.py`, static ABI auditors, and the Debug Sandbox Arena — is documented in [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](ps2-decomp/docs/TOOLS_OVERVIEW.md).
+All tooling from the PS2 decompilation repository — including the R5900/VU0/IPU interpreter, `difftest.py`, `readable.py`, static ABI auditors, and the Debug Sandbox Arena — is documented in [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp/blob/main/docs/TOOLS_OVERVIEW.md).

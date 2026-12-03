@@ -23,7 +23,7 @@ Run the executable (pointing to your local extracted disc directory):
 
 ## 3. Using `ps2-decomp` Tools & Oracle
 
-Read [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](../ps2-decomp/docs/TOOLS_OVERVIEW.md) for the complete decision matrix and CLI flags. Always run `ps2-decomp` tools with working directory `ps2-decomp/` and its `.venv`:
+Read [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp/blob/main/docs/TOOLS_OVERVIEW.md) for the complete decision matrix and CLI flags. Always run `ps2-decomp` tools with working directory `ps2-decomp/` and its `.venv`:
 
 ```powershell
 # Setup venv (first time)

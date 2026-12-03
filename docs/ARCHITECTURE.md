@@ -2,7 +2,7 @@
 
 ## Core Shift: Verified Decompiled C Instead of Mechanical Recompilation
 
-This repository builds a **native PC port** of *Rumble Racing* (PS2, NTSC-U `SLUS_201.74`) directly on top of the verified, human-readable C decompilation maintained in the [`ps2-decomp/`](../ps2-decomp/) Git submodule (`https://github.com/ChrisCoy/rumble-racing-ps2-decomp`).
+This repository builds a **native PC port** of *Rumble Racing* (PS2, NTSC-U `SLUS_201.74`) directly on top of the verified, human-readable C decompilation maintained in the [`ps2-decomp/`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp) Git submodule.
 
 Rather than mechanically lifting raw MIPS R5900 disassembly into giant C++ switch/register files, the port consumes clean, subsystem-organized C code:
 

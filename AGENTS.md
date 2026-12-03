@@ -6,7 +6,7 @@ This repository is the **native PC port** of *Rumble Racing* (PS2, `SLUS_201.74`
 1. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Native PC port layers & HAL design
 2. [`docs/WORKFLOW.md`](docs/WORKFLOW.md) — CMake build, `ps2-decomp` oracle usage, and Three-MCP workflow
 3. [`docs/ps2-hardware-notes.md`](docs/ps2-hardware-notes.md) — Retail `SLUS_201.74` hardware/FMV/IPU/SIF notes
-4. [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](ps2-decomp/docs/TOOLS_OVERVIEW.md) — Complete CLI matrix for all decomp, oracle (`ps2tr/`), audit, and sandbox tools
+4. [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp/blob/main/docs/TOOLS_OVERVIEW.md) — Complete CLI matrix for all decomp, oracle (`ps2tr/`), audit, and sandbox tools
 
 ## Quick Rules
 - **BYOD:** Never commit files from `ps2gamefiles/` or `local/`, nor any disc image, ELF, IRX, BIOS, or build artifact.
