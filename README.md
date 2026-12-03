@@ -1,5 +1,9 @@
 # Rumble Racing — Native Port (PC / Web / Multiplayer)
 
+> [!WARNING]
+> **Early Work in Progress (WIP) — Not Playable Yet.**
+> This repository is in its initial clean-slate setup phase. The verified PS2 C decompilation is complete in the [`ps2-decomp/`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp) submodule, and porting the engine, rendering, audio, and game subsystems to native PC (with future Web/WASM and Multiplayer support) is actively starting here.
+
 A clean-slate, portable native port of *Rumble Racing* (PS2, NTSC-U `SLUS_201.74`) built by directly porting the verified, human-readable C decompilation from [`rumble-racing-ps2-decomp`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp) (included as the `ps2-decomp/` Git submodule for reference and oracle verification).
 
 Designed from day one without PS2 hardware emulation overhead — targeting **native PC first**, with clean architecture for future **Web (WebAssembly/Emscripten)** and **Multiplayer** support.
