@@ -1,0 +1,69 @@
+# =============================================================================
+# Rumble Racing PC Port — Strict BYOD .gitignore
+# Never commit game discs, extracted assets, ELFs, IRXs, BIOS, or build outputs.
+# =============================================================================
+
+# --- Local game files & personal artifacts (BYOD) ---
+ps2gamefiles/
+local/
+mc0/
+mc1/
+*.bin
+*.cue
+*.iso
+*.chd
+*.elf
+*.irx
+*.IRX
+*.p2s
+*.srm
+SLUS_201.74*
+*.LSC
+*.FLM
+*.TRK
+*.AV
+*.PS2
+*.OVL
+
+# --- Build & CMake ---
+build/
+build*/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.a
+*.dll
+*.so
+*.dylib
+*.exe
+
+# --- Python / tooling ---
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# --- Logs, captures & editor junk ---
+*.log
+ps2_log.txt
+imgui.ini
+*.png
+*.bmp
+*.wav
+*.dmp
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
+*.user
+*.suo
+
+# --- Temporary legacy empty dir if held open by another shell ---
+ps2-code-recomp-translation/

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "ghydra": {
+      "command": "C:\\Python314\\python.exe",
+      "args": [
+        "D:\\programas\\GhydraMCP\\bridge_mcp_hydra.py"
+      ]
+    },
+    "pcsx2": {
+      "command": "node",
+      "args": [
+        "D:\\programas\\PCSX2-MCP\\pcsx2-mcp-server\\dist\\index.js"
+      ]
+    }
+  }
+}

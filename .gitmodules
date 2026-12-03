@@ -1,0 +1,3 @@
+[submodule "ps2-decomp"]
+	path = ps2-decomp
+	url = https://github.com/ChrisCoy/rumble-racing-ps2-decomp.git

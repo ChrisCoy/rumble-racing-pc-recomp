@@ -1,0 +1,56 @@
+# Development Workflow
+
+## 1. Prerequisites
+
+- **C++20 / C11 toolchain + CMake >= 3.24** (Ninja + `clang-cl` or MSVC on Windows)
+- **Git with submodules** (`git submodule update --init --recursive`)
+- **Your own legal copy** of *Rumble Racing* (USA, `SLUS_201.74`) placed in `ps2gamefiles/` (gitignored, never committed)
+- *(Optional, for running `ps2-decomp` verification tools)* Python 3.11+ venv in `ps2-decomp/.venv` and `ps2dev` R5900 GCC configured in `ps2-decomp/config.toml`
+
+## 2. Building the PC Port
+
+```powershell
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Run the executable (pointing to your local extracted disc directory):
+
+```powershell
+.\build\rumble_racing_pc.exe --disc-dir .\ps2gamefiles\extracted
+```
+
+## 3. Using `ps2-decomp` Tools & Oracle
+
+Read [`ps2-decomp/docs/TOOLS_OVERVIEW.md`](../ps2-decomp/docs/TOOLS_OVERVIEW.md) for the complete decision matrix and CLI flags. Always run `ps2-decomp` tools with working directory `ps2-decomp/` and its `.venv`:
+
+```powershell
+# Setup venv (first time)
+python -m venv ps2-decomp\.venv
+.\ps2-decomp\.venv\Scripts\pip install -r ps2-decomp\requirements.txt
+
+# Offline test suite (R5900/VU0/IPU interpreter + ABI invariants)
+Push-Location ps2-decomp
+.\.venv\Scripts\python tests\run_tests.py
+
+# Single-function differential test against recorded retail states
+.\.venv\Scripts\python tools\difftest.py replay 0012B190 --show 20
+
+# Verify readability edits are binary-neutral
+.\.venv\Scripts\python tools\readable.py verify --changed
+Pop-Location
+```
+
+## 4. Three-MCP Debugging Stack
+
+| MCP Server | Role in the New Architecture |
+|---|---|
+| **`ghydra`** (`GhydraMCP`, Ghidra 11.4.2 + EmotionEngine) | Static analysis of `SLUS_201.74`, cross-checking data tables, structs, VU1 microcode (`gVu1_code`), and IRX modules |
+| **`pcsx2`** (`PCSX2-MCP`) | Live PS2 ground-truth oracle for EE/FPR/VU1/GS state, RAM diffs, and running `ps2-decomp/mods/debug_sandbox/` |
+| **`rea`** (`rea-agents`, Frida + Ghidra 12.1.4 Windows PE) | Runtime instrumentation of the native PC executable (`build/rumble_racing_pc.exe`) via Frida (`tools/rea/frida/`), offline PE/ELF/IRX inspection, and evidence bundles |
+
+## 5. Keeping the Submodule Clean
+
+- Do **not** commit local paths (`ps2-decomp/config.toml`), `ps2-decomp/work/`, or `.venv/` inside the submodule.
+- When updating `ps2-decomp` upstream, commit/push inside `ps2-decomp/` first, then commit the updated submodule pointer in the parent repo.
