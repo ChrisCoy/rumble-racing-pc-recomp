@@ -129,17 +129,34 @@ A interface deve ser orientada a **handles opacos** e **estados explícitos**, f
 
 | # | Desafio no `ps2-decomp/` | Solução no Port Nativo |
 |---|---|---|
-| **1** | **Ponteiros 32-bit e `_Static_assert(sizeof(void*) == 4)`** em structs como `Actor`, `O3dPart`, `ObfNode`, `ResNode`, `SceneView` | **Separar estritamente formato binário de disco vs. struct em memória.** Leitores de arquivo (`BinaryReader`) decodificam offsets `uint32_t` do disco e populam structs C++ nativos com ponteiros 64-bit reais (e `std::vector`/arenas). Nunca fazer `reinterpret_cast` direto de buffer de arquivo para struct com ponteiros. |
-| **2** | **Acesso global via `$gp` (`GP32(off)`) e 7.700+ referências `D_XXXXXXXX`** | Agrupar globais por domínio em structs de contexto explícitos (`GameContext`, `RaceContext`, `SceneMgr`, `TextManager`, `AudioEngine`). Elimina endereços fixos e torna o estado **resetável e serializável** (essencial para Web e Multiplayer). |
+| **1** | **Ponteiros 32-bit e `_Static_assert(sizeof(void*) == 4)`** em structs como `Actor`, `O3dPart`, `ObfNode`, `ResNode`, `SceneView` | **Estratégia híbrida (Strangler Fig):** na **engine/assets** (`txf`, `obf`, `o3d`, `SceneMgr`, `AudioEngine`), nascer 100% nativo em 64-bit com `BinaryReader` desde o dia 1. No **miolo de `src/game/`** (~60k linhas), usar inicialmente uma **camada de transição (`rr_compat.h` + arena contígua de 32–64 MB)** com offsets relativos `uint32_t` e tabela de IDs para callbacks, permitindo colocar o jogo rodando rápido e refatorar módulo por módulo ao vivo (ver Seção 3.1). |
+| **2** | **Acesso global via `$gp` (`GP32(off)`) e 7.700+ referências `D_XXXXXXXX`** | Na fase de transição, `GP32(off)` e `D_XXXXXXXX` mapeiam para offsets em um bloco contíguo dentro da arena nativa (**zero endereço fixo de EE RAM**, funciona em x64 e WASM). Gradualmente, são migrados para structs de contexto explícitos (`GameContext`, `RaceContext`, `SceneMgr`, `TextManager`, `AudioEngine`). |
 | **3** | **Pacotes GIF/VIF/DMA (`GsOtMgr`, `O3dPacket`, `RenderState`)** | Interceptar na fronteira de **carregamento de assets** (`txf_load`, `obf_load_tree`, `o3d_parse_chunks`) e na **submissão de cena** (`race_render_frame`). Converter pacotes `O3dPacket` em `MeshHandle` na carga; substituir `GsOtMgr` por Z-buffer + fila de transparência. |
 | **4** | **Microcódigo VU1 (`gVu1_code`)** | Usar o MCP **`ghydra`** para inspecionar as rotinas de `gVu1_code` (transformação, iluminação direcional/ambiente, reflexo especular/env-map dos carros) e portar a matemática diretamente para os shaders GLSL. |
 | **5** | **Áudio IOP (`AUDIO.IRX`) + SPU2 ADPCM (VAG) + `.AV`/`.AV2`** | Substituir `audio_iop_*` pelo mixer nativo sobre `miniaudio`. Implementar o decodificador SPU2 ADPCM 4-bit (algoritmo padrão de 16 bytes → 28 amostras PCM, ~60 linhas de C). Usar **`ghydra`** em `AUDIO.IRX` para confirmar os opcodes RPC de pitch de motor e streaming. |
+
+### 3.1 Camada de Transição para `src/game/` (Padrão *Strangler Fig*)
+
+Para evitar semanas de reescrita manual "no escuro" nos ~772 arquivos de `src/game/` antes de ter algo jogável, adotamos uma **camada fina de compatibilidade de memória** (`include/rr/compat/rr_compat.h`) — **sem nenhuma emulação de hardware de PS2**:
+
+1. **Arena Contígua Nativa (32–64 MB):**
+   - Todo "ponteiro legado" `u32` usado por funções ainda não refatoradas de `src/game/` representa um **offset relativo** dentro de uma arena nativa alocada na heap (`g_rr_arena + off`), compatível com Windows x64, Linux, macOS e Emscripten/WASM.
+   - Leituras e escritas em offsets crus (`*(u32*)(ptr + 0x2c)`) passam por helpers portáteis sem UB (`rr_read_u32`, `rr_write_f32`, `rr_ptr<T>(off)`), que o compilador otimiza para uma única instrução `mov`.
+   - `GP32(off)` e globais `D_XXXXXXXX` apontam para regiões nomeadas dentro desse mesmo bloco contíguo (zero endereços fixos do PS2).
+2. **Tabela de Callbacks (`rr_fn_id`):**
+   - Como ponteiros de função têm 8 bytes em 64-bit, campos de callback dentro de structs legados (`Actor.class_fn`, `PhysBody.step_fn`, `ResNode.handler`) armazenam um `uint32_t` que indexa uma tabela estática de ponteiros de função nativos.
+3. **Disciplina de Fronteira (Não Espalhar):**
+   - `src/platform/` e a nova `src/engine/` (`video`, `audio`, `input`, `media`, `txf`/`o3d`/`obf`, `SceneMgr`, `TextManager`) **nascem 100% nativas em C++20**, sem usar a arena legada.
+   - Conforme o jogo já estiver rodando e jogável, cada subsistema de `src/game/` é gradualmente convertido para structs C++ nativos limpos e validado ao vivo contra o oráculo.
+   - **Bônus para Multiplayer / Replay:** manter o estado legado em uma arena contígua facilita snapshots e rollback determinístico desde cedo.
 
 ---
 
 ## 4. Roadmap de Migração em Fases (M0 a M7)
 
 A estratégia é **vertical e incremental**: chegar a resultados visuais e jogáveis o mais cedo possível, validando cada subsistema contra o oráculo (`ps2-decomp/ps2tr/` e `PCSX2-MCP`).
+
+> **Atalho para Jogável Rápido:** após a **M1**, podemos executar a **M3** antes da **M2** (com uma flag `--quick-race` entrando direto em `SE1.TRK`) para ter um carro dirigível com física real antes mesmo de portar todos os menus e FMVs.
 
 ### Fase M0 — Fundação da Plataforma (Raylib + Miniaudio + CMake)
 - **Objetivo:** Montar a camada `rr::platform` funcional e isolada.
