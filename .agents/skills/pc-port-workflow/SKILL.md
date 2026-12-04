@@ -5,6 +5,24 @@ description: Build, develop, and debug the Rumble Racing portable native port (P
 
 # Rumble Racing Native Port Workflow
 
+Invoking this skill means: **start or resume the recomp**. Do not just summarize; follow the Boot protocol and then work.
+
+## Boot (every session — mandatory)
+1. Read `memory/NEXT.md` (current phase, last step, next step, blockers, decisions already taken).
+2. Read `memory/progress.md` (phase checklist) and the tail of `memory/journal.md`.
+3. Read `memory/lessons.md`, and `docs/MIGRATION_PLAN.md` (only the sections for the current phase + Sections 2–3 on first run).
+4. Run `git status -s` and `git log --oneline -5` to confirm the repo matches the memory (if not, trust git, fix the memory).
+5. Tell the user in 2–3 lines: current phase, what you will do now. Then execute the "Next step" from `NEXT.md` without asking, unless a blocker/open question exists.
+
+## Loop
+- Work in small verifiable increments: build (`cmake --build build`), `ctest`, validate against the oracle when touching physics/AI/asset parsing.
+- After each meaningful milestone: tick the item in `memory/progress.md`, record reusable findings in `memory/lessons.md`, commit code + memory together.
+
+## End of session (mandatory, also when the user stops mid-task)
+1. Rewrite `memory/NEXT.md`: phase, last step, next step (concrete, actionable), open questions.
+2. Append one line to `memory/journal.md` (`date | phase | done | commit | next`).
+3. Update `memory/progress.md` checkboxes. Commit the `memory/` changes with the work. Never delete `memory/`.
+
 ## Architecture Summary
 - **Reference & Oracle (submodule):** `ps2-decomp/src/{sdk,engine,game}/` (2,172 verified PS2 functions) + `ps2-decomp/ps2tr/` + `ps2-decomp/symbols/`.
 - **Native Port Codebase:** `src/game/`, `src/engine/`, `src/platform/`, `include/rr/platform/`, `src/main.cpp`, `tests/`.

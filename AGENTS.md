@@ -3,6 +3,7 @@
 This repository is a **portable native port** (PC first, designed for future Web/WASM and Multiplayer) of *Rumble Racing* (PS2, `SLUS_201.74`), built by directly porting the verified C decompilation from the `ps2-decomp/` Git submodule (`https://github.com/ChrisCoy/rumble-racing-ps2-decomp`).
 
 ## First Reads
+0. [`memory/NEXT.md`](memory/NEXT.md) — **resume point** (current phase / last step / next step); then `memory/progress.md`, tail of `memory/journal.md`, `memory/lessons.md`. Full plan: [`docs/MIGRATION_PLAN.md`](docs/MIGRATION_PLAN.md). Update these at the end of every session (see skill `pc-port-workflow`).
 1. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Direct native port design (no PS2 hardware emulation; PC/Web/Multiplayer friendly)
 2. [`docs/WORKFLOW.md`](docs/WORKFLOW.md) — CMake build, `ps2-decomp` oracle usage, and Three-MCP workflow
 3. [`docs/ps2-hardware-notes.md`](docs/ps2-hardware-notes.md) — Retail `SLUS_201.74` asset/FMV/disc format notes

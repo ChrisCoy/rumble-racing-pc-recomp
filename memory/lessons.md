@@ -1,0 +1,16 @@
+# Lessons & Reusable Knowledge
+
+Append short, concrete facts discovered while porting (struct layouts, format quirks, build gotchas, oracle tricks). Date each entry. Read before starting work; do not duplicate what is already in `docs/`.
+
+## Codebase facts (from initial analysis, 2026-12-03)
+- Main loop: `game_main` -> `engine_init` -> `game_main_loop` (frontend/race alternate) -> `engine_shutdown`. Race frame pipeline: `res_dispatch_chunks` -> `race_select_frame_buffers` -> `race_update_timing_and_pause` -> `race_sim_update_frame` -> `race_render_frame` -> `race_present_and_profile_frame` -> `race_check_pause_and_finish`.
+- Most `__asm__` in `ps2-decomp/src/game/` are register-pinning hints (`register u32 x __asm__("$16")`) for byte-exact GCC output; drop them in the port. VU0 math helpers are pure C in `ps2-decomp/include/ps2types.h` (`ps2_vmul_mat4x4`, `ps2_vinv_mat4x4`, `ps2_vcross_norm`, `ps2_rsqrt_div_rz`).
+- Headers in `ps2-decomp/include/` are types-only with `_Static_assert(sizeof(void*)==4)` and exact offsets; use them as the on-disk/legacy layout reference, not as native structs.
+- Never `reinterpret_cast` a file buffer to a struct containing pointers; decode offsets explicitly (or go through the `rr_compat` arena).
+- GS colour: 128 == 1.0 (overbright to ~2.0); `SceneMgr` has max 2 views (split-screen AND mirror cam); `GsOtMgr` depth-bin OT is replaced by Z-buffer + sorted transparent queue.
+- `.FLM` = EA `2GPM` chunks wrapping MPEG-2 (0x40-byte header, 4032-byte payload) — see `docs/ps2-hardware-notes.md`.
+
+## Process rules
+- Keep `raylib.h`/`rlgl.h` out of everything except `src/platform/raylib/`.
+- Never commit `ps2gamefiles/`, `local/`, assets, ELF/IRX, build output (BYOD).
+- Update `memory/NEXT.md`, `memory/progress.md`, `memory/journal.md` at the end of every session and commit them with the code.

@@ -1,0 +1,50 @@
+# Progress Checklist (source of truth for phase status)
+
+Mark `[x]` when done and validated; add the date/commit in parentheses. Details of each phase: `docs/MIGRATION_PLAN.md` Section 4.
+
+## M0 — Platform Foundation
+- [ ] Raylib integrated via CMake (`RR_VIDEO_BACKEND=RAYLIB`)
+- [ ] `miniaudio.h` vendored in `third_party/miniaudio/`
+- [ ] `include/rr/platform/{video,audio,input,fs,media,time}.h` expanded (opaque handles)
+- [ ] `src/platform/raylib/{video_raylib,input_raylib}.cpp`
+- [ ] `src/platform/miniaudio/audio_miniaudio.cpp`
+- [ ] `src/platform/common/{fs_native,time_native}.cpp` (PS2 path normalization, case-insensitive)
+- [ ] Base GLSL shader (PS2 color scale, alpha test, fog, blend modes)
+- [ ] Done criteria: window 1280x720@60, cube + quad + RenderTarget, test tone, input, `--disc-dir` check
+
+## M1 — Asset pipeline & 3D viewer
+- [ ] 4CC chunk dispatcher (native 64-bit)
+- [ ] `txf`/`txf2` decoder (PSMT4/8/4HL/4HH/CT32, deswizzle, CLUT -> RGBA8, mips)
+- [ ] `obf`/`o3d`/`o3da` parsers, `.TRK` loader
+- [ ] `--viewer <file>` free-fly camera
+- [ ] Done criteria: car + `SE1.TRK` rendered correctly
+
+## M3 — Physics, track, drivable car (fast path, before M2)
+- [ ] `rr_compat.h` arena + `rr_fn_id` table
+- [ ] `engine/math`, `game/physics`, `game/track`, `game/car`, `game/camera`
+- [ ] `--quick-race` flag
+- [ ] Oracle validation (`difftest.py`, PCSX2)
+- [ ] Done criteria: drive a car on `SE1.TRK`
+
+## M2 — Boot, media (FFmpeg), text, frontend
+- [ ] `media_ffmpeg.cpp` (`.FLM` 2GPM strip + `.LSC`)
+- [ ] `engine/graphics/text`, `game/frontend`, `game/ui`
+- [ ] Local saves replacing memcard
+
+## M4 — Race loop, AI, actors, HUD, split-screen
+- [ ] `game/race`, `ai`, `actor`, `script`, `replay`, `hud`, `minimap`
+- [ ] Mirror cam + 2P split-screen via RenderTargets
+
+## M5 — FX, particles, shadows, VU1 shaders
+- [ ] `engine/graphics/fx`, `decal`, `shadow`, `prim`
+- [ ] `gVu1_code` analysed (ghydra) and ported to GLSL
+- [ ] Widescreen / HD
+
+## M6 — Native audio
+- [ ] SPU2 ADPCM (VAG) decoder, `Cvkh/Cvkb/Cshd/Ceng` loaders
+- [ ] 64-channel 3D mixer, RPM pitch, `.AV/.AV2` streaming
+
+## M7 — Web/WASM, multiplayer, alt backends
+- [ ] Emscripten build
+- [ ] Netcode (lockstep/rollback)
+- [ ] Optional SDL3 backend
