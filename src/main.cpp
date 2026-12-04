@@ -1,20 +1,53 @@
 #include "rr/platform/audio.h"
 #include "rr/platform/fs.h"
 #include "rr/platform/input.h"
+#include "rr/platform/time.h"
 #include "rr/platform/video.h"
 
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <string_view>
+#include <vector>
+
+namespace {
+
+// 8x8 checkerboard used as the texture/RenderTarget preview content.
+std::vector<uint8_t> make_checker() {
+    std::vector<uint8_t> px(64 * 64 * 4);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const bool on = ((x / 8) + (y / 8)) & 1;
+            uint8_t* p = &px[(y * 64 + x) * 4];
+            p[0] = on ? 240 : 40;
+            p[1] = on ? 200 : 40;
+            p[2] = on ? 60 : 90;
+            p[3] = 255;
+        }
+    }
+    return px;
+}
+
+} // namespace
 
 int main(int argc, char** argv) {
     std::filesystem::path disc_dir;
+    bool demo = false;
+    int demo_frames = -1; // unlimited
+    bool hidden = false;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
         if (arg == "--disc-dir" && i + 1 < argc) {
             disc_dir = argv[++i];
+        } else if (arg == "--platform-demo") {
+            demo = true;
+        } else if (arg == "--demo-frames" && i + 1 < argc) {
+            demo_frames = std::atoi(argv[++i]);
+        } else if (arg == "--hidden") {
+            hidden = true;
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: rumble_racing_pc [--disc-dir <path-to-extracted-disc>]\n";
+            std::cout << "Usage: rumble_racing_pc [--disc-dir <extracted-disc>] [--platform-demo]\n"
+                         "                        [--demo-frames N] [--hidden]\n";
             return 0;
         }
     }
@@ -26,20 +59,66 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::cout << "[rr] Mounted BYOD disc directory: " << disc_dir << "\n";
+        for (const char* f : {"\\SLUS_201.74;1", "\\DATA\\LOCSE\\SE1.TRK;1"}) {
+            std::cout << "[rr]   " << f << (fs.exists(f) ? " : found\n" : " : MISSING\n");
+        }
     } else {
-        std::cout << "[rr] Portable native port skeleton initialized (no --disc-dir supplied).\n";
+        std::cout << "[rr] No --disc-dir supplied.\n";
+    }
+
+    if (!demo) {
+        return 0;
     }
 
     rr::platform::Video video;
     rr::platform::Audio audio;
     rr::platform::Input input;
 
-    video.init({});
-    audio.init(48000);
+    rr::platform::VideoConfig vcfg;
+    vcfg.hidden = hidden;
+    if (!video.init(vcfg)) {
+        std::cerr << "[rr] video init failed\n";
+        return 1;
+    }
+    if (!audio.init(48000)) {
+        std::cerr << "[rr] audio init failed (continuing silent)\n";
+    } else {
+        audio.play_test_tone(440.0f);
+    }
     input.init();
 
-    // TODO: Wire ported engine/game loop (src/engine/, src/game/) here.
+    const auto checker = make_checker();
+    const auto tex = video.create_texture_rgba8(64, 64, checker.data());
+    const auto rt = video.create_render_target(256, 256);
 
+    const double t0 = rr::platform::time_now_seconds();
+    int frame = 0;
+    while (!video.should_close() && (demo_frames < 0 || frame < demo_frames)) {
+        const float angle = static_cast<float>(rr::platform::time_now_seconds() - t0);
+        const auto pad = input.poll(0);
+
+        // Off-screen pass -> preview.
+        video.begin_render_target(rt);
+        video.draw_debug_cube(angle * 2.0f);
+        video.end_render_target();
+
+        video.begin_frame();
+        video.draw_debug_cube(angle);
+        video.draw_quad_2d(20, 20, 120, 60, {80, 200, 120, 255});
+        video.draw_texture_2d(tex, 160, 20, 64, 64);
+        video.draw_texture_2d({rt.id}, static_cast<float>(video.width()) - 276, 20, 256, 256);
+        // Input indicator bar: width follows steering, color follows throttle/brake.
+        video.draw_quad_2d(20, 100, 200.0f * (0.5f + 0.5f * pad.steer), 10,
+                           {static_cast<uint8_t>(255 * pad.brake), static_cast<uint8_t>(255 * pad.throttle), 80, 255});
+        video.end_frame();
+        ++frame;
+    }
+
+    std::cout << "[rr] demo done: " << frame << " frames, audio frames pulled: "
+              << audio.frames_rendered() << "\n";
+
+    video.destroy_render_target(rt);
+    video.destroy_texture(tex);
     input.shutdown();
     audio.shutdown();
     video.shutdown();

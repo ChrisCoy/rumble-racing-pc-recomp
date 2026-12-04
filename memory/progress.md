@@ -3,12 +3,12 @@
 Mark `[x]` when done and validated; add the date/commit in parentheses. Details of each phase: `docs/MIGRATION_PLAN.md` Section 4.
 
 ## M0 — Platform Foundation
-- [ ] Raylib integrated via CMake (`RR_VIDEO_BACKEND=RAYLIB`)
-- [ ] `miniaudio.h` vendored in `third_party/miniaudio/`
-- [ ] `include/rr/platform/{video,audio,input,fs,media,time}.h` expanded (opaque handles)
-- [ ] `src/platform/raylib/{video_raylib,input_raylib}.cpp`
-- [ ] `src/platform/miniaudio/audio_miniaudio.cpp`
-- [ ] `src/platform/common/{fs_native,time_native}.cpp` (PS2 path normalization, case-insensitive)
+- [x] Raylib integrated via CMake (`RR_VIDEO_BACKEND=RAYLIB`) (2026-12-04)
+- [x] `miniaudio.h` vendored in `third_party/miniaudio/`
+- [x] `include/rr/platform/\{video,audio,input,fs,media,time}.h` expanded (opaque handles)
+- [x] `src/platform/raylib/\{video_raylib,input_raylib}.cpp`
+- [x] `src/platform/miniaudio/audio_miniaudio.cpp`
+- [x] `src/platform/common/\{fs_native,time_native}.cpp` (PS2 path normalization, case-insensitive)
 - [ ] Base GLSL shader (PS2 color scale, alpha test, fog, blend modes)
 - [ ] Done criteria: window 1280x720@60, cube + quad + RenderTarget, test tone, input, `--disc-dir` check
 

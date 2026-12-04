@@ -8,23 +8,74 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(RR_BUILD_TESTS "Build platform/game unit and regression tests" ON)
+set(RR_VIDEO_BACKEND "RAYLIB" CACHE STRING "Video/window/input backend: RAYLIB | NULL")
+set_property(CACHE RR_VIDEO_BACKEND PROPERTY STRINGS RAYLIB NULL)
+set(RR_AUDIO_BACKEND "MINIAUDIO" CACHE STRING "Audio backend: MINIAUDIO | NULL")
+set_property(CACHE RR_AUDIO_BACKEND PROPERTY STRINGS MINIAUDIO NULL)
 
 # -----------------------------------------------------------------------------
 # Portable Platform Layer (Desktop today; Emscripten/WebAssembly ready)
+# Third-party headers (raylib, miniaudio) are PRIVATE to this target.
 # -----------------------------------------------------------------------------
-add_library(rr_platform STATIC
-    src/platform/platform.cpp
+set(RR_PLATFORM_SOURCES
+    src/platform/common/fs_native.cpp
+    src/platform/common/time_native.cpp
 )
+
+if(RR_VIDEO_BACKEND STREQUAL "RAYLIB")
+    include(FetchContent)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+    set(CUSTOMIZE_BUILD ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(raylib
+        GIT_REPOSITORY https://github.com/raysan5/raylib.git
+        GIT_TAG        5.5
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(raylib)
+    list(APPEND RR_PLATFORM_SOURCES
+        src/platform/raylib/video_raylib.cpp
+        src/platform/raylib/input_raylib.cpp
+    )
+elseif(RR_VIDEO_BACKEND STREQUAL "NULL")
+    list(APPEND RR_PLATFORM_SOURCES
+        src/platform/null/video_null.cpp
+        src/platform/null/input_null.cpp
+    )
+else()
+    message(FATAL_ERROR "Unknown RR_VIDEO_BACKEND '${RR_VIDEO_BACKEND}'")
+endif()
+
+if(RR_AUDIO_BACKEND STREQUAL "MINIAUDIO")
+    list(APPEND RR_PLATFORM_SOURCES src/platform/miniaudio/audio_miniaudio.cpp)
+elseif(RR_AUDIO_BACKEND STREQUAL "NULL")
+    list(APPEND RR_PLATFORM_SOURCES src/platform/null/audio_null.cpp)
+else()
+    message(FATAL_ERROR "Unknown RR_AUDIO_BACKEND '${RR_AUDIO_BACKEND}'")
+endif()
+
+add_library(rr_platform STATIC ${RR_PLATFORM_SOURCES})
 
 target_include_directories(rr_platform
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
+if(RR_VIDEO_BACKEND STREQUAL "RAYLIB")
+    target_link_libraries(rr_platform PRIVATE raylib)
+endif()
+if(RR_AUDIO_BACKEND STREQUAL "MINIAUDIO")
+    target_include_directories(rr_platform PRIVATE third_party/miniaudio)
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+        target_link_libraries(rr_platform PRIVATE pthread dl m)
+    endif()
+endif()
+
+# Warnings only on our own sources (not on vendored miniaudio).
 if(MSVC)
     target_compile_options(rr_platform PRIVATE /W4)
 else()
-    target_compile_options(rr_platform PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(rr_platform PRIVATE -Wall -Wextra)
 endif()
 
 # -----------------------------------------------------------------------------

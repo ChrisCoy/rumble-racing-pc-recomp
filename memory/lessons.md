@@ -14,3 +14,8 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Keep `raylib.h`/`rlgl.h` out of everything except `src/platform/raylib/`.
 - Never commit `ps2gamefiles/`, `local/`, assets, ELF/IRX, build output (BYOD).
 - Update `memory/NEXT.md`, `memory/progress.md`, `memory/journal.md` at the end of every session and commit them with the code.
+
+## Build (2026-12-04)
+- Toolchain: MinGW g++ 16 + Ninja + CMake 4.3; use `build-ninja` (`build/` was VS-generator). Raylib FetchContent configure takes ~95s first time.
+- On Windows `fs::exists` is case-insensitive but preserves caller casing; resolve paths by scanning directory entries.
+- `rr::platform::Audio::Impl` is public only so the miniaudio callback can name it.

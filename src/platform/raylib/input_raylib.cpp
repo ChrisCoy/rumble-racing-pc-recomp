@@ -1,0 +1,60 @@
+#include "rr/platform/input.h"
+
+#include "raylib.h"
+
+namespace rr::platform {
+
+bool Input::init() { return true; }
+void Input::shutdown() {}
+
+ControllerState Input::poll(uint32_t player_index) const {
+    ControllerState s;
+    if (!IsWindowReady()) {
+        return s;
+    }
+    auto set = [&](bool down, uint32_t bit) {
+        if (down) s.buttons |= bit;
+    };
+    if (player_index == 0) {
+        const bool up = IsKeyDown(KEY_UP) || IsKeyDown(KEY_W);
+        const bool dn = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
+        const bool lt = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A);
+        const bool rt = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D);
+        s.throttle = up ? 1.0f : 0.0f;
+        s.brake = dn ? 1.0f : 0.0f;
+        s.steer = (rt ? 1.0f : 0.0f) - (lt ? 1.0f : 0.0f);
+        set(up, kPadCross);
+        set(IsKeyDown(KEY_SPACE), kPadSquare);
+        set(IsKeyDown(KEY_LEFT_CONTROL), kPadCircle);
+        set(IsKeyDown(KEY_LEFT_SHIFT), kPadTriangle);
+        set(IsKeyDown(KEY_Q), kPadL1);
+        set(IsKeyDown(KEY_E), kPadR1);
+        set(IsKeyDown(KEY_ENTER), kPadStart);
+        set(IsKeyDown(KEY_BACKSPACE), kPadSelect);
+        set(up, kPadUp);
+        set(dn, kPadDown);
+        set(lt, kPadLeft);
+        set(rt, kPadRight);
+    }
+    // Gamepad overrides/augments keyboard (index == pad slot).
+    const int pad = static_cast<int>(player_index);
+    if (IsGamepadAvailable(pad)) {
+        const float ax = GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_X);
+        if (ax > 0.15f || ax < -0.15f) s.steer = ax;
+        const float rtr = (GetGamepadAxisMovement(pad, GAMEPAD_AXIS_RIGHT_TRIGGER) + 1.0f) * 0.5f;
+        const float ltr = (GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_TRIGGER) + 1.0f) * 0.5f;
+        if (rtr > s.throttle) s.throttle = rtr;
+        if (ltr > s.brake) s.brake = ltr;
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_FACE_DOWN), kPadCross);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_FACE_LEFT), kPadSquare);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT), kPadCircle);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_FACE_UP), kPadTriangle);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_TRIGGER_1), kPadL1);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1), kPadR1);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_MIDDLE_RIGHT), kPadStart);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_MIDDLE_LEFT), kPadSelect);
+    }
+    return s;
+}
+
+} // namespace rr::platform

@@ -1,5 +1,6 @@
 #include "rr/platform/fs.h"
 #include "rr/platform/input.h"
+#include "rr/platform/time.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -30,6 +31,17 @@ int main() {
     std::vector<uint8_t> data;
     RR_CHECK(fs.read_all("\\DATA\\OPENING\\TEST.BIN;1", data));
     RR_CHECK(data.size() == 4 && data[0] == 'R' && data[3] == 'C');
+
+    // Case-insensitive, device prefix, forward slashes, no root escape.
+    RR_CHECK(fs.exists("cdrom0:\\data\\opening\\test.bin;1"));
+    RR_CHECK(fs.exists("/Data/Opening/Test.Bin"));
+    RR_CHECK(!fs.exists("\\DATA\\..\\..\\etc"));
+    std::filesystem::path real;
+    RR_CHECK(fs.resolve("\\data\\opening\\test.bin;1", real));
+    RR_CHECK(real.filename() == "TEST.BIN");
+
+    const auto t0 = rr::platform::time_now_micros();
+    RR_CHECK(rr::platform::time_now_micros() >= t0);
 
     rr::platform::Input input;
     RR_CHECK(input.init());
