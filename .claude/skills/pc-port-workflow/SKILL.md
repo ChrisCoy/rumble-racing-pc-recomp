@@ -18,6 +18,15 @@ Invoking this skill means: **start or resume the recomp**. Do not just summarize
 - Work in small verifiable increments: build (`cmake --build build`), `ctest`, validate against the oracle when touching physics/AI/asset parsing.
 - After each meaningful milestone: tick the item in `memory/progress.md`, record reusable findings in `memory/lessons.md`, commit code + memory together.
 
+## Unattended runs: `tools/agent_loop/run.py` (not `/loop`)
+`/loop` re-fires the prompt inside one conversation, so context (and per-turn cost) only grows. For unattended
+work run `python tools/agent_loop/run.py` from a terminal: each iteration is a fresh `claude -p` session that
+boots from `memory/`, does ONE increment (`prompts/step.md`; `prompts/fix.md` when the script's build-32+ctest
+gate is red), commits, and ends with a `STATUS:` line. It stops on done/blocked/need-user, 2 iterations without a
+commit, `--total-budget`, or `local/agent_loop/STOP`. Ledger/logs: `local/agent_loop/<profile>/` (`--report`).
+`--profile readable --repo <ps2-code-recomp-translation>` runs `readable-c` auto ticks the same way (sonnet/low,
+no commits, progress = work-tree diff). So NEXT.md must always name one concrete, verifiable next step.
+
 ## End of session (mandatory, also when the user stops mid-task)
 1. Rewrite `memory/NEXT.md`: phase, last step, next step (concrete, actionable), open questions.
 2. Append one line to `memory/journal.md` (`date | phase | done | commit | next`).
