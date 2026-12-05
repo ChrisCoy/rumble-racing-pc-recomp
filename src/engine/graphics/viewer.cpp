@@ -333,8 +333,8 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
     std::vector<rr::platform::MeshVertex> car_base_v;
     std::vector<uint32_t> car_idx;
     float car_heading = 0.0f;
-    if (rf.is_open()) {
-        const float hx = 0.9f, hy = 0.5f, hz = 2.0f;
+    if (rf.is_open() || opt.feed) { // marker for the car in both file replay and in-process live feed
+        const float hx = 0.45f, hy = 0.3f, hz = 1.0f; // placeholder car (~1 lane = 1.8 units), sits on its origin
         std::vector<rr::platform::MeshVertex> bv;
         std::vector<uint32_t> bi;
         for (int ax = 0; ax < 3; ++ax)
@@ -348,7 +348,7 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
                     p[u] = ((k & 1) ? 1 : -1) * h[u];
                     p[v] = ((k & 2) ? 1 : -1) * h[v];
                     rr::platform::MeshVertex mv;
-                    mv.x = p[0]; mv.y = p[1]; mv.z = p[2];
+                    mv.x = p[0]; mv.y = p[1] + hy; mv.z = p[2];
                     mv.r = 230; mv.g = uint8_t(60 + 40 * ax); mv.b = 40;
                     bv.push_back(mv);
                 }
