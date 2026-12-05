@@ -230,11 +230,13 @@ int main(int argc, char** argv) {
         if (fs.read_all("GLBLDATA.PS2", glbl)) {
             const rr::engine::ChunkFile gf = rr::engine::parse_chunk_file(glbl.data(), glbl.size());
             for (const auto& c : gf.chunks) {
-                if (!c.complete || c.tag != rr::engine::tag::TXF || c.param != 0) continue;
+                // texture bank slot 0 + the prop-sized o3d models (params < 10000: pickups, props, effects)
+                const bool want = c.complete && ((c.tag == rr::engine::tag::TXF && c.param == 0) ||
+                                                 (c.tag == rr::engine::tag::O3D && c.param < 10000));
+                if (!want) continue;
                 if (const uint32_t node = make_node(c)) {
                     enqueue_pending(node);
                     ++queued;
-                    std::cerr << "[exp] queued GLBLDATA txf slot 0 (" << c.size << " bytes)\n";
                 }
             }
         }
@@ -244,9 +246,6 @@ int main(int argc, char** argv) {
     bool phase1_done = false;
     for (const auto& c : cf.chunks) {
         if (!c.complete) continue;
-        // --test: the actor-spawning chunks ('Cact' track props -> pickups) are still being ported; the track
-        // collision check does not need them.
-        if (test_mode && c.tag == rr::engine::fourcc('C', 'a', 'c', 't')) continue;
         if (!phase1_done && c.tag == rr::engine::tag::OBF) { // dispatch everything before the first obf, then inspect
             phase1_done = true;
             std::fprintf(stderr, "[exp] phase 1: dispatch %u resources before the first obf\n", queued);
@@ -296,6 +295,13 @@ int main(int argc, char** argv) {
     std::cerr << "[exp] queued " << queued << "; res_dispatch_chunks\n";
     res_dispatch_chunks();
     std::cerr << "[exp] done; stubs hit: " << rr_stub_report(nullptr, 0) << "\n";
+
+    {   // actors created by the Cact handlers (global actor list: head slot D_001F25F8, next link at +0xA0)
+        unsigned n = 0;
+        for (uint32_t a = *rr::compat::ptr<uint32_t>(0x001F25F8); a && n < 100000; a = *rr::compat::ptr<uint32_t>(a + 0xA0)) ++n;
+        std::fprintf(stderr, "[exp] actors in the global list: %u\n", n);
+        if (n < 100) g_result = 1; // SE1 spawns 121 actors (pickups, markers, props) through the real Cact handlers
+    }
 
     // ---- real ground query on the loaded track -------------------------------------------------------------
     {

@@ -25,3 +25,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | fn-pointer call resolution (rr_fn_resolve + generated PS2 address table), FnTypedef* slot codemod; actor_create runs real class fns; fault in actor_pickup_init next. | (this commit) | res_find real, Cact path
 2026-12-05 | M3 | ptr-member chain codemod (751 legacy files), res_find real; actor_pickup_init fault still open. | (this commit) | dump Cact descriptor, fix actor spawn
 2026-12-05 | M3 | nested pointer-load recursion fix; actor_pickup_init advances to vmul on null target; fault handler dumps regs/list. | (this commit) | actor target pointer
+2026-12-05 | M3 | GLBLDATA props loaded; SE1 spawns 121 real actors natively; rr_legacy_track asserts actors+ground. | (this commit) | run sim frames, spawn player car
