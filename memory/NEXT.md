@@ -97,9 +97,14 @@ saved PC for MSCNT must be the NEXT pc (branch target if the E instr branched), 
 Result (rr_game 10 s, ~3000 kicks): 30.9M VU1 insns, XGKICK=29134 (all PACKED GIF, prim type 4 = tri strip), runaway=0, unsupported ops=0, 9/9 ctest.
 Not modelled: P/EFU ops (op2>=0x70 are no-ops), exact FP rounding (host float, round-nearest), pipeline stalls.
 
+## N2 slice 10 result (iter 53): GS register decode of VU1 output
+gs_ot_kick.c: PACKED GIF -> GS state (PRIM, RGBAQ, ST, XYZF2/XYZ2, A+D PRIM/TEX0/RGBAQ) -> per-frame vertex list rr_gs_verts + tri counter (RR_GS_TRACE prints [gs] tris/frame, packed regs, [xyzf] first 12 raw verts).
+Result (rr_game 8 s): ~983k vertices (regs RGBAQ+XYZF2 only, no ST/TEX0/A+D), but 982938 have ADC=1 and ONLY 446 tris total; the first raw XYZF2 words are ALL ZERO
+(x=y=z=0, w=0x8000). So VU1 output is garbage/empty: the transform inputs (UNPACK'd vertices/matrix in rr_vu1_data) are zero or the interpreter mis-executes (check XGKICK base, ITOP/TOPS addressing, MSCNT-resumed passes, FTOI4 ops).
+9/9 ctest.
+
 ## Next
-1. The real game's GIF output is decoded into draws: in rr_gif_xgkick/gif_parse decode PACKED regs (PRIM, RGBAQ, ST, UV, XYZ2/XYZF2, TEX0, A+D) to a vertex
-   list per frame (src/engine/gs/), print histogram of A+D regs/TEX0 usage with RR_GS_TRACE, then draw triangle strips via rr::platform (raylib) untextured.
-   Success = a window shows frontend geometry (even flat) from the real game, or at least per-frame triangle count printed.
-2. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
-3. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
+1. The real game's VU1 produces non-zero transformed vertices: dump rr_vu1_data at the first MSCAL (entry 0x1b0) -- are the UNPACKed vertex qwords and matrix non-zero? If yes, trace the interpreter on the first loop (which op yields 0/ADC=0x8000 w; check clip-flag/ISW/ILW paths and I/Q registers); if inputs are zero, find which UNPACK (V4-32 / V3-32) is missing data. Success = [gs] tris/frame non-zero with sane xy (0..4096 in 12.4 => 0..640).
+2. Then draw the vertex list (flat triangles) via rr::platform raylib.
+3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
+4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.

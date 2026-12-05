@@ -17,13 +17,61 @@ unsigned long long rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords;
 /* ---- VIF1 / GIF decode (statistics only for now) ---- */
 unsigned long long rr_vif_cmds[128], rr_vif_unpack_qw, rr_gif_tags[4], rr_gif_prims[8], rr_gif_ad_regs[256], rr_gif_images, rr_vif_bad;
 
+
+/* ---- GS register decode: PACKED GIF data -> per-frame vertex list (rr_gs_verts) ---- */
+unsigned long long rr_gs_packed_regs[16];
+typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q; uint8_t prim, kick; uint32_t tex0lo; } RrGsVert;
+#define RR_GS_MAXV (1u << 20)
+RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
+unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
+static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q; uint32_t tex0lo; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0};
+static void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; }
+static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
+    uint32_t type = gsx.prim & 7, need = type == 3 ? 3 : type == 6 ? 2 : type >= 4 ? 3 : type == 2 ? 2 : 1;
+    gsx.nv++; rr_gs_packed_regs[adc ? 8 : 9]++;
+    if (adc) return;
+    if (gsx.nv >= need && type >= 3) {
+        int tri = 0;
+        if (type == 3) { tri = (gsx.nv % 3) == 0; }
+        else if (type == 4 || type == 5) tri = 1;
+        else if (type == 6) { tri = 2; if (gsx.nv & 1) goto push; }
+        rr_gs_tris += tri; rr_gs_prim_tris[type] += tri;
+    }
+push:
+    if (rr_gs_nverts < RR_GS_MAXV) {
+        RrGsVert *v = &rr_gs_verts[rr_gs_nverts++];
+        v->x = (xw & 0xFFFF) / 16.0f; v->y = (yw & 0xFFFF) / 16.0f; v->z = zw;
+        v->r = gsx.r; v->g = gsx.g; v->b = gsx.b; v->a = gsx.a; v->s = gsx.s; v->t = gsx.t; v->q = gsx.q;
+        v->prim = (uint8_t)gsx.prim; v->kick = !adc; v->tex0lo = gsx.tex0lo;
+    } else rr_gs_vert_drop++;
+}
+static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
+    if (addr == 0) gs_set_prim(d[0]);
+    else if (addr == 6) { gsx.tex0lo = d[0]; rr_gs_tex0_writes++; }
+    else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
+}
+
+static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
+    rr_gs_packed_regs[reg & 15]++;
+    switch (reg) {
+    case 0: gs_set_prim(d[0]); break;
+    case 1: gsx.r = d[0]; gsx.g = d[1]; gsx.b = d[2]; gsx.a = d[3]; break;
+    case 2: { float f[3]; memcpy(f, d, 12); gsx.s = f[0]; gsx.t = f[1]; gsx.q = f[2]; break; }
+    case 4: { static int dbg; if (dbg < 12 && getenv("RR_GS_TRACE")) { dbg++; fprintf(stderr, "[xyzf] %08x %08x %08x %08x\n", d[0], d[1], d[2], d[3]); } } gs_vertex(d[0], d[1], (d[2] >> 4) & 0xFFFFFF, (d[3] >> 15) & 1); break;
+    case 5: gs_vertex(d[0], d[1], d[2], (d[3] >> 15) & 1); break;
+    case 0xE: gs_write_reg(d[2] & 0xFF, d); break;
+    default: break;
+    }
+    (void)prim_hint;
+}
+
 static void gif_parse(const uint32_t *p, uint32_t qw) {
     while (qw) {
         uint64_t lo = ((const uint64_t *)p)[0];
         uint32_t nloop = lo & 0x7FFF, flg = (lo >> 58) & 3, nreg = (lo >> 60) & 15;
         if (!nreg) nreg = 16;
         rr_gif_tags[flg]++;
-        if (lo & (1ull << 46) /*PRE*/) rr_gif_prims[(lo >> 47) & 7]++;
+        if (lo & (1ull << 46) /*PRE*/) { rr_gif_prims[(lo >> 47) & 7]++; gs_set_prim((lo >> 47) & 0x7FF); }
         p += 4; qw--;
         uint32_t n = 0;
         if (flg == 0) n = nloop * nreg;
@@ -34,7 +82,11 @@ static void gif_parse(const uint32_t *p, uint32_t qw) {
             uint64_t regs = ((const uint64_t *)(p - 4))[1];
             for (uint32_t i = 0; i < nloop; i++)
                 for (uint32_t r = 0; r < nreg; r++)
-                    if (((regs >> (4 * r)) & 15) == 0xE) rr_gif_ad_regs[((const uint8_t *)p)[(i * nreg + r) * 16 + 8]]++;
+                {
+                    const uint32_t *d = p + (i * nreg + r) * 4; uint32_t rg = (regs >> (4 * r)) & 15;
+                    if (rg == 0xE) rr_gif_ad_regs[((const uint8_t *)d)[8]]++;
+                    gs_packed(rg, d, 0);
+                }
         }
         p += n * 4; qw -= n;
     }
@@ -170,6 +222,9 @@ void gs_ot_kick(void) {
     gs_ot_finalize_frame();
     if (!g_gs_ot) return;
     rr_gs_kicks++;
+    rr_gs_frame_tris = rr_gs_tris; rr_gs_tris_total += rr_gs_tris; rr_gs_tris = 0;
+    /* frame's vertex list is complete only after VU1 ran inside the walk below; consumers read it next kick */
+    rr_gs_nverts = 0;
     rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
     if (getenv("RR_GS_TRACE") && (rr_gs_kicks % 600) == 1) {
         fprintf(stderr, "[vif] MSCAL=%llu MSCNT=%llu DIRECT=%llu UNPACK_qw=%llu MPG=%llu bad=%llu | gif PACKED=%llu REGLIST=%llu IMAGE=%llu prims:",
@@ -183,6 +238,9 @@ void gs_ot_kick(void) {
         { extern unsigned long long rr_vu1_insns, rr_vu1_xgkicks, rr_vu1_runaway, rr_vu1_unsup_op[256];
           fprintf(stderr, "\n[vu1x] insns=%llu xgkick=%llu runaway=%llu unsup:", rr_vu1_insns, rr_vu1_xgkicks, rr_vu1_runaway);
           for (int i = 0; i < 256; i++) if (rr_vu1_unsup_op[i]) fprintf(stderr, " %x=%llu", i, rr_vu1_unsup_op[i]); }
+        fprintf(stderr, "\n[gs] tris/frame(last)=%llu total=%llu verts(last)=%u tex0=%llu by prim: tri=%llu strip=%llu fan=%llu sprite=%llu",
+                rr_gs_frame_tris, rr_gs_tris_total, rr_gs_nverts, rr_gs_tex0_writes, rr_gs_prim_tris[3], rr_gs_prim_tris[4], rr_gs_prim_tris[5], rr_gs_prim_tris[6]);
+        fprintf(stderr, "\n[gs] packed regs:"); for (int i = 0; i < 16; i++) if (rr_gs_packed_regs[i]) fprintf(stderr, " %x=%llu", i, rr_gs_packed_regs[i]);
         fprintf(stderr, "\n[gs] kicks=%llu tags=%llu refs=%llu qwords=%llu\n",rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords);
     }
 }

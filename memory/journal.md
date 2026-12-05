@@ -82,3 +82,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-05 N2 slice 7 (iter 50): vu1_upload_microcode/vu1_init_all overrides; walker parses inline data of CNT/NEXT/CALL/END tags; VU1 microcode (2880 words, 6 MPG) captured in rr_vu1_micro; next is VU1 interpreter; 9/9 ctest.
 - 2026-12-05 N2 slice 8 (iter 51): VIF1 BASE/OFFSET/TOPS/CL/WL + UNPACK into rr_vu1_data, vu1_start hook; 55777 starts, all MSCAL entry 0x1b0, no oob; next is VU1 interpreter; 9/9 ctest.
 - 2026-12-06 N2 slice 9 (iter 52): functional VU1 interpreter (vu1_exec.c) executes the game's microcode: 30.9M insns/10 s, XGKICK=29134 tri-strip GIF packets, no unsupported ops/runaway; MSCNT resume PC fix; 9/9 ctest.
+- 2026-12-06 N2 slice 10 (iter 53): GS reg decode + vertex list in gs_ot_kick; 983k verts but all zero/ADC=1 (446 tris) -> VU1 output empty, next debug VU1 inputs/interpreter; 9/9 ctest.
