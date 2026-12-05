@@ -63,3 +63,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Editing tests/*.cpp with python heredocs containing "
 " inside C strings is error-prone (real newline gets written, and rewrites may not stick); use the Edit tool and verify with grep.
 - --view (viewer feed + legacy sim in one process) faults in legacy code on first step; debug before relying on it.
+- Heredoc/sed/python with "\n" inside C string literals via bash tool produces real newlines; use the Edit tool for C source edits containing \n.
+- Running big native code (rr_engine viewer) inside run_on_arena_stack (1MB fake stack) corrupts its frame; keep native libs on the native stack, switch only for legacy calls.

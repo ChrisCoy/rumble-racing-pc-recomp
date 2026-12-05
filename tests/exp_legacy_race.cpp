@@ -493,9 +493,10 @@ int main(int argc, char** argv) {
             };
             if (viewMode && useCam) { // --view: in-process live sim, one sim step per viewer frame
                 int vf = 0;
+                if (std::getenv("RR_VIEW_PRESTEP")) { simStep(++vf); std::fprintf(stderr, "[exp] prestep ok\n"); }
                 rr::engine::ViewerOptions vo; vo.feed = [&](std::array<float, 6>& row) {
                     if (vf >= kRaceFrames) return false;
-                    simStep(++vf);
+                    std::fprintf(stderr, "[exp] feed %d\n", vf+1); simStep(++vf);
                     const float* cp = rr::compat::ptr<float>(camObj + 0x2F0);
                     row = {cp[0], cp[1], cp[2], m[16], m[17], m[18]};
                     return true; };
