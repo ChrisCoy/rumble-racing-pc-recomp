@@ -29,3 +29,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | fn-pointer encode/resolve (ASLR-safe), fn typedef slot derefs; 120 actor update frames over 121 actors run clean. | (this commit) | race sim frame + player car
 2026-12-05 | M3 | switched to 32-bit llvm-mingw build; image-backed arena; 787 legacy files; 8/8 ctest in build-32 | (this commit) | VU0 asm skips, spawn player car
 2026-12-05 | M3 | 32-bit: car spawns via race_spawn_starting_grid; float-arg order, frame buffer, stub-all, u128 unaligned | (this commit) | step car physics
+2026-12-05 | M3 | --race steps 120 frames with the spawned car (finite, static on grid); actor pos @+0x40 found via RR_DUMP_CAR diff. | (this commit) | race start gate + input

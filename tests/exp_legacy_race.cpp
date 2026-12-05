@@ -351,6 +351,26 @@ int main(int argc, char** argv) {
         race_spawn_starting_grid();
         const uint32_t car = *rr::compat::ptr<uint32_t>(kGp + 0xB90);
         std::fprintf(stderr, "[exp] player car actor=%08x\n", car);
+        if (car && rr::compat::in_arena(car, 0xF0)) { // step the sim with the car alive; actor position @+0x40, previous @+0x50
+            const float* m = rr::compat::ptr<float>(car);
+            const float p0[3] = {m[16], m[17], m[18]};
+            std::fprintf(stderr, "[exp] car t=0 pos=(%.3f, %.3f, %.3f) phys=%08x\n", p0[0], p0[1], p0[2], *rr::compat::ptr<uint32_t>(car + 0xA8));
+            for (int f = 1; f <= 120; ++f) {
+                actor_process_inboxes();
+                actor_dispatch_all(6, 20, 0);
+                if (f % 30 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
+            }
+            if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
+                const uint32_t ph = *rr::compat::ptr<uint32_t>(car + 0xA8);
+                for (uint32_t base : {car, ph}) for (uint32_t o = 0; o < 0x400 && rr::compat::in_arena(base + o, 4); o += 4) {
+                    const float v = *rr::compat::ptr<float>(base + o);
+                    if (std::isfinite(v) && std::fabs(v) > 1.0f && std::fabs(v) < 5000.0f) std::fprintf(stderr, "[dump] %08x+%03x %.3f\n", base, o, v);
+                }
+            }
+            const bool finite = std::isfinite(m[16]) && std::isfinite(m[17]) && std::isfinite(m[18]);
+            if (!finite) g_result = 1;
+            std::fprintf(stderr, "[exp] car stepped 120 frames: %s\n", finite ? "finite" : "NaN/inf");
+        }
     }
 
     // ---- real ground query on the loaded track -------------------------------------------------------------
