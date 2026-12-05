@@ -67,3 +67,6 @@ Thumbs.db
 
 # --- Temporary legacy empty dir if held open by another shell ---
 ps2-code-recomp-translation/
+
+# --- Local MCP config (copy from .mcp.example) ---
+.mcp.json
