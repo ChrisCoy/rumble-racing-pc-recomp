@@ -120,29 +120,35 @@ option(RR_BUILD_LEGACY "Compile decompiled legacy game code (needs Python 3 and 
 if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h")
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
-        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/host_shim")
-        execute_process(
-            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_shim.py"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h"
-                    "${CMAKE_BINARY_DIR}/host_shim/ps2types.h"
-            RESULT_VARIABLE RR_SHIM_RESULT)
-        if(NOT RR_SHIM_RESULT EQUAL 0)
-            message(FATAL_ERROR "gen_host_shim.py failed")
+        set(RR_HOST_INC "${CMAKE_BINARY_DIR}/host_shim/inc")
+        set(RR_LEGACY_SRC_DIR "${CMAKE_BINARY_DIR}/legacy_src")
+        file(MAKE_DIRECTORY "${RR_HOST_INC}")
+        # 1) patched headers (pointer members -> u32), 2) host ps2types.h, 3) prepped copies of the listed sources
+        execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_headers.py"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include" "${RR_HOST_INC}" RESULT_VARIABLE RR_R1)
+        execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_shim.py"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h" "${RR_HOST_INC}/ps2types.h" RESULT_VARIABLE RR_R2)
+        execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/legacy_prep.py"
+                        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/src/game/legacy_sources.txt" "${RR_LEGACY_SRC_DIR}"
+                        RESULT_VARIABLE RR_R3)
+        if(NOT (RR_R1 EQUAL 0 AND RR_R2 EQUAL 0 AND RR_R3 EQUAL 0))
+            message(FATAL_ERROR "legacy source generation failed")
         endif()
-        include(src/game/legacy_sources.cmake)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/game/legacy_sources.txt"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/legacy_common.py")
+        file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/src/game/legacy_sources.txt" RR_LEGACY_LIST)
         set(RR_LEGACY_ALL_SOURCES "")
-        foreach(dir_var RR_LEGACY_GAME_PHYSICS RR_LEGACY_ENGINE_MATH)
-            foreach(f ${${dir_var}_SOURCES})
-                list(APPEND RR_LEGACY_ALL_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/${${dir_var}_DIR}/${f}")
-            endforeach()
+        foreach(f ${RR_LEGACY_LIST})
+            if(f)
+                list(APPEND RR_LEGACY_ALL_SOURCES "${RR_LEGACY_SRC_DIR}/${f}")
+            endif()
         endforeach()
         add_library(rr_game_legacy STATIC ${RR_LEGACY_ALL_SOURCES})
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
         target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)
         target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off)
-        target_include_directories(rr_game_legacy BEFORE PRIVATE
-            "${CMAKE_BINARY_DIR}/host_shim"
-            "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include")
+        target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}")
         target_link_libraries(rr_game_legacy PUBLIC rr_compat)
         set(RR_LEGACY_ENABLED ON)
     else()

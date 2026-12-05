@@ -23,9 +23,8 @@ def sub(old, new, required=True):
 
 sub('    f32 r;\n    __asm__("sqrt.s %0, %1" : "=f"(r) : "f"(x));\n    return r;', "    return __builtin_sqrtf(x);")
 sub('    f32 r;\n    __asm__("abs.s %0, %1" : "=f"(r) : "f"(x));\n    return r;', "    return __builtin_fabsf(x);")
-for line in ("#define __builtin_sqrtf(x)  ps2_sqrtf(x)\n", "#define __builtin_fabsf(x)  ps2_fabsf(x)\n",
-             "#define sqrtf(x)            ps2_sqrtf(x)\n", "#define fabsf(x)            ps2_fabsf(x)\n"):
-    sub(line, "")
+for line in ("#define __builtin_sqrtf(x)  ps2_sqrtf(x)\n", "#define __builtin_fabsf(x)  ps2_fabsf(x)\n"):
+    sub(line, "")  # would recurse into the __builtin_* used by the portable bodies; sqrtf()/fabsf() macros stay
 sub('#define __builtin_mips_mfc0(reg, sel) ({ u32 _r; __asm__ volatile("mfc0 %0, $" #reg : "=r"(_r)); _r; })',
     "#define __builtin_mips_mfc0(reg, sel) 0u")
 sub("typedef u32                uintptr_t;", "typedef unsigned long long uintptr_t;")
@@ -34,7 +33,7 @@ sub("typedef u32                size_t;", "typedef unsigned long long size_t;")
 sub("typedef s32                ssize_t;", "typedef long long          ssize_t;")
 sub("typedef s32                bool;\n#define true  1\n#define false 0\n", "")
 i = s.index("/* One 128-bit transfer")
-s = s[:i] + """static inline void ps2_copy_qword(u32 dst, u32 src) { __builtin_memcpy((void *)(unsigned long)dst, (const void *)(unsigned long)src, 16); }
+s = s[:i] + """#define ps2_copy_qword(dst, src) __builtin_memcpy((void *)(unsigned long)(dst), (const void *)(unsigned long)(src), 16)
 static inline u32 ps2_mfc0_count(void) { return 0; }
 static inline u32 ps2_mfc0_status(void) { return 0; }
 static inline void ps2_di(void) {}

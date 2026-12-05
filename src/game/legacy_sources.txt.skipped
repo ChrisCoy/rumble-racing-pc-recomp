@@ -1,0 +1,48 @@
+game/physics/phys_body_init_box.c: initialization of 'PhysBoxBounds *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/physics/phys_body_init_cylinder.c: assignment to 'u32' {aka 'unsigned int'} from 'void (*)(void *, f32)' {aka 'void (*)(void *, float)'} makes integer from pointer without a cast [-Wint-conversion]
+game/physics/phys_body_init_sphere.c: assignment to 'u32' {aka 'unsigned int'} from 'void (*)(void *, f32)' {aka 'void (*)(void *, float)'} makes integer from pointer without a cast [-Wint-conversion]
+game/physics/phys_box_collider_init.c: assignment to 'void (*)(void)' from incompatible pointer type 'void (*)(u8 *, const f32 *)' {aka 'void (*)(unsigned char *, const float *)'} [-Wincompatible-pointer-types]
+game/physics/phys_solve_wall_contacts.c: ?
+game/physics/phys_world_step.c: passing argument 3 of 'fx_emit_collision_sparks' makes pointer from integer without a cast [-Wint-conversion]
+engine/math/frustum_test_sphere.c: output constraint 0 must specify a single register
+engine/math/math_euler_to_matrix.c: ?
+engine/math/math_matrix_to_euler.c: output constraint 0 must specify a single register
+game/track/track_collide_obb_terrain.c: ?
+game/track/track_tri_height_normal.c: ?
+game/car/car_collide_apply_impact_fx.c: static assertion failed: "9f4"
+game/car/car_create.c: output constraint 0 must specify a single register
+game/car/car_fx_spawn_body_pair.c: passing argument 2 of 'fx_emitter_desc_init_tire' makes integer from pointer without a cast [-Wint-conversion]
+game/car/car_mesh_anim_init.c: static assertion failed: "7c"
+game/car/car_mesh_ext_init.c: assignment to 'void (*)(void)' from incompatible pointer type 'void (*)(f32,  void *, void *)' {aka 'void (*)(float,  void *, void *)'} [-Wincompatible-pointer-types]
+game/car/car_powerup_spawn_hazard.c: assignment to 'void (*)(void)' from incompatible pointer type 'u32 (*)(u32,  void *, void *, void *)' {aka 'unsigned int (*)(unsigned int,  void *, void *, void *)'} [-Wincompatible-pointer-types]
+game/car/car_powerup_spawn_projectile.c: static assertion failed: "flags"
+game/car/car_powerup_trigger_fx.c: static assertion failed: "30"
+game/car/car_update_chassis_physics.c: output constraint 0 must specify a single register
+game/camera/cam_chase_rig_create.c: assignment to 'void (*)(void)' from incompatible pointer type 's32 (*)(u8 *, u32,  f32 *)' {aka 'int (*)(unsigned char *, unsigned int,  float *)'} [-Wincompatible-pointer-types]
+game/camera/cam_hover_reset_pose.c: static assertion failed: "D8"
+game/camera/cam_hover_rig_create.c: assignment to 'void (*)(void)' from incompatible pointer type 'void (*)(f32,  s32 *, s32)' {aka 'void (*)(float,  int *, int)'} [-Wincompatible-pointer-types]
+game/camera/cam_queue_gif_clear_tag.c: ?
+game/camera/cam_race_update_slot.c: static assertion failed: "Table5B0 size"
+game/camera/cam_rig_fixed_update.c: static assertion failed: "Table5B0 size"
+game/camera/cam_rig_update_lookat.c: static assertion failed: "C0"
+game/camera/cam_target_rig_update.c: static assertion failed: "state"
+game/camera/camera_create_actor.c: assignment to 'void (*)(void)' from incompatible pointer type 's32 (*)(u32,  void *, void *, s32)' {aka 'int (*)(unsigned int,  void *, void *, int)'} [-Wincompatible-pointer-types]
+engine/core/heap_alloc.c: ?
+engine/core/perf_frame_end.c: ?
+engine/core/timer_init.c: ?
+game/actor/actor_apply_damage.c: passing argument 1 of 'phys_pairs_push' makes pointer from integer without a cast [-Wint-conversion]
+game/actor/actor_broadcast_by_group_a.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/actor/actor_broadcast_by_group_b.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/actor/actor_broadcast_msg.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/actor/actor_create.c: assignment to 'u32' {aka 'unsigned int'} from 'ActorClassFn' {aka 'void * (*)(int,  void *, void *, void *)'} makes integer from pointer without a cast [-Wint-conversion]
+game/actor/actor_create_flagged.c: assignment to 'u32' {aka 'unsigned int'} from 'void * (*)(s32,  void *, void *, void *)' {aka 'void * (*)(int,  void *, void *, void *)'} makes integer from pointer without a cast [-Wint-conversion]
+game/actor/actor_dispatch_damaged.c: static assertion failed: "class_fn"
+game/actor/actor_list_append.c: assignment to 'u32' {aka 'unsigned int'} from 'Actor *' makes integer from pointer without a cast [-Wint-conversion]
+game/actor/actor_projectile_dispatch.c: initialization of 'u8' {aka 'unsigned char'} from 'u8 *' {aka 'unsigned char *'} makes integer from pointer without a cast [-Wint-conversion]
+game/actor/actor_prop_apply_launch_impulse.c: static assertion failed: "f8"
+game/actor/actor_query_by_tag.c: called object is not a function or function pointer
+game/actor/actor_sys_shutdown.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/actor/prop_spawn.c: passing argument 1 of 'pool_pop' from incompatible pointer type [-Wincompatible-pointer-types]
+game/race/race_clear_globals.c: register name not specified for 'game_gp'
+game/race/race_present_and_profile_frame.c: ?
+game/race/race_spawn_starting_grid.c: static assertion failed: "pObj"
