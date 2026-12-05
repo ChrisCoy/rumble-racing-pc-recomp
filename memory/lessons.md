@@ -66,3 +66,4 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Heredoc/sed/python with "\n" inside C string literals via bash tool produces real newlines; use the Edit tool for C source edits containing \n.
 - Running big native code (rr_engine viewer) inside run_on_arena_stack (1MB fake stack) corrupts its frame; keep native libs on the native stack, switch only for legacy calls.
 - (2026-12-05) In-process viewer inside rr_legacy_exp corrupts run_viewer's lambda closures with ASCII regardless of thread/std::function; avoid in-process viewer link, use RR_REALTIME + CSV tail instead.
+- llvm-nm on build-32/*.a takes ~60s per lib; never `find /` for tools (timeout) - path is in CMakeCache CMAKE_NM. Legacy lib has no symbol clash with platform/engine/compat.
