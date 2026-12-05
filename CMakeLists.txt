@@ -85,13 +85,27 @@ else()
 endif()
 
 # -----------------------------------------------------------------------------
+# Native engine layer (100% native C++20, no PS2 addressing): asset parsers, rendering glue.
+# -----------------------------------------------------------------------------
+add_library(rr_engine STATIC
+    src/engine/resource/chunk_file.cpp
+)
+target_include_directories(rr_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(rr_engine PUBLIC rr_platform)
+if(MSVC)
+    target_compile_options(rr_engine PRIVATE /W4)
+else()
+    target_compile_options(rr_engine PRIVATE -Wall -Wextra)
+endif()
+
+# -----------------------------------------------------------------------------
 # Native PC Port Executable (src/engine/ and src/game/ will be added here)
 # -----------------------------------------------------------------------------
 add_executable(rumble_racing_pc
     src/main.cpp
 )
 
-target_link_libraries(rumble_racing_pc PRIVATE rr_platform)
+target_link_libraries(rumble_racing_pc PRIVATE rr_engine rr_platform)
 
 # -----------------------------------------------------------------------------
 # Tests
@@ -103,4 +117,8 @@ if(RR_BUILD_TESTS)
     )
     target_link_libraries(rr_platform_tests PRIVATE rr_platform)
     add_test(NAME rr_platform_smoke COMMAND rr_platform_tests)
+
+    add_executable(rr_engine_tests tests/test_chunk_file.cpp)
+    target_link_libraries(rr_engine_tests PRIVATE rr_engine)
+    add_test(NAME rr_engine_chunk_file COMMAND rr_engine_tests)
 endif()

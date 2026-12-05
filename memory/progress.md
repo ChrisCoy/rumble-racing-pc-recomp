@@ -13,7 +13,7 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - [x] Done criteria (user-confirmed 2026-12-05): window 1280x720@60, cube + quad + RenderTarget, test tone, input, `--disc-dir` check
 
 ## M1 — Asset pipeline & 3D viewer
-- [ ] 4CC chunk dispatcher (native 64-bit)
+- [x] 4CC chunk container parser (native 64-bit): `rr::engine::parse_chunk_file`, LZ `Rdat`, all 16 .TRK parse clean (2026-12-05). TODO: dispatch-by-tag glue + `script_eval` load conditions
 - [ ] `txf`/`txf2` decoder (PSMT4/8/4HL/4HH/CT32, deswizzle, CLUT -> RGBA8, mips)
 - [ ] `obf`/`o3d`/`o3da` parsers, `.TRK` loader
 - [ ] `--viewer <file>` free-fly camera

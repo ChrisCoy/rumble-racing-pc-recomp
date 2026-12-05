@@ -21,3 +21,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - `rr::platform::Audio::Impl` is public only so the miniaudio callback can name it.
 - (2026-12-05) Windows: Git's `mingw64/bin/libstdc++-6.dll` can shadow the toolchain's -> 0xc0000139 'Entry Point Not Found'. Fixed with `-static-libgcc -static-libstdc++` in CMake.
 - Raylib custom shader: attributes `vertexPosition/vertexTexCoord/vertexColor`, uniforms `mvp/colDiffuse/texture0` are auto-bound; fog uses `gl_Position.w` as view depth.
+- (2026-12-05) Resource files: tags stored as LE u32 == RES_FOURCC value (bytes read reversed, e.g. 'LRTC'=CTRL). Container = 0x6000 blocks of [tag,size] chunks; resource = SHOC/SHDR (+0x14 heap mode, +0x18 tag, +0x1C param, +0x20 size, +0x24 reloc[3], +0x30 sub_offset, +0x38 condition script) then SHOC/SDAT (payload at +0x14) or SHOC/Rdat (+0x14 dst_len, LZ at +0x18). Node data is 64-aligned on PS2, so LZ copy strategy depends on index parity.
+- Tooling gotcha: this harness unescapes `\` in heredocs and files can have mixed LF/CRLF; build backslashes with chr(92) when patching C strings via python, or use Edit.

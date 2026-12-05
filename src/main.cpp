@@ -1,3 +1,4 @@
+#include "rr/engine/resource/chunk_file.h"
 #include "rr/platform/audio.h"
 #include "rr/platform/fs.h"
 #include "rr/platform/input.h"
@@ -7,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -35,6 +37,7 @@ int main(int argc, char** argv) {
     bool demo = false;
     int demo_frames = -1; // unlimited
     bool hidden = false;
+    std::string dump_chunks;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
         if (arg == "--disc-dir" && i + 1 < argc) {
@@ -43,6 +46,8 @@ int main(int argc, char** argv) {
             demo = true;
         } else if (arg == "--demo-frames" && i + 1 < argc) {
             demo_frames = std::atoi(argv[++i]);
+        } else if (arg == "--dump-chunks" && i + 1 < argc) {
+            dump_chunks = argv[++i];
         } else if (arg == "--hidden") {
             hidden = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -64,6 +69,31 @@ int main(int argc, char** argv) {
         }
     } else {
         std::cout << "[rr] No --disc-dir supplied.\n";
+    }
+
+    if (!dump_chunks.empty()) {
+        std::vector<uint8_t> bytes;
+        if (!fs.read_all(dump_chunks.c_str(), bytes)) {
+            std::cerr << "[rr] cannot read " << dump_chunks << " (need --disc-dir)\n";
+            return 1;
+        }
+        const auto cf = rr::engine::parse_chunk_file(bytes.data(), bytes.size());
+        std::cout << "[rr] " << dump_chunks << ": " << bytes.size() << " bytes, " << cf.chunks.size()
+                  << " resources\n";
+        if (cf.has_ctrl) {
+            std::cout << "[rr]   CTRL chunk_offset=0x" << std::hex << cf.ctrl_chunk_offset << " len=0x"
+                      << cf.ctrl_chunk_len << " total=0x" << cf.ctrl_total_size << std::dec << "\n";
+        }
+        for (const auto& c : cf.chunks) {
+            std::cout << "  @0x" << std::hex << c.file_offset << std::dec << " '"
+                      << rr::engine::fourcc_str(c.tag) << "' param=" << c.param << " size=" << c.size
+                      << (c.has_condition ? " cond" : "") << (c.complete ? "" : " INCOMPLETE") << "\n";
+        }
+        for (const auto& [t, n] : cf.other_tags) {
+            std::cout << "  other '" << rr::engine::fourcc_str(t) << "' x" << n << "\n";
+        }
+        for (const auto& w : cf.warnings) std::cout << "  WARN " << w << "\n";
+        return 0;
     }
 
     if (!demo) {

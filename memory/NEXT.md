@@ -4,20 +4,19 @@
 > Full plan: `docs/MIGRATION_PLAN.md`. Checklist: `memory/progress.md`. History: `memory/journal.md`. Lessons: `memory/lessons.md`.
 
 ## Current phase
-**M0 â€” Platform Foundation** â€” base shader done; DONE (user confirmed visually 2026-12-05).
+**M1 — Asset pipeline & 3D viewer** — chunk container parser done; texture decoder next.
 
 ## Last step
-- Base GLSL 330 shader (`RenderState`: blend, colour scale, alpha test, fog) in `video_raylib.cpp`; `set_render_state` in `video.h`; demo exercises fog+alpha test. MinGW now links libgcc/libstdc++ statically (Git's old libstdc++-6.dll in PATH caused 'Entry Point Not Found').
-- Raylib 5.5 (FetchContent, `RR_VIDEO_BACKEND=RAYLIB|NULL`), miniaudio 0.11.22 vendored (`RR_AUDIO_BACKEND=MINIAUDIO|NULL`).
-- Headers `video/audio/input/fs/time.h` expanded (opaque handles, pimpl); backends in `src/platform/{raylib,miniaudio,null,common}/`.
-- FS: PS2 path normalization, case-insensitive. `ctest` green; `rumble_racing_pc --platform-demo --demo-frames 120 --hidden` runs (cube, quad, RenderTarget, tone, input).
-- Build dir used: `build-ninja` (old `build/` was configured with the VS generator).
+- `include/rr/engine/resource/chunk_file.h` + `src/engine/resource/chunk_file.cpp` (lib `rr_engine`): EA stream container (0x6000 blocks, SHOC SHDR/SDAT/Rdat, LZ port), `rumble_racing_pc --disc-dir ps2gamefiles/extracted --dump-chunks DATA/LOCSE/SE1.TRK`. Test `tests/test_chunk_file.cpp` (set `RR_DISC_DIR` for the real-file check). All 16 TRK complete, 0 warnings.
+- Disc is already extracted at `ps2gamefiles/extracted` (use as `--disc-dir`).
 
 ## Next step
-1. Start M1: 4CC chunk dispatcher + `txf` decoder in `src/engine/` (needs `--disc-dir` with extracted retail files; ask user for the path).
+1. `txf` decoder: read `ps2-decomp/src/engine/graphics/texture/{RR_HandleTxf.c,tex_bank_load.c}` for the bank layout in the 1.2 MB `txf ` chunk of SE1.TRK; implement PSMT4/8/4HL/4HH/CT32 deswizzle + CLUT -> RGBA8 + mips in `src/engine/graphics/texture/`; dump to PNG to eyeball.
+2. Then `obf`/`o3d`/`o3da` parsers, `--viewer`.
+3. Later: evaluate chunk load-condition scripts (`has_condition`, ~25 per track) via native `script_eval`.
 
 ## Open questions / blockers
-- None. (Need the user's extracted disc dir path for M1 asset work.)
+- None.
 
 ## Decisions already taken (do not re-litigate without the user)
 - Graphics/window/input: Raylib (only inside `src/platform/raylib/`). Audio: miniaudio. Video/FMV: FFmpeg (`libavcodec`+`libswscale`) behind `media.h`.
