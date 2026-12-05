@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 23)
+# NEXT (updated 2026-12-05, iter 24)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -25,5 +25,6 @@
 11. DONE (iter 21): viewer --replay box marker now rotated by heading (atan2 of car XZ motion, mesh rebuilt per frame); 8/8 ctest. Not visually checked.
 12. PARTIAL (iter 22): `RR_STEER_SCRIPT="from:to:L|R,..."` in --race holds steer buttons by frame range (verified: 100:500:L changes end pos 118,-140 -> 109,-156; 8/8 ctest). STILL OPEN: derive the script automatically (road centerline / AI waypoints from track data so the car stays on the road), then live-sim-in-viewer (32-bit link of exp into viewer).
 13. DONE (iter 23): `RR_AUTO_STEER=1` in --race steers via track_ai_get_node_dir(car pos) (AI waypoint graph @D_001F2740, 32-byte nodes, pos at +4) vs motion heading; sign inverted (autoSign=-1, empirically right: cross>0 => press Right). 1500 frames: car advances along road (x 118->53, z -145->-207 over 2500f), stalls/wobbles ~f1000-1500 near (94,-192). 8/8 ctest.
-NEXT: inspect `RR_AUTO_STEER=1 RR_VIEW_DUMP=f.csv` with viewer --replay (human/screenshot) to confirm it stays on the road and why it wobbles ~f1000-1500 (lookahead: use a node further ahead than nearest+1); then live-sim-in-viewer (32-bit link of exp into viewer).
+14. DONE (iter 24): RR_AUTO_LOOK=<units> lookahead for RR_AUTO_STEER (default 6; 0=old, 12 turns back, 40 stalls at 101,-187). 2500f ends ~(52,-207) either way; no wobble stall at f1000-1500 with 6.
+NEXT: inspect `RR_FRAMES=2500 RR_AUTO_STEER=1 RR_VIEW_DUMP=f.csv` with viewer --replay (human/screenshot) to confirm it stays on the road; then live-sim-in-viewer (32-bit link of exp into viewer).
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).

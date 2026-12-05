@@ -52,3 +52,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | viewer --replay car box rotated by motion heading; 8/8 ctest. | (this commit) | steer car along road
 2026-12-05 | M3 | RR_STEER_SCRIPT frame-range steering in --race (L/R segments), changes trajectory; 8/8 ctest. | (this commit) | auto-steer along road / AI path nodes
 2026-12-05 | M3 | RR_AUTO_STEER: auto-steer along AI waypoint graph (track_ai_get_node_dir) in --race; car follows road ~2500f; 8/8 ctest. | (this commit) | viewer check + lookahead
+2026-12-05 | M3 | RR_AUTO_LOOK lookahead for RR_AUTO_STEER (default 6u); fewer stalls; 8/8 ctest. | (this commit) | viewer check of auto-steer replay, live sim in viewer

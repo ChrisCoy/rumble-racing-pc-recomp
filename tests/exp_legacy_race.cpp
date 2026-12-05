@@ -436,6 +436,11 @@ int main(int argc, char** argv) {
                         alignas(16) float pt[4] = {m[16], m[17], m[18], 1.0f}, dir[4] = {};
                         float fx = m[16] - m[20], fz = m[18] - m[22]; // motion heading (pos - prev pos @+0x50)
                         if (std::hypot(fx, fz) < 1e-4f) { fx = m[0]; fz = m[2]; }
+                        { // lookahead: query the waypoint graph ahead of the car (RR_AUTO_LOOK world units, default 6)
+                            static const float look = std::getenv("RR_AUTO_LOOK") ? (float)std::atof(std::getenv("RR_AUTO_LOOK")) : 6.0f;
+                            const float hl = std::hypot(fx, fz);
+                            if (hl > 1e-4f) { pt[0] += fx / hl * look; pt[2] += fz / hl * look; }
+                        }
                         if (track_ai_get_node_dir(pt, dir) && std::hypot(dir[0], dir[2]) > 1e-4f) {
                             const float cr = fx * dir[2] - fz * dir[0], dt = fx * dir[0] + fz * dir[2];
                             const float ang = std::atan2(cr, dt) * autoSign;
