@@ -69,3 +69,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | RR_STACKPROBE prints native heap addrs (outside arena) -> malloc-redirect/heap-overlap hypothesis for --view clobber refuted; 9/9 ctest. | (this commit) | find wild writer (guard page / bisect legacy init) / oracle compare
 2026-12-05 | M3 | --view fault FIXED: root cause was no-op `_alloca` link stub (gen_link_support LIBC now excludes it); --view runs 30 feeds clean; 9/9 ctest. | (this commit) | human live look / --view rc / oracle compare
 2026-12-05 | M3 | --view rc=1 fixed (throttle assert skipped in viewMode); 9/9 ctest. | (this commit) | human live look / oracle compare
+2026-12-05 | M3 | iter 42: no code change; remaining NEXT items need a human (live --view look) or live PCSX2 (oracle compare). | (this commit) | human live look / oracle compare

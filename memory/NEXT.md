@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 41)
+# NEXT (updated 2026-12-05, iter 42)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
