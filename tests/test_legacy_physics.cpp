@@ -1,5 +1,6 @@
 // Runs REAL decompiled PS2 physics code (ps2-decomp/src/game/physics) natively on arena memory.
 #include "rr/compat/rr_compat.h"
+#include "rr/platform/fs.h"
 
 #include <cmath>
 #include <cstdint>
@@ -10,6 +11,8 @@
 extern "C" {
 void phys_body_add_force(float* body_force, const float* force);
 void phys_body_step_velocity(float dt, float energy, void* body);
+extern unsigned D_001E12A0; // a legacy global, linked as an absolute symbol at its PS2 address
+extern unsigned D_001EAC04;
 }
 
 #define RR_CHECK(cond)                                                                             \
@@ -48,6 +51,20 @@ int main() {
     RR_CHECK(near(F(0x60)[2], 0.0f));
     RR_CHECK(near(F(0x16c)[0], std::sqrt(0.25f + 400.0f)));
     std::cout << "legacy physics step ok: vel = (" << F(0x60)[0] << ", " << F(0x60)[1] << ", " << F(0x60)[2] << ")\n";
+
+    // D_XXXXXXXX globals are absolute symbols at their PS2 addresses inside the arena.
+    RR_CHECK(reinterpret_cast<uintptr_t>(&D_001E12A0) == 0x001E12A0u);
+    D_001E12A0 = 0x1234;
+    RR_CHECK(*rr::compat::ptr<uint32_t>(0x001E12A0) == 0x1234);
+    if (const char* dir = std::getenv("RR_DISC_DIR")) {
+        rr::platform::FileSystem fs;
+        std::vector<uint8_t> elf;
+        if (fs.mount_dir(dir) && fs.read_all("SLUS_201.74", elf)) {
+            RR_CHECK(rr::compat::arena_load_elf(elf.data(), elf.size(), nullptr, &err));
+            RR_CHECK(D_001E12A0 == 0x12u); // initial value from the retail .data
+            std::cout << "D_001E12A0 initial value from ELF: 0x" << std::hex << D_001E12A0 << std::dec << "\n";
+        }
+    }
 
     rr::compat::arena_shutdown();
     std::cout << "rr_legacy_physics: PASS\n";

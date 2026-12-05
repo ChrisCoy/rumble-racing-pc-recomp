@@ -27,8 +27,6 @@ game/camera/cam_rig_fixed_update.c: static assertion failed: "Table5B0 size"
 game/camera/cam_rig_update_lookat.c: static assertion failed: "C0"
 game/camera/cam_target_rig_update.c: static assertion failed: "state"
 game/camera/camera_create_actor.c: assignment to 'void (*)(void)' from incompatible pointer type 's32 (*)(u32,  void *, void *, s32)' {aka 'int (*)(unsigned int,  void *, void *, int)'} [-Wincompatible-pointer-types]
-engine/core/heap_alloc.c: ?
-engine/core/perf_frame_end.c: ?
 engine/core/timer_init.c: ?
 game/actor/actor_apply_damage.c: passing argument 1 of 'phys_pairs_push' makes pointer from integer without a cast [-Wint-conversion]
 game/actor/actor_broadcast_by_group_a.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
@@ -44,5 +42,4 @@ game/actor/actor_query_by_tag.c: called object is not a function or function poi
 game/actor/actor_sys_shutdown.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
 game/actor/prop_spawn.c: passing argument 1 of 'pool_pop' from incompatible pointer type [-Wincompatible-pointer-types]
 game/race/race_clear_globals.c: register name not specified for 'game_gp'
-game/race/race_present_and_profile_frame.c: ?
 game/race/race_spawn_starting_grid.c: static assertion failed: "pObj"

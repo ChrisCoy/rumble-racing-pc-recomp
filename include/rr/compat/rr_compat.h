@@ -53,4 +53,10 @@ rr_fn_t rr_fn_get(uint32_t id);
 uint32_t rr_fn_id(rr_fn_t fn);
 const char* rr_fn_name(uint32_t id);
 void rr_fn_clear(void); // tests
+
+// Called by generated stubs of legacy functions that are not ported yet (see tools/gen_link_support.py).
+void rr_stub_hit(const char* name);
+// Number of distinct stubs hit so far; `names` (optional) receives up to `max` names.
+unsigned rr_stub_report(const char** names, unsigned max);
+void rr_stub_reset(void);
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rumble_racing_pc VERSION 0.1.0 LANGUAGES C CXX)
+project(rumble_racing_pc VERSION 0.1.0 LANGUAGES C CXX ASM)
 
 # MinGW: link the GCC runtime statically so a different libstdc++-6.dll earlier in PATH
 # (e.g. Git for Windows) cannot shadow the toolchain's own and cause "Entry Point Not Found".
@@ -150,6 +150,20 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off)
         target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}")
         target_link_libraries(rr_game_legacy PUBLIC rr_compat)
+        # Link support generated from the library's unresolved symbols (tools/gen_link_support.py):
+        # absolute D_XXXXXXXX data symbols + stubs for not-yet-ported functions.
+        add_library(rr_legacy_support OBJECT
+            src/game/generated/legacy_absyms.s
+            src/game/generated/legacy_stubs.c)
+        target_compile_options(rr_legacy_support PRIVATE -w)
+        # Executables that link the legacy code must sit below 2 GB at a fixed address so RIP-relative
+        # references to the identity-mapped PS2 addresses (0x00100000..) reach them. HEVA keeps Windows
+        # from filling the low address range the arena needs.
+        if(WIN32)
+            set(RR_LEGACY_LINK_OPTIONS -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--high-entropy-va)
+        else()
+            set(RR_LEGACY_LINK_OPTIONS -no-pie -Wl,-Ttext-segment=0x10000000)
+        endif()
         set(RR_LEGACY_ENABLED ON)
     else()
         message(WARNING "Python 3 not found: legacy game code disabled")
@@ -193,8 +207,9 @@ if(RR_BUILD_TESTS)
     add_test(NAME rr_compat COMMAND rr_compat_tests)
 
     if(RR_LEGACY_ENABLED)
-        add_executable(rr_legacy_tests tests/test_legacy_physics.cpp)
-        target_link_libraries(rr_legacy_tests PRIVATE rr_game_legacy rr_compat)
+        add_executable(rr_legacy_tests tests/test_legacy_physics.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        target_link_libraries(rr_legacy_tests PRIVATE rr_game_legacy rr_compat rr_platform)
+        target_link_options(rr_legacy_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_legacy_physics COMMAND rr_legacy_tests)
     endif()
 endif()

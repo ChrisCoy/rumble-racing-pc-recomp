@@ -7,16 +7,14 @@
 **M3 — Physics, track, drivable car (fast path)** — `rr_compat` foundation done; first game code port next.
 
 ## Last step
-- Legacy pipeline (all committed under `tools/` + CMake): `gen_host_shim.py` (host ps2types.h), `gen_host_headers.py` (patches ps2-decomp/include: pointer & function-pointer struct members -> `u32`, keeps PS2 layout so `_Static_assert`s pass), `legacy_common.py::prep` (strips `__asm__("$reg")` pins, file-scope `register` -> `static`), `legacy_prep.py` (writes prepped copies to `${build}/legacy_src`), `probe_legacy.py` (compiles+assembles each file; writes `src/game/legacy_sources.txt` + `.skipped`). Regenerate list: `python tools/probe_legacy.py build-ninja/host_shim/inc src/game/legacy_sources.txt <dirs...>` (needs `build-ninja/host_shim/inc` from a configure).
-- 469 files build as `rr_game_legacy`; tests (6/6) pass incl. native physics step.
-- GOTCHA: this harness mangles backslashes in heredoc python (
- -> newline): write code files with the Write/Edit tools, never via python-in-heredoc strings containing escapes.
+- Whole legacy library links and runs: `tools/gen_link_support.py build-ninja/librr_game_legacy.a src/game/generated` writes `legacy_absyms.s` (every `D_XXXXXXXX` = absolute symbol at 0xXXXXXXXX, valid because rr_compat identity-maps it) and `legacy_stubs.c` (strong stubs for 201 unported functions; each logs once via `rr_stub_hit`). Regenerate after changing `src/game/legacy_sources.txt` or adding real implementations (stubs for now-defined functions disappear). CMake: object lib `rr_legacy_support`, `RR_LEGACY_LINK_OPTIONS` (image base 0x10000000, no ASLR, HEVA) — every exe linking the legacy code must add them. Verified: `rr_legacy_tests` reads `D_001E12A0` == 0x12 from the retail ELF data.
+- Prep rules added (tools/legacy_common.py): `register T x __asm__("$r")` -> `T x`, raw `.word` di/ei/sync asm removed, `mfc0` -> `x = 0;`. 472/~530 files compile.
+- GOTCHAS: Windows exe linked with `--disable-high-entropy-va` fills the low address range (arena reserve fails, err 487) — keep HEVA. Any scratch g++ link must use `-static-libstdc++ -static-libgcc` (Git's old libstdc++ DLL in PATH segfaults).
 
 ## Next step
-1. Try to LINK something bigger: a test that references track/car/camera entry points and see unresolved externals (`D_XXXXXXXX` data symbols, `func_XXXXXXXX`, SDK/IOP/hardware functions). Decide the D_ strategy: extend `legacy_common.prep` to rewrite `extern T D_XXXXXXXX;` / `extern T D_XXXXXXXX[];` into fixed-address accessor macros (needs the type from the extern line), and `func_XXXXXXXX` externs to the named C function or a stub list (`src/game/stubs.c`).
-2. Typed-pointer breakage in the 13 skipped actor files / pointer-assign files: add `RR_P(T,x)` casts via prep rules or hand overrides in `src/game/overrides/`.
-3. Oracle comparison: read `ps2-decomp/docs/TOOLS_OVERVIEW.md` + `tools/difftest.py` for PS2 reference vectors; compare native physics/track queries.
-4. Track data into arena: `gmd ` chunk (Trck/Suni/Visi/Curv/Grid*), arena heap (replace heap_alloc), then `--quick-race`.
+1. Build a `--legacy-boot` experiment executable: arena_init + load ELF + call real init functions in order (`game_main` chain per `memory/lessons.md`: `engine_init` ...) and watch which stubs are hit (`rr_stub_report`). Replace/implement the first blocking ones natively (heap is real decomp code now; `heap_sys_alloc` -> arena malloc; gs/render/audio -> no-ops or native).
+2. Race slice target: instead of full boot, call the physics/track/car update on a hand-initialised scene: needs track data (`gmd ` Trck/Grid*) and `track_query_ground`. Study `ps2-decomp/src/game/track` entry points and what globals they read (use the D_ list).
+3. Oracle comparison with `ps2-decomp/tools/difftest.py` vectors (TOOLS_OVERVIEW.md). Skipped files: see `src/game/legacy_sources.txt.skipped`.
 
 ## Open questions / blockers
 - None.

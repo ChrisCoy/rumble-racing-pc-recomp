@@ -1,6 +1,8 @@
 #include "rr/compat/rr_compat.h"
 
+#include <cstdio>
 #include <cstring>
+#include <set>
 #include <unordered_map>
 
 #if defined(_WIN32)
@@ -140,4 +142,21 @@ void rr_fn_clear(void) {
     table().assign(1, FnEntry{nullptr, {}});
     index().clear();
 }
+
+static std::set<std::string>& stub_hits() {
+    static std::set<std::string> s;
+    return s;
+}
+void rr_stub_hit(const char* name) {
+    if (stub_hits().insert(name).second) std::fprintf(stderr, "[rr] stub called: %s\n", name);
+}
+unsigned rr_stub_report(const char** names, unsigned max) {
+    unsigned n = 0;
+    for (const auto& s : stub_hits()) {
+        if (names && n < max) names[n] = s.c_str();
+        ++n;
+    }
+    return n;
+}
+void rr_stub_reset(void) { stub_hits().clear(); }
 }

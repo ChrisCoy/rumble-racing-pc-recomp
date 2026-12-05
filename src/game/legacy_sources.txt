@@ -293,6 +293,7 @@ engine/core/freelist_pool_destroy.c
 engine/core/freelist_pool_free.c
 engine/core/freelist_pool_init.c
 engine/core/freelist_pool_release.c
+engine/core/heap_alloc.c
 engine/core/heap_find_range_best_fit_back.c
 engine/core/heap_find_range_by_addr.c
 engine/core/heap_find_range_first_fit_back.c
@@ -305,6 +306,7 @@ engine/core/heap_shutdown_noop.c
 engine/core/heap_sys_alloc.c
 engine/core/heap_sys_free.c
 engine/core/perf_frame_begin.c
+engine/core/perf_frame_end.c
 engine/core/perf_frame_init.c
 engine/core/pool_pop.c
 engine/core/pool_push.c
@@ -412,6 +414,7 @@ game/race/race_finalize_standings.c
 game/race/race_init_start_marker.c
 game/race/race_on_car_finish.c
 game/race/race_on_lap_complete.c
+game/race/race_present_and_profile_frame.c
 game/race/race_render_frame.c
 game/race/race_render_stub_init.c
 game/race/race_render_stub_shutdown.c
