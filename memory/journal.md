@@ -64,3 +64,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | --view fault diagnosed (run_viewer frame clobbered on arena stack; simStep fine; RR_VIEW_PRESTEP env added); no fix yet. | (this commit) | run viewer on native stack, feed switches to arena stack
 2026-12-05 | M3 | --view fault not fixed (thread stack + fnptr tried, closure still ASCII-clobbered); reverted; added RR_REALTIME=1 pacing for concurrent viewer --replay; 9/9 ctest. | (this commit) | oracle compare / human live check
 2026-12-05 | M3 | --view clobber hypothesis (symbol clash legacy vs platform/engine/compat) refuted via llvm-nm; no code change. | (this commit) | watchpoint closure / viewer before malloc redirect
+2026-12-05 | M3 | RR_STACKPROBE: --view body runs on native stack @0x254FB2C (not arena stack; earlier diagnosis wrong); 9/9 ctest. | (this commit) | watchpoint on viewer closure / oracle compare

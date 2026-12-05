@@ -217,6 +217,7 @@ void enqueue_pending(uint32_t node) { // tail/head at gp-0x1d24 / gp-0x1d20
 
 static float g_roadMax = 0.0f;
 int main(int argc, char** argv) {
+    { int probe = 0; if (std::getenv("RR_STACKPROBE")) std::fprintf(stderr, "[exp] main stack local @%p\n", (void*)&probe); }
 #ifdef _WIN32
     AddVectoredExceptionHandler(1, fault_handler);
     std::fprintf(stderr, "[exp] anchor engine_init=%p\n", reinterpret_cast<void*>(&engine_init));
@@ -496,6 +497,7 @@ int main(int argc, char** argv) {
             };
             if (viewMode && useCam) { // --view: in-process live sim, one sim step per viewer frame
                 int vf = 0;
+                { int probe = 0; if (std::getenv("RR_STACKPROBE")) std::fprintf(stderr, "[exp] view body local @%p\n", (void*)&probe); }
                 if (std::getenv("RR_VIEW_PRESTEP")) { simStep(++vf); std::fprintf(stderr, "[exp] prestep ok\n"); }
                 rr::engine::ViewerOptions vo; vo.feed = [&](std::array<float, 6>& row) {
                     if (vf >= kRaceFrames) return false;
