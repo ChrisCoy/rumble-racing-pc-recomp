@@ -69,6 +69,7 @@ game/physics/phys_world_noop.c
 game/physics/phys_world_reset.c
 game/physics/phys_world_shutdown.c
 game/physics/phys_world_step.c
+engine/math/frustum_test_sphere.c
 engine/math/frustum_test_sphere_world.c
 engine/math/math_angle_diff.c
 engine/math/math_atanf.c
@@ -80,6 +81,7 @@ engine/math/math_init_log2_table.c
 engine/math/math_init_trig_tables.c
 engine/math/math_mat3_rotate_vec.c
 engine/math/math_mat3_transpose.c
+engine/math/math_matrix_to_euler.c
 engine/math/math_rand_lcg_next.c
 engine/math/math_rand_next_a.c
 engine/math/math_rand_next_b.c
@@ -131,6 +133,7 @@ game/car/car_attach_mesh_create.c
 game/car/car_attach_mesh_init.c
 game/car/car_attach_mesh_submit.c
 game/car/car_build_attach_desc.c
+game/car/car_build_body_and_physics.c
 game/car/car_build_body_desc_a.c
 game/car/car_build_body_desc_b.c
 game/car/car_build_chassis_desc.c
@@ -139,6 +142,7 @@ game/car/car_collide_apply_impact_fx.c
 game/car/car_collide_apply_impulse.c
 game/car/car_collide_apply_spinout.c
 game/car/car_collide_resolve.c
+game/car/car_create.c
 game/car/car_destroy.c
 game/car/car_destroy_noop.c
 game/car/car_engine_init_curve.c
@@ -197,6 +201,7 @@ game/car/car_suspension_init_springs.c
 game/car/car_suspension_init_wheels.c
 game/car/car_table_get_spec_entry.c
 game/car/car_table_get_tune_entry.c
+game/car/car_update_chassis_physics.c
 game/car/car_update_draft_meter.c
 game/car/car_update_drivetrain.c
 game/car/car_update_fx.c
@@ -440,6 +445,7 @@ game/race/race_calc_progress_delta.c
 game/race/race_car_handle_inbox.c
 game/race/race_check_car_respawn.c
 game/race/race_check_pause_and_finish.c
+game/race/race_clear_globals.c
 game/race/race_create_mirror_cam.c
 game/race/race_dist_to_nearest_player.c
 game/race/race_finalize_standings.c
@@ -594,6 +600,7 @@ engine/graphics/scene/scene_views_init.c
 engine/graphics/scene/scene_views_shutdown.c
 engine/graphics/scene/scene_vis_clear.c
 engine/graphics/scene/scene_vis_cull_sectors.c
+engine/graphics/scene/scene_vis_draw_sectors.c
 engine/graphics/scene/scene_vis_init.c
 engine/graphics/scene/scene_vis_set_mode.c
 engine/graphics/scene/scene_vis_set_param.c

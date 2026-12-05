@@ -6,6 +6,7 @@ rr_u64 RR_GsSyncPathZero(void) { rr_stub_hit("RR_GsSyncPathZero"); return 0; }
 rr_u64 RR_HandleAudioBank(void) { rr_stub_hit("RR_HandleAudioBank"); return 0; }
 rr_u64 RR_HandleCtos(void) { rr_stub_hit("RR_HandleCtos"); return 0; }
 rr_u64 RR_HandleSfn(void) { rr_stub_hit("RR_HandleSfn"); return 0; }
+rr_u64 asinf(void) { rr_stub_hit("asinf"); return 0; }
 rr_u64 audio_3d_channel_start(void) { rr_stub_hit("audio_3d_channel_start"); return 0; }
 rr_u64 audio_3d_channel_stop(void) { rr_stub_hit("audio_3d_channel_stop"); return 0; }
 rr_u64 audio_3d_channel_update(void) { rr_stub_hit("audio_3d_channel_update"); return 0; }
@@ -38,8 +39,6 @@ rr_u64 audio_submit_vagb_chunk(void) { rr_stub_hit("audio_submit_vagb_chunk"); r
 rr_u64 audio_unmute_restore_volumes(void) { rr_stub_hit("audio_unmute_restore_volumes"); return 0; }
 rr_u64 audio_update(void) { rr_stub_hit("audio_update"); return 0; }
 rr_u64 audio_update_listeners(void) { rr_stub_hit("audio_update_listeners"); return 0; }
-rr_u64 car_build_body_and_physics(void) { rr_stub_hit("car_build_body_and_physics"); return 0; }
-rr_u64 car_update_chassis_physics(void) { rr_stub_hit("car_update_chassis_physics"); return 0; }
 rr_u64 cdrom_close(void) { rr_stub_hit("cdrom_close"); return 0; }
 rr_u64 cdrom_file_size(void) { rr_stub_hit("cdrom_file_size"); return 0; }
 rr_u64 cdrom_init(void) { rr_stub_hit("cdrom_init"); return 0; }
@@ -62,7 +61,6 @@ rr_u64 frontend_show_loadscreen(void) { rr_stub_hit("frontend_show_loadscreen");
 rr_u64 frontend_sys_init(void) { rr_stub_hit("frontend_sys_init"); return 0; }
 rr_u64 frontend_sys_shutdown(void) { rr_stub_hit("frontend_sys_shutdown"); return 0; }
 rr_u64 frontend_update_frame(void) { rr_stub_hit("frontend_update_frame"); return 0; }
-rr_u64 frustum_test_sphere(void) { rr_stub_hit("frustum_test_sphere"); return 0; }
 rr_u64 func_0013F280(void) { rr_stub_hit("func_0013F280"); return 0; }
 rr_u64 func_001470F0(void) { rr_stub_hit("func_001470F0"); return 0; }
 rr_u64 func_00147140(void) { rr_stub_hit("func_00147140"); return 0; }
@@ -80,6 +78,7 @@ rr_u64 fx_emitter_desc_init_preset(void) { rr_stub_hit("fx_emitter_desc_init_pre
 rr_u64 fx_emitter_desc_init_tire(void) { rr_stub_hit("fx_emitter_desc_init_tire"); return 0; }
 rr_u64 fx_emitter_desc_init_trail(void) { rr_stub_hit("fx_emitter_desc_init_trail"); return 0; }
 rr_u64 fx_emitter_enable_by_group(void) { rr_stub_hit("fx_emitter_enable_by_group"); return 0; }
+rr_u64 fx_emitter_load_preset(void) { rr_stub_hit("fx_emitter_load_preset"); return 0; }
 rr_u64 fx_emitter_on_actor_msg(void) { rr_stub_hit("fx_emitter_on_actor_msg"); return 0; }
 rr_u64 fx_emitter_spawn_particles(void) { rr_stub_hit("fx_emitter_spawn_particles"); return 0; }
 rr_u64 fx_env_advance_timers(void) { rr_stub_hit("fx_env_advance_timers"); return 0; }
@@ -88,6 +87,7 @@ rr_u64 fx_env_sys_init(void) { rr_stub_hit("fx_env_sys_init"); return 0; }
 rr_u64 fx_env_sys_shutdown(void) { rr_stub_hit("fx_env_sys_shutdown"); return 0; }
 rr_u64 fx_get_surface_param(void) { rr_stub_hit("fx_get_surface_param"); return 0; }
 rr_u64 fx_glow_billboard_render(void) { rr_stub_hit("fx_glow_billboard_render"); return 0; }
+rr_u64 fx_mesh_grid_create(void) { rr_stub_hit("fx_mesh_grid_create"); return 0; }
 rr_u64 fx_mesh_grid_destroy(void) { rr_stub_hit("fx_mesh_grid_destroy"); return 0; }
 rr_u64 fx_mesh_grid_sys_init(void) { rr_stub_hit("fx_mesh_grid_sys_init"); return 0; }
 rr_u64 fx_mesh_grid_sys_shutdown(void) { rr_stub_hit("fx_mesh_grid_sys_shutdown"); return 0; }
@@ -200,7 +200,6 @@ rr_u64 particle_sys_render(void) { rr_stub_hit("particle_sys_render"); return 0;
 rr_u64 particle_sys_shutdown(void) { rr_stub_hit("particle_sys_shutdown"); return 0; }
 rr_u64 phys_solve_wall_contacts(void) { rr_stub_hit("phys_solve_wall_contacts"); return 0; }
 rr_u64 prim_draw(void) { rr_stub_hit("prim_draw"); return 0; }
-rr_u64 race_clear_globals(void) { rr_stub_hit("race_clear_globals"); return 0; }
 rr_u64 race_poll_player_inputs(void) { rr_stub_hit("race_poll_player_inputs"); return 0; }
 rr_u64 render_flush_dirty_state(void) { rr_stub_hit("render_flush_dirty_state"); return 0; }
 rr_u64 replay_alloc_buffer(void) { rr_stub_hit("replay_alloc_buffer"); return 0; }
@@ -212,7 +211,6 @@ rr_u64 sceGsExecLoadImage(void) { rr_stub_hit("sceGsExecLoadImage"); return 0; }
 rr_u64 sceGsSetDefLoadImage(void) { rr_stub_hit("sceGsSetDefLoadImage"); return 0; }
 rr_u64 sceGsSyncPath(void) { rr_stub_hit("sceGsSyncPath"); return 0; }
 rr_u64 scePadGetState(void) { rr_stub_hit("scePadGetState"); return 0; }
-rr_u64 scene_vis_draw_sectors(void) { rr_stub_hit("scene_vis_draw_sectors"); return 0; }
 rr_u64 shadow_collect_terrain_quads(void) { rr_stub_hit("shadow_collect_terrain_quads"); return 0; }
 rr_u64 spr_vif_flush(void) { rr_stub_hit("spr_vif_flush"); return 0; }
 rr_u64 spr_vif_init(void) { rr_stub_hit("spr_vif_init"); return 0; }

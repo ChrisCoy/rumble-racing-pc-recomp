@@ -7,15 +7,16 @@ _PIN = re.compile(r'\s*__asm__\(\s*"\$\w+"\s*\)')
 
 
 # File-scope `register T name;` (callee-saved FPR/GPR "leak" reservations) become plain statics once unpinned.
-_GLOBAL_REG = re.compile(r"^register\s+([\w\s\*]+?)\s+(\w+)\s*(__asm__\(\s*\"\$\w+\"\s*\))?\s*;", re.M)
+_GLOBAL_REG = re.compile(r"^register\s+([\w\s]+?\s*\**)\s*(\w+)\s*(__asm__\(\s*\"\$\w+\"\s*\))?\s*;", re.M)
 
 
 # Local pinned variables: `register T name __asm__("$16") = x;` -> `T name = x;` (a register-qualified var with
 # no register cannot be used as an asm operand).
-_LOCAL_PIN = re.compile(r'\bregister\s+([\w\s\*]+?)\s+(\w+)\s*__asm__\(\s*"\$\w+"\s*\)')
+_LOCAL_PIN = re.compile(r'\bregister\s+([\w\s]+?\s*\**)\s*(\w+)\s*__asm__\(\s*"\$\w+"\s*\)')
 # R5900 interrupt/sync/cop0 instructions: no host equivalent (single-threaded game loop, no interrupts here).
 _RAW_WORD = re.compile(r'__asm__\s+volatile\s*\(\s*"\.word\s+0x[0-9A-Fa-f]+"\s*(?::\s*:\s*:\s*"memory")?\s*\)\s*;')
 # VU0 register-lane reads of never-written (stale) lanes: no host equivalent, deterministic 0 instead.
+_FP_BARRIER = re.compile(r'__asm__\s*(?:volatile)?\s*\(\s*""\s*:\s*"[+=]f"\(\s*\w+\s*\)\s*\)\s*;')
 _QMFC2 = re.compile(r'__asm__\s+volatile\s*\(\s*"qmfc2[^"]*"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
 _MFC0 = re.compile(r'__asm__\s+volatile\s*\(\s*"mfc0\s+%0,\s*\$\d+"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
 
@@ -1022,6 +1023,34 @@ _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
 
 
+_VF8_READ = re.compile(r"    u64 hi;\n    union \{ u32 u; f32 f; \} w;\n    __asm__ volatile\(\"qmfc2.*?return w\.f;", re.S)
+_VF8_WRITE = re.compile(r"    union \{ f32 f; u32 u; \} X, Y, Z, W;\n    u64 t0, t1;\n.*?\"r\"\(W\.u\)\);", re.S)
+_EMPTY_ASM = re.compile(r'__asm__\s*(?:volatile\s*)?\(\s*""')
+
+
+def strip_empty_asm(text):
+    """Empty-template asm statements are register-pinning barriers (R5900 codegen steering): no-ops on the host."""
+    out, pos = [], 0
+    while True:
+        m = _EMPTY_ASM.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            return "".join(out)
+        i = text.index("(", m.start())
+        depth, j = 0, i
+        while j < len(text):
+            if text[j] == "(":
+                depth += 1
+            elif text[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        out.append(text[pos:m.start()])
+        out.append("((void)0)")
+        pos = j + 1
+
+
 def prep(text, mode32=False):
     """Return the host-compilable version of one decomp source file.
 
@@ -1036,6 +1065,10 @@ def prep(text, mode32=False):
         text = _GLOBAL_REG.sub(lambda m: "static %s %s;" % (m.group(1), m.group(2)), text)
         text = _LOCAL_PIN.sub(lambda m: "%s %s" % (m.group(1), m.group(2)), text)
         text = _RAW_WORD.sub(";", text)
+        # VU0 vf8 register emulated by a host global (only its stale w lane is ever observed)
+        text = _VF8_READ.sub("    extern f32 rr_vu_vf8_w;\n    return rr_vu_vf8_w;", text)
+        text = _VF8_WRITE.sub("    extern f32 rr_vu_vf8_w;\n    rr_vu_vf8_w = w; (void)x; (void)y; (void)z;", text)
+        text = strip_empty_asm(text)
         text = _MFC0.sub(lambda m: "%s = 0;" % m.group(1), text)
         text = _QMFC2.sub(lambda m: "%s = 0;" % m.group(1), text)
         return _PIN.sub("", text)

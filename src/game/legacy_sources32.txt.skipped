@@ -1,18 +1,11 @@
 game/physics/phys_solve_wall_contacts.c: invalid instruction mnemonic 'sqc2'
-engine/math/frustum_test_sphere.c: invalid output constraint '=f' in asm
 engine/math/math_euler_to_matrix.c: invalid instruction mnemonic 'lqc2'
-engine/math/math_matrix_to_euler.c: invalid output constraint '=f' in asm
 game/track/track_collide_obb_terrain.c: invalid instruction mnemonic 'lqc2'
 game/track/track_query_ground.c: excluded (legacy_exclude.txt)
-game/car/car_build_body_and_physics.c: inline assembly requires more registers than available
-game/car/car_create.c: invalid output constraint '+f' in asm
-game/car/car_update_chassis_physics.c: invalid output constraint '=f' in asm
 game/camera/cam_queue_gif_clear_tag.c: invalid instruction mnemonic 'pcpyud'
 engine/core/timer_init.c: invalid instruction mnemonic 'mfc0'
-game/race/race_clear_globals.c: illegal storage class on file-scoped variable
 engine/graphics/texture/tex_bank_load.c: excluded (legacy_exclude.txt)
 engine/graphics/scene/o3d_part_link_trees.c: excluded (legacy_exclude.txt)
-engine/graphics/scene/scene_vis_draw_sectors.c: illegal storage class on file-scoped variable
 engine/graphics/renderer/gfx_submit_prim_stream.c: excluded (legacy_exclude.txt)
 engine/graphics/renderer/render_flush_dirty_state.c: excluded (legacy_exclude.txt)
 engine/graphics/prim/prim_draw.c: excluded (legacy_exclude.txt)

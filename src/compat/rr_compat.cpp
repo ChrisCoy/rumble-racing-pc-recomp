@@ -283,6 +283,8 @@ static std::set<std::string>& stub_hits() {
     static std::set<std::string> s;
     return s;
 }
+// Host stand-in for VU0 register vf8's stale w lane (see tools/legacy_common.py, car_update_chassis_physics).
+extern "C" float rr_vu_vf8_w = 0.0f;
 void rr_stub_hit(const char* name) {
     if (stub_hits().insert(name).second) std::fprintf(stderr, "[rr] stub called: %s\n", name);
 }
