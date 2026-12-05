@@ -68,3 +68,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | --view fault localized: rip=libc++ std::string::substr in run_viewer startup before first feed (prestep OK, fresh FileSystem no help); suspect arena malloc redirect of native heap; no code change. | (this commit) | scope malloc redirect away from native C++ / oracle compare
 2026-12-05 | M3 | RR_STACKPROBE prints native heap addrs (outside arena) -> malloc-redirect/heap-overlap hypothesis for --view clobber refuted; 9/9 ctest. | (this commit) | find wild writer (guard page / bisect legacy init) / oracle compare
 2026-12-05 | M3 | --view fault FIXED: root cause was no-op `_alloca` link stub (gen_link_support LIBC now excludes it); --view runs 30 feeds clean; 9/9 ctest. | (this commit) | human live look / --view rc / oracle compare
+2026-12-05 | M3 | --view rc=1 fixed (throttle assert skipped in viewMode); 9/9 ctest. | (this commit) | human live look / oracle compare

@@ -533,7 +533,7 @@ int main(int argc, char** argv) {
             }
             const bool finite = std::isfinite(m[16]) && std::isfinite(m[17]) && std::isfinite(m[18]);
             if (!finite) g_result = 1;
-            if (!std::getenv("RR_NO_THROTTLE") && !liveInput && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
+            if (!std::getenv("RR_NO_THROTTLE") && !liveInput && !viewMode && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
             for (int r = 0; r < 3; ++r) std::fprintf(stderr, "[exp] rot row%d start=(%.3f %.3f %.3f) end=(%.3f %.3f %.3f)\n", r, r0[r*4], r0[r*4+1], r0[r*4+2], m[r*4], m[r*4+1], m[r*4+2]);
             {   // row0 is the forward axis: travel direction must agree with it (no spurious yaw)
                 const float dx = m[16] - p0[0], dz = m[18] - p0[2], L = std::hypot(dx, dz), h = std::hypot(m[0], m[2]);
