@@ -58,3 +58,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | RR_AUTO_STEER roaddist max assert (RR_ROAD_MAX, default 10; observed 4.60 @2500f); 8/8 ctest. | (this commit) | auto-steer ctest / live sim in viewer
 2026-12-05 | M3 | ctest rr_legacy_autosteer (--race auto-steer 2500f, roaddist assert; only when disc extracted); 9/9 ctest. | (this commit) | live sim in viewer / oracle compare
 2026-12-05 | M3 | viewer --replay tails the dump file per frame (live feed from concurrent --race); static replay verified; 9/9 ctest. | (this commit) | true concurrent check / in-process live sim
+2026-12-05 | M3 | concurrent --race + viewer --replay tail check: 6000 rows read, screenshot ok; no code change. | (this commit) | in-process live sim / oracle compare
