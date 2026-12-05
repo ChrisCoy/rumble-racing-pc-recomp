@@ -12,3 +12,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M1 | obf tree parser with VIF-strip geometry (738 nodes/249k verts SE1), test; top-down plot confirmed track shape. | (this commit) | viewer (mesh API + --viewer)
 2026-12-05 | M1 | mesh API + --viewer + --screenshot; SE1.TRK renders textured natively (screenshot verified). Artifact: grey band/haze. | (this commit) | investigate artifact, o3d walker
 2026-12-05 | M1 | Grey band was the sky obf (table 2): now drawn camera-relative without depth; SE1 screenshot looks right. | (this commit) | o3d/o3da walker, cars
+2026-12-05 | M1 | o3d/o3da walker, obf format B (lit), viewer gallery/select/tree/cam; GLBLDATA 141 models parse; car (black widow) + SE1 render textured. M1 done criteria met. | (this commit) | M3 start: rr_compat

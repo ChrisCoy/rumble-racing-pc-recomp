@@ -5,8 +5,10 @@
 // Stream: 'OBF ' magic block, 'HEAD' (+0x10 s16 node count), then per node, depth-first:
 //   [tag,size=0x60][ObfHeader 0x60]  [tag,size][item offset list]  [tag,size][item block, header.item_block_words*4 bytes]
 // The item block holds, per item, a 0x40-byte material record followed by the item's geometry as a
-// raw VIF packet stream: per batch `STMASK`, `UNPACK V3-32` positions, `STMASK`, `UNPACK V2-32` ST,
-// `UNPACK V4-8` RGBA (colour 0x80 == 1.0). Each batch is ONE TRIANGLE STRIP (verified by plotting SE1).
+// raw VIF packet stream. Each batch is ONE TRIANGLE STRIP (verified by plotting SE1), in one of two formats:
+//   A (track/world): STMASK, UNPACK V3-32 positions, STMASK, UNPACK V2-32 ST, UNPACK V4-8 RGBA (0x80 == 1.0)
+//   B (lit objects): STMASK, UNPACK V3-32 normals, STMASK, UNPACK V3-32 positions, STMASK, UNPACK V2-32 ST,
+//                    (each batch is preceded by an UNPACK V4-32 x1 per-batch vector, ignored)
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -17,12 +19,14 @@ namespace rr::engine {
 struct ObfVertex {
     float x = 0, y = 0, z = 0;
     float s = 0, t = 0;
-    uint8_t r = 0, g = 0, b = 0, a = 0; // GS scale: 0x80 == 1.0
+    uint8_t r = 0x80, g = 0x80, b = 0x80, a = 0x80; // GS scale: 0x80 == 1.0 (lit objects: constant white)
+    float nx = 0, ny = 0, nz = 0;                   // normal (lit objects only; zero for pre-coloured geometry)
 };
 
 struct ObfStrip {
     uint32_t first = 0; // index into ObfItem::verts
     uint32_t count = 0; // >= 3 vertices; triangles (i, i+1, i+2) with alternating winding
+    bool lit = false;   // true: format B (normals, no vertex colours); false: format A (vertex colours)
 };
 
 struct ObfItem {

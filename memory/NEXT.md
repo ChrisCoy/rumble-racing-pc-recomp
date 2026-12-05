@@ -4,16 +4,16 @@
 > Full plan: `docs/MIGRATION_PLAN.md`. Checklist: `memory/progress.md`. History: `memory/journal.md`. Lessons: `memory/lessons.md`.
 
 ## Current phase
-**M1 — Asset pipeline & 3D viewer** — chunk container parser done; texture decoder next.
+**M1 — Asset pipeline & viewer: done criteria met** (car + SE1.TRK textured, verified by headless screenshots). Next: M3 fast path (rr_compat arena + physics/track/car) per the plan; small M1 leftovers listed below.
 
 ## Last step
-- Fixed viewer artifact: `obf ` table param 2 is the SKY/backdrop (62 nodes, ~1000 units, untextured gradient domes + clouds). Viewer now draws it first, camera-following in XZ, no depth test/write (`RenderState::depth_test/depth_write`, `draw_mesh(..., offset)`). Screenshot of SE1 looks right (roads, farm field, terrain, orange horizon).
-- Viewer: `--viewer DATA/LOCSE/SE1.TRK [--hidden --demo-frames N --screenshot x.png]`.
+- o3d/o3da walker (`include/rr/engine/graphics/o3d.h`), obf geometry format B (lit: normals|pos|ST, V4-32 leads each batch), viewer gallery/`--select N`/`--tree N`/`--cam x y z yaw pitch`. `GLBLDATA.PS2` = cars/props (141 o3d, 112 txf banks; car o3d params 10000+, trees = LOD/part variants, tree 3 = 18-node car body with livery). `--viewer GLBLDATA.PS2 --select 10000 --tree 3 --hidden --demo-frames 10 --screenshot x.png`.
+- Layouts: o3d param 5001.. props, 6001.. , 10000+ cars; txf bank = nearest preceding txf with same slot.
 
 ## Next step
-1. `o3d`/`o3da` container walker (Gmd/Obf/Part/ExpF; 'Obf ' sub-chunk body at chunk+0x10 has 'OBF ' magic; o3da has leading 'o3da' header chunk) so props/cars show in the viewer; check whether o3d nodes carry transforms (header fields before +0x48?), where cars live (separate car files? find via `ps2-decomp` car loader / DATA dirs).
-2. Viewer niceties: `--cam x y z yaw pitch`; check sign text not mirrored; resolve the 2 unresolved textures (obf2 refs slot 0/1?).
-3. Then M1 done criteria (car + SE1.TRK textured, transparency) -> M3 fast path (rr_compat arena + physics). Later: `txf2`, chunk load-condition scripts, `gmd ` track data.
+1. M1 leftovers (short): check geometry coverage (items with no strips = other VIF layouts; the 4th signature V3,V4,V3,V4...), show all car trees together (wheels = separate trees; Gmd ids give part->tree mapping), texture wrap/clamp flags, alpha blend ordering.
+2. Start M3: build `rr_compat` (arena + `rr_fn_id` table + GP/D_ region mapping + heap) with tests per `docs/MIGRATION_PLAN.md` Section 3.1, then port `engine/math` + `game/physics`, `game/track` (gmd Trck/Grid* collision data), `game/car`, validate against the oracle (`ps2-decomp/ps2tr`, `tools/difftest.py`).
+3. Later: `txf2`, chunk load-condition scripts (`has_condition`), M2 (FFmpeg media, menus).
 
 ## Open questions / blockers
 - None.

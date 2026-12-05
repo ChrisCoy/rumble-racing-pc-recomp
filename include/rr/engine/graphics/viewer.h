@@ -8,6 +8,10 @@ namespace rr::engine {
 struct ViewerOptions {
     bool hidden = false;
     int  max_frames = -1; // < 0: run until the window closes
+    int  select = -1;     // only the obf/o3d resource with this chunk param (-1: whole file)
+    int  tree = -1;       // with an o3d: which Obf tree of the model to show (default: first)
+    bool has_cam = false; // start camera: x y z yaw pitch (radians)
+    float cam[5] = {};
     const char* screenshot = nullptr; // save a PNG of the last frame (needs max_frames)
 };
 

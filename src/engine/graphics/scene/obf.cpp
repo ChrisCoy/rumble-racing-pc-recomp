@@ -29,28 +29,55 @@ struct Parser {
         end_w = std::min(end_w, words);
         for (size_t i = begin_w; i + 1 < end_w;) {
             const uint32_t c = w(i);
-            if (cmd(c) == 0x78) { // UNPACK V3-32 positions
+            if (cmd(c) == 0x78) { // UNPACK V3-32
                 const size_t n = num(c);
                 const size_t j = i + 1 + 3 * n + 2; // + STMASK, mask
-                const size_t k = j + 1 + 2 * n;
-                if (n >= 3 && k < end_w && cmd(w(j)) == 0x74 && num(w(j)) == n && cmd(w(k)) == 0x6E &&
-                    num(w(k)) == n && k + 1 + n <= end_w) {
-                    ObfStrip s;
-                    s.first = uint32_t(item.verts.size());
-                    s.count = uint32_t(n);
-                    for (size_t v = 0; v < n; ++v) {
-                        ObfVertex o;
-                        const uint8_t* pp = blk + (i + 1 + 3 * v) * 4;
-                        const uint8_t* st = blk + (j + 1 + 2 * v) * 4;
-                        const uint8_t* cc = blk + (k + 1 + v) * 4;
-                        o.x = rd<float>(pp); o.y = rd<float>(pp + 4); o.z = rd<float>(pp + 8);
-                        o.s = rd<float>(st); o.t = rd<float>(st + 4);
-                        o.r = cc[0]; o.g = cc[1]; o.b = cc[2]; o.a = cc[3];
-                        item.verts.push_back(o);
+                if (n >= 3 && j < end_w) {
+                    // Format A: positions | ST | RGBA8
+                    const size_t k = j + 1 + 2 * n;
+                    if (cmd(w(j)) == 0x74 && num(w(j)) == n && k < end_w && cmd(w(k)) == 0x6E && num(w(k)) == n &&
+                        k + 1 + n <= end_w) {
+                        ObfStrip s;
+                        s.first = uint32_t(item.verts.size());
+                        s.count = uint32_t(n);
+                        for (size_t v = 0; v < n; ++v) {
+                            ObfVertex o;
+                            const uint8_t* pp = blk + (i + 1 + 3 * v) * 4;
+                            const uint8_t* st = blk + (j + 1 + 2 * v) * 4;
+                            const uint8_t* cc = blk + (k + 1 + v) * 4;
+                            o.x = rd<float>(pp); o.y = rd<float>(pp + 4); o.z = rd<float>(pp + 8);
+                            o.s = rd<float>(st); o.t = rd<float>(st + 4);
+                            o.r = cc[0]; o.g = cc[1]; o.b = cc[2]; o.a = cc[3];
+                            item.verts.push_back(o);
+                        }
+                        item.strips.push_back(s);
+                        i = k + 1 + n;
+                        continue;
                     }
-                    item.strips.push_back(s);
-                    i = k + 1 + n;
-                    continue;
+                    // Format B: normals | positions | ST | V4-32 x1
+                    if (cmd(w(j)) == 0x78 && num(w(j)) == n) {
+                        const size_t s2 = j + 1 + 3 * n + 2;
+                        const size_t after = s2 + 1 + 2 * n; // a per-batch V4-32 vector may follow (it leads the next batch)
+                        if (s2 < end_w && cmd(w(s2)) == 0x74 && num(w(s2)) == n && after <= end_w) {
+                            ObfStrip s;
+                            s.first = uint32_t(item.verts.size());
+                            s.count = uint32_t(n);
+                            s.lit = true;
+                            for (size_t v = 0; v < n; ++v) {
+                                ObfVertex o;
+                                const uint8_t* nn = blk + (i + 1 + 3 * v) * 4;
+                                const uint8_t* pp = blk + (j + 1 + 3 * v) * 4;
+                                const uint8_t* st = blk + (s2 + 1 + 2 * v) * 4;
+                                o.nx = rd<float>(nn); o.ny = rd<float>(nn + 4); o.nz = rd<float>(nn + 8);
+                                o.x = rd<float>(pp); o.y = rd<float>(pp + 4); o.z = rd<float>(pp + 8);
+                                o.s = rd<float>(st); o.t = rd<float>(st + 4);
+                                item.verts.push_back(o);
+                            }
+                            item.strips.push_back(s);
+                            i = after;
+                            continue;
+                        }
+                    }
                 }
             }
             ++i;

@@ -91,6 +91,7 @@ add_library(rr_engine STATIC
     src/engine/resource/chunk_file.cpp
     src/engine/graphics/texture/txf.cpp
     src/engine/graphics/scene/obf.cpp
+    src/engine/graphics/scene/o3d.cpp
     src/engine/graphics/viewer.cpp
     src/engine/util/png_writer.cpp
 )

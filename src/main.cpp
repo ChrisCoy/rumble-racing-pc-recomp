@@ -40,6 +40,9 @@ int main(int argc, char** argv) {
     bool demo = false;
     int demo_frames = -1; // unlimited
     bool hidden = false;
+    int view_select = -1, view_tree = -1;
+    bool view_has_cam = false;
+    float view_cam[5] = {};
     std::string screenshot, viewer_path, dump_chunks, dump_txf, dump_out = "txf_out";
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
@@ -57,6 +60,13 @@ int main(int argc, char** argv) {
             dump_out = argv[++i];
         } else if (arg == "--screenshot" && i + 1 < argc) {
             screenshot = argv[++i];
+        } else if (arg == "--select" && i + 1 < argc) {
+            view_select = std::atoi(argv[++i]);
+        } else if (arg == "--tree" && i + 1 < argc) {
+            view_tree = std::atoi(argv[++i]);
+        } else if (arg == "--cam" && i + 5 < argc) {
+            view_has_cam = true;
+            for (float& c : view_cam) c = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--viewer" && i + 1 < argc) {
             viewer_path = argv[++i];
         } else if (arg == "--hidden") {
@@ -111,6 +121,10 @@ int main(int argc, char** argv) {
         rr::engine::ViewerOptions vo;
         vo.hidden = hidden;
         vo.max_frames = demo_frames;
+        vo.select = view_select;
+        vo.tree = view_tree;
+        vo.has_cam = view_has_cam;
+        for (int i = 0; i < 5; ++i) vo.cam[i] = view_cam[i];
         vo.screenshot = screenshot.empty() ? nullptr : screenshot.c_str();
         return rr::engine::run_viewer(fs, viewer_path.c_str(), vo);
     }

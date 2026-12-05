@@ -16,9 +16,9 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - [x] 4CC chunk container parser (native 64-bit): `rr::engine::parse_chunk_file`, LZ `Rdat`, all 16 .TRK parse clean (2026-12-05). TODO: dispatch-by-tag glue + `script_eval` load conditions
 - [x] `txf` decoder: PSMT4/PSMT8/CT32/CT16/CT24 -> RGBA8, CLUT swizzle, TEXA (2026-12-05); all 16 TRK decode (~1.5k textures), `--dump-txf` PNG dump. TODO: `txf2` (RR_HandleTxf2), PSMT4HL/HH if any bank needs them
 - [x] `obf` tree parser + VIF strip geometry (`rr::engine::obf_parse`, SE1 obf: 738 nodes / 249,025 verts, validated by top-down plot) (2026-12-05)
-- [ ] `o3d`/`o3da` container walker (Gmd/Obf/Part/ExpF chunks), `ExpF` packets (rare, different layout), `gmd ` (Trck/Visi/Curv/Grid* = track collision/vis data, M3)
+- [x] `o3d`/`o3da` container walker (`rr::engine::o3d_parse`), second obf geometry format B (lit objects: normals+pos+ST); all o3d in SE1/FE2/GLBLDATA parse (2026-12-05). TODO: `ExpF` packets (rare), `gmd ` (Trck/Visi/Curv/Grid* = track collision/vis data, M3), items with other VIF layouts (check coverage), wheels/other car trees
 - [x] `--viewer <file>` free-fly camera (WASD/QE/Shift, hold RMB to look), `--screenshot <png>` with `--hidden --demo-frames N`; SE1.TRK renders textured (2026-12-05). Known: translucent grey band + haze artifact (sky/horizon?), o3d/cars not yet shown
-- [ ] Done criteria: car + `SE1.TRK` rendered correctly
+- [x] Done criteria: car (GLBLDATA o3d 10000 tree 3, black-widow livery) + `SE1.TRK` rendered textured natively (2026-12-05); transparency basic (ABE blend + alpha test)
 
 ## M3 — Physics, track, drivable car (fast path, before M2)
 - [ ] `rr_compat.h` arena + `rr_fn_id` table

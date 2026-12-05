@@ -1,3 +1,4 @@
+#include "rr/engine/graphics/o3d.h"
 #include "rr/engine/graphics/obf.h"
 #include "rr/engine/resource/chunk_file.h"
 #include "rr/platform/fs.h"
@@ -46,6 +47,32 @@ int main() {
             // Every obf/o3d chunk in the file must parse.
             for (const Chunk& c : cf.chunks) {
                 if (c.tag == tag::OBF) RR_CHECK(obf_parse(c.data.data(), c.data.size(), m, &err));
+            }
+        }
+    }
+    // Every o3d / o3da resource of several retail files must parse.
+    if (const char* dir = std::getenv("RR_DISC_DIR")) {
+        rr::platform::FileSystem fs;
+        if (fs.mount_dir(dir)) {
+            for (const char* f : {"DATA/LOCSE/SE1.TRK", "DATA/FEND/FE2.TRK", "GLBLDATA.PS2"}) {
+                std::vector<uint8_t> bytes;
+                if (!fs.read_all(f, bytes)) continue;
+                const ChunkFile cf = parse_chunk_file(bytes.data(), bytes.size());
+                size_t files = 0, models = 0, trees = 0;
+                for (const Chunk& c : cf.chunks) {
+                    if (c.tag != tag::O3D && c.tag != tag::O3DA) continue;
+                    O3dFile of;
+                    if (!o3d_parse(c.data.data(), c.data.size(), of, &err)) {
+                        std::cerr << f << " o3d param " << c.param << ": " << err << "\n";
+                        RR_CHECK(false);
+                    }
+                    ++files;
+                    models += of.models.size();
+                    for (const auto& mm : of.models) trees += mm.trees.size();
+                }
+                RR_CHECK(files > 0);
+                std::cout << f << ": " << files << " o3d resources, " << models << " models, " << trees
+                          << " trees\n";
             }
         }
     }
