@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 16)
+# NEXT (updated 2026-12-05, iter 17)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -17,5 +17,6 @@
 3. DEFERRED (needs live PCSX2 savestate at race start + a per-frame car-state dump; tools/campaign.py / ps2tr savestate lockstep are the entry points per TOOLS_OVERVIEW; not doable headless). Minimal part DONE: newly-enabled phys_solve_wall_contacts runs in --race, no crash (8/8 ctest). STILL OPEN: real oracle compare of --race car trajectory vs ps2tr (needs a 32-bit harness dumping car state per frame + ps2tr run of same spawn; first step: look at ps2-decomp/docs/TOOLS_OVERVIEW.md for a savestate/difftest entry point).
 4. DONE: chase camera in --race (tests/exp_legacy_race.cpp): camera_create(0)@gp+0x4A8, cam_director_sys_init, cam_race_init_players, cam_director_init_players, set active slot 3 (D_001F1C40 entry: +0x28 count, +0x2C active; slots 0-2 hover AI rigs crash on null o+136, 3-4 chase), cam_rig_reset, cam_bind_target_car(0,car) (REQUIRED or camera stays put); per-frame cam_director_update_all; asserts finite + within 10 of car (~1.6 behind). RR_NO_CAM=1 disables.
 5. DONE: `--quick-race` (alias of --race in tests/exp_legacy_race.cpp: boots straight into SE1.TRK with spawned car + chase camera; 8/8 ctest).
-6. NEXT: wire ControllerState (include/rr/platform/input.h) into the player car controls (M3 deliverable) - find where the legacy car reads pad input (car_update / pad globals) and feed scripted input in --race, assert car accelerates; or renderer hookup of camera matrices.
+6. DONE: scripted rr::platform::ControllerState (Cross/Left/Right) mapped to the game's per-port button word via mask tables 0x1F2814/2804/2808 in --race (tests/exp_legacy_race.cpp); car accelerates, asserted; 8/8 ctest. Real pad->ControllerState live feed (Input::poll) NOT yet hooked.
+7. NEXT: renderer hookup: feed the chase camera matrices (camera obj+0x2F0 pos) and car actor matrix into the Raylib platform layer (src/platform) for a visible --quick-race, or Input::poll() live feed into the same mapping (needs window; headless-safe fallback = neutral).
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).

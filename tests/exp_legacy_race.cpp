@@ -12,6 +12,7 @@
 #include <csignal>
 #include <functional>
 #include <cstdio>
+#include "rr/platform/input.h"
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -414,7 +415,14 @@ int main(int argc, char** argv) {
             for (int f = 1; f <= kRaceFrames; ++f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
                 // // analog-stick flags: zeroed stick bytes read as full-left + brake, so use the digital buttons
-                if (inp && !std::getenv("RR_NO_THROTTLE")) *rr::compat::ptr<uint32_t>(inp + 0xC) = accel | steerMask;
+                if (inp && !std::getenv("RR_NO_THROTTLE")) {
+                    // scripted portable input -> the game's per-port button word via its mask tables
+                    rr::platform::ControllerState cs; cs.buttons = rr::platform::kPadCross; cs.throttle = 1.0f;
+                    uint32_t w = (cs.buttons & rr::platform::kPadCross) ? accel : 0u;
+                    w |= (cs.buttons & rr::platform::kPadLeft) ? *rr::compat::ptr<uint32_t>(0x1F2804) : 0u;
+                    w |= (cs.buttons & rr::platform::kPadRight) ? *rr::compat::ptr<uint32_t>(0x1F2808) : 0u;
+                    *rr::compat::ptr<uint32_t>(inp + 0xC) = w | steerMask;
+                }
                 actor_process_inboxes();
                 phys_pairs_solve_all(20.0f / 1200.0f);
                 if (f == 1) { uint8_t o[16] = {}; car_process_player_input(rr::compat::ptr<void>(car), o, 20); std::fprintf(stderr, "[exp] direct process_input out=%02x port=%u b3=%02x buttons=%08x\n", o[0], *rr::compat::ptr<uint8_t>(inp), *rr::compat::ptr<uint8_t>(inp + 3), *rr::compat::ptr<uint32_t>(inp + 0xC)); }
