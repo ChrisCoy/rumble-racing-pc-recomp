@@ -50,7 +50,8 @@ ROOT = HERE.parents[1]
 PROMPTS = HERE / "prompts"
 
 # Rule lists are ";"-separated: a rule can contain spaces (`Bash(git reset --hard:*)`).
-BASE_DENY = "Bash(git push:*);Bash(git reset --hard:*);Bash(git clean:*)"
+BASE_DENY = ("Bash(git push:*);Bash(git reset --hard:*);Bash(git clean:*);"
+             "Bash(git add -A:*);Bash(git add --all:*);Bash(git add -u:*);Bash(git commit -a:*);Bash(git commit -am:*)")
 PROFILES = {
     "port": {
         "repo": ".",
