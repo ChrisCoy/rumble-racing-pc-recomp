@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 extern void gs_ot_finalize_frame(void);
 typedef struct { uint32_t layers, kick_tags, current; int32_t layer, layer_offset, frame; } RrOtHead;
@@ -42,6 +43,58 @@ static void gif_parse(const uint32_t *p, uint32_t qw) {
 /* Host copy of VU1 micro memory (16 KB = 2048 x 64-bit) filled by VIF MPG. */
 uint32_t rr_vu1_micro[4096]; unsigned long long rr_vu1_mpg_words, rr_vu1_mpg_blocks;
 
+
+/* ---- VIF1 state + UNPACK into VU1 data memory (1024 quadwords, 16 KB) ---- */
+uint32_t rr_vu1_data[4096];
+static uint32_t vif_cl = 1, vif_wl = 1, vif_base, vif_offset, vif_tops, vif_itop, vif_mode, vif_dbf;
+uint32_t rr_vu1_top;
+unsigned long long rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_unpack_fmt[16], rr_vu1_mode_nz, rr_vu1_entry[256];
+
+static void vu1_start(int cont, uint32_t imm) {
+    rr_vu1_starts++;
+    if (!cont) rr_vu1_entry[(imm >> 3) & 255]++;
+    rr_vu1_top = vif_tops;
+    vif_dbf ^= 1;
+    vif_tops = vif_base + (vif_dbf ? vif_offset : 0);
+    /* TODO: run rr_vu1_micro from imm (MSCAL) / current PC (MSCNT) */
+}
+
+static void vu1_unpack(uint32_t fmt, uint32_t cnt, uint32_t imm, const uint32_t *src) {
+    uint32_t addr = imm & 0x3FF, usn = (imm >> 14) & 1;
+    if ((imm >> 15) & 1) addr = (addr + vif_tops) & 0x3FF;
+    rr_vu1_unpack_fmt[fmt]++;
+    if (vif_mode) rr_vu1_mode_nz++;
+    uint32_t cl = vif_cl, wl = vif_wl ? vif_wl : 1;
+    static const uint8_t comps[16] = {1, 1, 1, 0, 2, 2, 2, 0, 3, 3, 3, 0, 4, 4, 4, 4};
+    static const uint8_t width[16] = {32, 16, 8, 0, 32, 16, 8, 0, 32, 16, 8, 0, 32, 16, 8, 5};
+    uint32_t vn = comps[fmt], w = width[fmt];
+    if (!vn) return;
+    uint32_t bitpos = 0, dst = addr, written = 0, rd = 0;
+    for (uint32_t i = 0; i < cnt; i++) {
+        uint32_t v[4] = {0, 0, 0, 0};
+        for (uint32_t c = 0; c < vn; c++) {
+            uint32_t x;
+            if (w == 32) x = src[bitpos / 32];
+            else if (w == 16) { x = (src[bitpos / 32] >> (bitpos & 31)) & 0xFFFF; if (!usn) x = (uint32_t)(int32_t)(int16_t)x; }
+            else if (w == 8) { x = (src[bitpos / 32] >> (bitpos & 31)) & 0xFF; if (!usn) x = (uint32_t)(int32_t)(int8_t)x; }
+            else { uint32_t q = (src[bitpos / 32] >> (bitpos & 31)) & 0xFFFF; /* RGBA5551 */
+                   x = (c == 0) ? (q & 31) << 3 : (c == 1) ? ((q >> 5) & 31) << 3 : (c == 2) ? ((q >> 10) & 31) << 3 : ((q >> 15) & 1) << 7; }
+            bitpos += (w == 5) ? (c == 3 ? 16 : 0) : w;
+            v[c] = x;
+        }
+        if (vn == 1) v[1] = v[2] = v[3] = v[0];
+        else if (vn == 2) { v[2] = v[3] = 0; }
+        else if (vn == 3) v[3] = 0;
+        if (dst >= 1024) { rr_vu1_unpack_oob++; return; }
+        /* cl >= wl: write wl qw then skip (cl-wl); cl < wl (filling write): treated as plain write */
+        memcpy(&rr_vu1_data[dst * 4], v, 16);
+        dst++; written++;
+        if (cl > wl && (written % wl) == 0) dst += cl - wl;
+        rd++;
+        /* word-align each qw only matters for packed sub-word runs; PS2 pads the whole UNPACK to 32 bits */
+    }
+}
+
 static void vif_parse_w(const uint32_t *p, uint32_t words) {
     const uint32_t *end = p + words;
     while (p < end) {
@@ -57,8 +110,15 @@ static void vif_parse_w(const uint32_t *p, uint32_t words) {
             uint32_t b = bits[cmd & 15], cnt = num ? num : 256;
             uint32_t words = (cnt * b + 31) / 32;
             rr_vif_unpack_qw += cnt;
+            vu1_unpack(cmd & 15, cnt, imm, p);
             p += words;
-        } else if (cmd == 0x4A) {
+        } else if (cmd == 0x01) { vif_cl = imm & 255; vif_wl = (imm >> 8) & 255;
+        } else if (cmd == 0x02) vif_offset = imm & 0x3FF;
+        else if (cmd == 0x03) { vif_base = imm & 0x3FF; vif_tops = vif_base; vif_dbf = 0; }
+        else if (cmd == 0x04) vif_itop = imm & 0x3FF;
+        else if (cmd == 0x05) vif_mode = imm & 3;
+        else if (cmd == 0x14 || cmd == 0x17) vu1_start(cmd == 0x17, imm);
+        else if (cmd == 0x4A) {
             uint32_t n = (num ? num : 256) * 2, dst = imm * 2;   /* imm = dest in 64-bit instr units */
             if (p + n > end) { rr_vif_bad++; return; }
             for (uint32_t i = 0; i < n; i++) rr_vu1_micro[(dst + i) & 4095] = p[i];
@@ -103,6 +163,8 @@ void gs_ot_kick(void) {
         for (int i = 0; i < 8; i++) fprintf(stderr, " %llu", rr_gif_prims[i]);
         fprintf(stderr, "\n[vif] A+D regs:");
         for (int i = 0; i < 256; i++) if (rr_gif_ad_regs[i]) fprintf(stderr, " %02x=%llu", i, rr_gif_ad_regs[i]);
+        fprintf(stderr, "\n[vu1] starts=%llu unpack_oob=%llu mode_nz=%llu entries:", rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_mode_nz);
+        for (int i = 0; i < 256; i++) if (rr_vu1_entry[i]) fprintf(stderr, " %x=%llu", i * 8, rr_vu1_entry[i]);
         fprintf(stderr, "\n[gs] kicks=%llu tags=%llu refs=%llu qwords=%llu\n",rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords);
     }
 }

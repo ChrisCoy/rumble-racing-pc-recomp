@@ -85,3 +85,6 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Making a gs/ file real: uncached alias (|0x30000000), scratchpad 0x70000000, MIPS register vars ($v0/$s0) and DMA regs don't work on host -> override. Silent rc=139 (no FAULT line) = smashed stack/EIP; bisect via legacy_exclude.txt + gen_link_support. Python heredoc in the Bash tool turns '\n' into a real newline: use the Edit tool for C string escapes.
 
 - DMA chain tags carry inline data after the tag (and TTE VIF codes in tag words 2-3); an END tag with qwc>0 still transfers its data. Walkers must parse it (microcode upload is a single END tag).
+
+- Editing C with Python heredocs: a "
+" inside a non-raw triple-quoted string becomes a real newline in the C string literal; use the Edit tool for C string literals.

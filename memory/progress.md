@@ -67,3 +67,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - 2026-12-05 (iter 47): N2 slice 4: R5900 div-by-0 prep fix; real game runs ~3600 frontend frames/20 s with no fault (text_draw/prim_draw stubs = GS hook candidates).
 - 2026-12-05 (iter 48): N2 slice 5: real GS ordering table + kick-chain walker (gs_ot_kick override); ~3600 kicks/15 s, 2.5M qwords walked, no fault, 74 stubs.
 - 2026-12-05 (iter 50): N2 slice 7: VU1 microcode (2880 words) captured via vu1_upload_microcode override + chain inline-data parsing; next: VU1 interpreter.
+- 2026-12-05 (iter 51): N2 slice 8: VIF1 state + UNPACK into VU1 data mem; 55777 MSCAL/MSCNT starts, all entry 0x1b0; next: VU1 interpreter.

@@ -85,10 +85,15 @@ parses them (END tag 0x700002d3 = the whole microcode). CALL return addr = after
 Result (rr_game 8 s): 6 MPG blocks / 2880 words (=1440 VU instr) uploaded (called twice: game_mode_init + frontend_gfx_init), no fault, 9/9 ctest.
 Next-up note: MSCAL/MSCNT counts unchanged (9843/45934 per 3600 kicks); microprogram entry addresses = imm of MSCAL.
 
+## N2 slice 8 result (iter 51): VIF1 state + UNPACK into VU1 data memory
+gs_ot_kick.c: VIF1 CL/WL, BASE/OFFSET/TOPS(double buffer)/ITOP/MODE, UNPACK (all formats, FLG+TOPS, cl>wl skip, V4-5) into host rr_vu1_data[1024 qw];
+vu1_start(MSCAL/MSCNT) latches rr_vu1_top and flips DBF (no execution yet). RR_GS_TRACE prints [vu1] line.
+Result (rr_game 8 s, 3600 kicks): 55777 starts, unpack_oob=0, MODE always 0 (no row-add), ALL MSCAL entries = 0x1b0 (9843x; MSCNT 45934x continue it). 9/9 ctest.
+
 ## Next
-1. The real game reaches VU1 execution: write a native VU1 interpreter (src/engine/gs/vu1.c: 16KB data mem 1024 qw, rr_vu1_micro as code, VF/VI regs,
-   UNPACK writes into data mem at addr/TOPS double buffer, MSCAL(imm)/MSCNT run until E-bit, XGKICK -> gif_parse). Check ps2-decomp/ps2tr/vu0.py for
-   the opcode decode to port (VU1 = VU0 ISA + XGKICK/XTOP/XITOP/EFU). Start with UNPACK to VU1 data memory in vif_parse (needs VIF1 BASE/OFFSET/TOPS from
-   STCYCL/BASE/OFFSET codes 0x01/0x03/0x02 and FLG bit), then run.
+1. The real game's VU1 programs execute: write src/engine/gs/vu1 interpreter (or src/game/overrides/vu1_exec.c) running rr_vu1_micro on rr_vu1_data from
+   vu1_start (MSCAL pc=imm*8 bytes -> instr index imm; MSCNT resumes saved PC), VF0-31/VI0-15/ACC/MAC/status/Q/P, upper+lower pair per 64-bit word, E-bit end,
+   XGKICK(vi) -> gif_parse on rr_vu1_data[vi*4]. Port opcode decode from ps2-decomp/ps2tr/vu0.py. Entry is always 0x1b0 so disassemble from there first (vudis).
+   Success = XGKICK count > 0 and gif prims/A+D regs histogram printed by RR_GS_TRACE.
 2. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 3. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
