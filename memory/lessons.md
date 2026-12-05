@@ -72,3 +72,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
  via python heredocs corrupts them; use the Edit tool.
 - (2026-12-05) Resolve a 32-bit exp fault rip: `$(grep CMAKE_NM build-32/CMakeCache.txt)` llvm-nm -n build-32/rr_legacy_exp.exe (~20s) then awk on address; --view fault is in libc++ std::string::substr, so suspect native heap vs arena malloc redirect. Python/sed edits of strings with 
  escapes via heredoc mangled the source on this box; use the Edit tool.
+
+- Generated link stubs must never shadow compiler/CRT helpers (_alloca, __chkstk): a no-op stub silently corrupts stack frames (symptom: ASCII data in pointers). Watch for "[rr] stub called:" lines at startup.

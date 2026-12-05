@@ -250,6 +250,12 @@ int main(int argc, char** argv) {
         return 2;
     }
     const auto step = [](const char* name) { std::cerr << "[exp] " << name << "\n"; };
+    if (std::getenv("RR_VIEW_EARLY")) { // bisect probe: viewer (no feed) right after arena+ELF load, before any legacy init
+        rr::engine::ViewerOptions eo; eo.hidden = true; eo.max_frames = 1;
+        const int rc = rr::engine::run_viewer(fs, track, eo);
+        std::fprintf(stderr, "[exp] early viewer rc=%d\n", rc);
+        return rc;
+    }
 
     // Everything below runs on the arena-resident game stack: legacy code casts addresses of locals to u32.
     std::function<void()> body = [&]() {

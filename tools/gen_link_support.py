@@ -19,7 +19,7 @@ import sys
 LIBC = {
     "memcpy", "memset", "memmove", "memcmp", "strlen", "strcmp", "strcpy", "strncpy", "strcat", "sprintf",
     "printf", "abs", "atanf", "fmodf", "logf", "malloc", "free", "calloc", "realloc", "sinf", "cosf", "sqrtf",
-    "tanf", "atan2f", "expf", "powf", "floorf", "ceilf", "fabsf", "sqrt",
+    "tanf", "atan2f", "expf", "powf", "floorf", "ceilf", "fabsf", "sqrt", "_alloca", "__alloca", "___chkstk_ms", "__chkstk",
 }
 
 GAME_GP = 0x001F16F0

@@ -6,7 +6,6 @@ rr_u64 RR_GsSyncPathZero(void) { rr_stub_hit("RR_GsSyncPathZero"); return 0; }
 rr_u64 RR_HandleAudioBank(void) { rr_stub_hit("RR_HandleAudioBank"); return 0; }
 rr_u64 RR_HandleCtos(void) { rr_stub_hit("RR_HandleCtos"); return 0; }
 rr_u64 RR_HandleSfn(void) { rr_stub_hit("RR_HandleSfn"); return 0; }
-rr_u64 _alloca(void) { rr_stub_hit("_alloca"); return 0; }
 rr_u64 acosf(void) { rr_stub_hit("acosf"); return 0; }
 rr_u64 asinf(void) { rr_stub_hit("asinf"); return 0; }
 rr_u64 audio_3d_channel_start(void) { rr_stub_hit("audio_3d_channel_start"); return 0; }
