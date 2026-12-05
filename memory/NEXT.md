@@ -14,6 +14,6 @@
 ## Next
 1. DONE: VU0 lqc2/sqc2 asm hand-offs stripped in 32-bit prep (_VU_QW_ASM in tools/legacy_common.py); 7 files now compile (994 sources). Their stale-vf stores are NOT emulated (only matters for oracle-exactness).
 2. DONE: regenerated stubs (gen_link_support.py; RR_NM=<llvm-nm> RR_SYM_PREFIX=_ ... build-32/librr_game_legacy.a src/game/generated32) so newly compiled fns replace stubs; --race runs real phys_solve_wall_contacts, no crash. RE-RUN gen_link_support after every legacy_sources32 change.
-3. Oracle compare (difftest) of the --race car trajectory (vs ps2tr), or at least run the newly-enabled physics (phys_solve_wall_contacts) in --race and check no crash.
+3. DONE (minimal): newly-enabled phys_solve_wall_contacts runs in --race, no crash (8/8 ctest). STILL OPEN: real oracle compare of --race car trajectory vs ps2tr (needs a 32-bit harness dumping car state per frame + ps2tr run of same spawn; first step: look at ps2-decomp/docs/TOOLS_OVERVIEW.md for a savestate/difftest entry point).
 4. Camera, --quick-race.
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).
