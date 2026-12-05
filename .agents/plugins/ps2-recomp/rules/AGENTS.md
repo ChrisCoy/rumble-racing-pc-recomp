@@ -9,7 +9,7 @@ This repository builds a **portable native port** of *Rumble Racing* (PS2, NTSC-
   - `ps2-decomp/ps2tr/` holds the bit-exact R5900 / VU0 / IPU interpreter (Python + fast C++) used as an offline reference oracle.
   - Read `ps2-decomp/docs/TOOLS_OVERVIEW.md` before running any decomp/oracle/audit tool. Always invoke tools from `ps2-decomp/` using `ps2-decomp/.venv/Scripts/python`.
 - **Direct Native Port (`src/game/`, `src/engine/`, `src/platform/`, `include/rr/platform/`, `CMakeLists.txt`):**
-  - We port and edit game/engine C/C++ directly for native platforms (no EE RAM/DMAC/IOP/VU1 hardware emulation).
+  - We port game/engine C/C++ for native platforms with no DMAC/GIF/VIF/IOP/VU1 hardware emulation, but `src/game/` goes through the `rr_compat` addressing adaptation layer (`include/rr/compat/rr_compat.h`: 32-bit PS2 pointers/`GP32`/`D_XXXXXXXX` -> native arena offsets, callback id table) so it becomes playable fast; it is refactored to clean native types module by module afterwards.
   - Keep simulation state (`src/game/`) cleanly decoupled from rendering/audio/input (`src/platform/`) to stay portable for Web/WASM and future multiplayer.
 - **Strict BYOD policy:**
   - Never commit anything from `ps2gamefiles/`, `local/`, game assets, ISOs, ELFs, IRXs, BIOS, or build outputs.
