@@ -64,3 +64,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - 2026-12-05 (iter 44): N2 slice 1: host CD layer; real game streams data past the load spin, faults in RR_HandleTxf2 (frontend state NULL).
 - 2026-12-05 (iter 45): N2 slice 2: frontend/hud/ui/replay compiled; real game runs frontend, faults in frontend_show_loadscreen (ipu_decode_image stub).
 - 2026-12-05 (iter 46): N2 slice 3: real game passes loadscreen/wait-load, runs frontend_update_frame; faults div0 in frontend_build_race_roster (pad stub).
+- 2026-12-05 (iter 47): N2 slice 4: R5900 div-by-0 prep fix; real game runs ~3600 frontend frames/20 s with no fault (text_draw/prim_draw stubs = GS hook candidates).

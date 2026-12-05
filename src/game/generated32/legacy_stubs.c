@@ -6,7 +6,6 @@ rr_u64 RR_GsSyncPathZero(void) { rr_stub_hit("RR_GsSyncPathZero"); return 0; }
 rr_u64 RR_HandleAudioBank(void) { rr_stub_hit("RR_HandleAudioBank"); return 0; }
 rr_u64 RR_HandleCtos(void) { rr_stub_hit("RR_HandleCtos"); return 0; }
 rr_u64 RR_HandleSfn(void) { rr_stub_hit("RR_HandleSfn"); return 0; }
-rr_u64 __floatdisf(void) { rr_stub_hit("__floatdisf"); return 0; }
 rr_u64 acosf(void) { rr_stub_hit("acosf"); return 0; }
 rr_u64 asinf(void) { rr_stub_hit("asinf"); return 0; }
 rr_u64 audio_3d_channel_start(void) { rr_stub_hit("audio_3d_channel_start"); return 0; }
@@ -122,7 +121,6 @@ rr_u64 mpeg_sys_init(void) { rr_stub_hit("mpeg_sys_init"); return 0; }
 rr_u64 mpeg_sys_shutdown(void) { rr_stub_hit("mpeg_sys_shutdown"); return 0; }
 rr_u64 pad_get_analog_data(void) { rr_stub_hit("pad_get_analog_data"); return 0; }
 rr_u64 pad_get_buttons(void) { rr_stub_hit("pad_get_buttons"); return 0; }
-rr_u64 pad_get_type(void) { rr_stub_hit("pad_get_type"); return 0; }
 rr_u64 pad_has_vibration(void) { rr_stub_hit("pad_has_vibration"); return 0; }
 rr_u64 pad_init(void) { rr_stub_hit("pad_init"); return 0; }
 rr_u64 pad_poll_all(void) { rr_stub_hit("pad_poll_all"); return 0; }

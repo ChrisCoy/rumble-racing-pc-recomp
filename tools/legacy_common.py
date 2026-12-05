@@ -1216,6 +1216,13 @@ def _vu_qw_filter(m):
     return ";" if ("lqc2" in t or "sqc2" in t) else t
 
 
+def fix_div_by_zero(text):
+    """R5900 divu/div by zero does not trap (LO=-1, HI=dividend); x86 raises #DE. Known decomp sites whose divisor can
+    legitimately be 0 on a fresh save are rewritten to the PS2 result (HI = dividend)."""
+    return text.replace("uVar15 = math_rand_next_a() % cnt;",
+                        "{ u32 r_ = math_rand_next_a(); uVar15 = cnt ? r_ % cnt : r_; }")
+
+
 def prep(text, mode32=False):
     """Return the host-compilable version of one decomp source file.
 
@@ -1227,6 +1234,7 @@ def prep(text, mode32=False):
     if mode32:
         text = fix_float_arg_order(text)
         text = fix_stack_address(text)
+        text = fix_div_by_zero(text)
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
         text = _GLOBAL_REG.sub(lambda m: "static %s %s;" % (m.group(1), m.group(2)), text)

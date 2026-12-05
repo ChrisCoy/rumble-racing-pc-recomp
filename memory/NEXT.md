@@ -56,7 +56,16 @@ Result: real game passes loadscreen + game_wait_load_and_enter_race, runs game_m
 NEW first fault (20 s): FAULT 0xc0000094 (int divide by zero) at frontend_build_race_roster+0x561, from frontend_dispatch_screen+0x6bb; last_stub=pad_get_type. 41 stubs. 9/9 ctest.
 Workflow note: after adding an override run gen_link_support.py (RR_NM=<llvm-mingw>/bin/llvm-nm.exe RR_SYM_PREFIX=_ python tools/gen_link_support.py build-32/librr_game_legacy.a src/game/generated32) then rebuild.
 
+## N2 slice 4 result (iter 47)
+pad_get_type override (returns 4). Real fault was NOT pad: frontend_build_race_roster `rand % cnt` with cnt==0 (demo-race roster, param_1=1,
+fresh-save unlock flags). R5900 divu-by-0 doesn't trap (HI=dividend); fixed via tools/legacy_common.py fix_div_by_zero (prep-time text patch;
+ps2-decomp is a submodule, never edit it). Also __floatdisf & friends no longer stubbed (libgcc helpers).
+Result (rr_game 20 s): NO fault, watchdog = still running; ~3600 gs_swap_buffers (~180 fps, unpaced), 83 stubs. Frontend runs and issues
+text_draw (490k), prim_draw (620k), render_flush_dirty_state, gs_ot_* every frame -> these are the GS-backend entry points.
+Caveat: roster picking may spin (frontend_pick_opponent_car) but the loop is making frames, so it ended.
+
 ## Next
-1. The real game reaches past frontend_build_race_roster: find the zero divisor at +0x561 (likely pad_get_type/pad count stub returning 0 -> pad_init/pad_poll boundary: implement pad_get_type etc. returning a connected pad), re-run rr_game, record next fault.
-2. Then: vsync pacing (gs_wait_vsync 60 Hz), pad -> rr::platform input.
-3. N3 prep: gs_ot_kick / RR_GsSyncPathZero / render_flush_dirty_state are per-frame GS submit points -> define the GS hook.
+1. The real game draws its frontend through the GS backend: define the GS hook at gs_ot_kick / prim_draw / text_draw (what do they emit? decide
+   smallest slice: e.g. render the frontend's first sprite/text batch into a raylib window via src/platform/).
+2. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input (stubs hit 7k/3.9k).
+3. `fptoui` stub (PS2 float->u32 helper, returns 0) still wrong: implement as override.
