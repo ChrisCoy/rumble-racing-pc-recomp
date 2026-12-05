@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
     const char* track = "DATA/LOCSE/SE1.TRK";
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--test") test_mode = true;
-        else if (std::string(argv[i]) == "--race") race_mode = true;
+        else if (std::string(argv[i]) == "--race" || std::string(argv[i]) == "--quick-race") race_mode = true; // --quick-race: boot straight into the track (default SE1.TRK) with a spawned car + camera
         else track = argv[i];
     }
     const char* dir = std::getenv("RR_DISC_DIR");
