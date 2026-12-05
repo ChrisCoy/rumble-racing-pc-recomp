@@ -78,6 +78,9 @@ void rr_arena_free(void* p);
 // through a table registered by the generated legacy_fntable.c (address from symbols/function_map.csv).
 void rr_fn_register_ps2(unsigned addr, void* fn);
 void* rr_fn_resolve(uint32_t value);
+// Inverse: the 32-bit value to store in legacy memory for a host function (its PS2 address when known, else a
+// synthetic id in 0x7E000000.. registered on the spot). Never assumes the image sits below 4 GB (ASLR is on).
+uint32_t rr_fn_encode(void* fn);
 
 // Called by generated stubs of legacy functions that are not ported yet (see tools/gen_link_support.py).
 void rr_stub_hit(const char* name);

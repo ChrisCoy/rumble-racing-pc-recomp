@@ -34,6 +34,7 @@ sub("typedef s32                ssize_t;", "typedef long long          ssize_t;"
 sub("typedef s32                bool;\n#define true  1\n#define false 0\n", "")
 i = s.index("/* One 128-bit transfer")
 s = s[:i] + """extern void *rr_fn_resolve(u32 value); /* rr_compat: legacy function-pointer value -> host function */
+extern u32 rr_fn_encode(void *fn);      /* rr_compat: host function -> value to store in legacy memory (PS2 address / synthetic id) */
 #define RR_SLOT_RD(T, base, idx) ((T *)(uintptr_t)((u32 *)(uintptr_t)(base))[(idx)])
 #define RR_SLOT_WR(base, idx, v) (((u32 *)(uintptr_t)(base))[(idx)] = (u32)(uintptr_t)(v))
 #define ps2_copy_qword(dst, src) __builtin_memcpy((void *)(unsigned long)(dst), (const void *)(unsigned long)(src), 16)

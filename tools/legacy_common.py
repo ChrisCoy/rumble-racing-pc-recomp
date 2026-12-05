@@ -129,7 +129,8 @@ def fix_ptr_loads_stores(text):
                 pos = rp + 1
                 continue
             rhs = text[j + 1:e].strip()
-            out.append("*(u32 *)%s = (u32)(uintptr_t)(%s)" % (fix_ptr_loads_stores(addr), fix_ptr_loads_stores(rhs)))
+            enc = "rr_fn_encode((void *)(%s))" if _is_bare_function(rhs) else "(u32)(uintptr_t)(%s)"
+            out.append(("*(u32 *)%s = " + enc) % (fix_ptr_loads_stores(addr), fix_ptr_loads_stores(rhs)))
             pos = e
         else:
             out.append("((%s)(uintptr_t)*(u32 *)%s)" % (ptrty, fix_ptr_loads_stores(addr)))
@@ -506,7 +507,10 @@ def _rewrite_slot_accesses(text, name, pointee, is_fn=False):
                 out.append(text[s0:acc_end])
                 pos = acc_end
                 continue
-            out.append("%s = (u32)(uintptr_t)(%s)" % (slot, text[j + 1:e].strip()))
+            if is_fn:
+                out.append("%s = rr_fn_encode((void *)(%s))" % (slot, text[j + 1:e].strip()))
+            else:
+                out.append("%s = (u32)(uintptr_t)(%s)" % (slot, text[j + 1:e].strip()))
             pos = e
         else:
             out.append(rd)
@@ -796,6 +800,60 @@ def _receiver_start(text, arrow_idx):
     return start
 
 
+
+_func_name_cache = None
+
+
+def known_function_names():
+    """Readable names of all functions of the decomp (symbols/function_map.csv)."""
+    global _func_name_cache
+    if _func_name_cache is None:
+        names = set()
+        fm = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "ps2-decomp", "symbols", "function_map.csv")
+        try:
+            import csv as _csv
+            with open(fm, newline="") as f:
+                for row in _csv.reader(f):
+                    if len(row) > 4 and row[4]:
+                        names.add(row[4])
+        except OSError:
+            pass
+        _func_name_cache = names
+    return _func_name_cache
+
+
+_BARE_FN = re.compile(r"^\s*(?:\(\s*(?:u32|void\s*\*|[A-Za-z_]\w*)\s*\)\s*)*&?\s*([A-Za-z_]\w*)\s*$")
+
+
+def _is_bare_function(rhs):
+    """rhs is just a (possibly cast / &-prefixed) function name known to the decomp."""
+    m = _BARE_FN.match(rhs)
+    return bool(m) and m.group(1) in known_function_names()
+
+
+def fix_fn_stores(text):
+    """recv->fn_member = EXPR;   ->   recv->fn_member = rr_fn_encode((void *)(EXPR));"""
+    members = dict(fn_member_types())
+    members.update(_collect_fn_members(text, fn_typedef_names() | set(m.group(1) for m in _FN_TYPEDEF_DECL.finditer(text))))
+    if not members:
+        return text
+    pat = re.compile(r"(->|\.)\s*(%s)\s*=(?!=)" % "|".join(re.escape(n) for n in sorted(members, key=len, reverse=True)))
+    out = []
+    pos = 0
+    for m in pat.finditer(text):
+        if m.start() < pos:
+            continue
+        e = _stmt_end(text, m.end())
+        if e < 0:
+            continue
+        rhs = text[m.end():e].strip()
+        out.append(text[pos:m.start()])
+        out.append("%s%s = rr_fn_encode((void *)(%s))" % (m.group(1), m.group(2), rhs))
+        pos = e
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def fix_fn_member_calls(text):
     members = dict(fn_member_types())
     members.update(_collect_fn_members(text, fn_typedef_names() | set(m.group(1) for m in _FN_TYPEDEF_DECL.finditer(text))))
@@ -910,6 +968,55 @@ def fix_ptr_member_chains(text):
 
 
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# Raw access to a function-pointer slot through a function-pointer typedef:  *(FnTypedef *)(addr)
+#   load  ->  ((FnTypedef)rr_fn_resolve(*(u32 *)(addr)))
+#   store ->  *(u32 *)(addr) = rr_fn_encode((void *)(value))
+# ---------------------------------------------------------------------------------------------------------------
+def fix_fn_slot_derefs(text):
+    tds = set(fn_typedef_names()) | set(m.group(1) for m in _FN_TYPEDEF_DECL.finditer(text))
+    if not tds:
+        return text
+    pat = re.compile(r"\*\s*\(\s*(%s)\s*\*\s*\)\s*" % "|".join(sorted(tds)))
+    out = []
+    pos = 0
+    while True:
+        m = pat.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            break
+        if not _is_unary_prefix(text, m.start()):
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        oe = _parse_operand(text, m.end())
+        if oe < 0:
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        operand = text[m.end():oe]
+        if not operand.startswith("("):
+            operand = "(" + operand + ")"
+        j = oe
+        while j < len(text) and text[j] in " \t":
+            j += 1
+        out.append(text[pos:m.start()])
+        if text[j:j + 1] == "=" and text[j + 1:j + 2] != "=":
+            e = _stmt_end(text, j + 1)
+            if e < 0:
+                out.append(text[m.start():oe])
+                pos = oe
+                continue
+            out.append("*(u32 *)%s = rr_fn_encode((void *)(%s))" % (operand, text[j + 1:e].strip()))
+            pos = e
+        else:
+            out.append("((%s)rr_fn_resolve(*(u32 *)%s))" % (m.group(1), operand))
+            pos = oe
+    return "".join(out)
+
+
+
 # libc heap -> arena-backed allocator (rr_compat): newlib's malloc/free would hand out 64-bit host pointers.
 _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
@@ -918,6 +1025,8 @@ _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
 def prep(text):
     """Return the host-compilable version of one decomp source file."""
     text = text.replace("\r\n", "\n")
+    text = fix_fn_slot_derefs(text)
+    text = fix_fn_stores(text)
     text = fix_fn_member_calls(text)
     text = fix_ptr_member_chains(text)
     text, _ = rewrite_struct_ptr_members(text)

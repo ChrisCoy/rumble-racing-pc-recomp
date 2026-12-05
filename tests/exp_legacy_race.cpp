@@ -57,6 +57,8 @@ void ai_cnet_sys_init(void);
 void cam_director_sys_init(void);
 int track_gmd_parse_chunks(unsigned char* buffer, unsigned total_size);
 float track_query_ground(uint32_t last_poly_slot, float* pos, float* out_normal);
+void actor_process_inboxes(void);
+void actor_dispatch_all(int a0, int a1, int a2);
 void render_init(void);
 void render_item_pool_sys_init(void);
 }
@@ -301,6 +303,17 @@ int main(int argc, char** argv) {
         for (uint32_t a = *rr::compat::ptr<uint32_t>(0x001F25F8); a && n < 100000; a = *rr::compat::ptr<uint32_t>(a + 0xA0)) ++n;
         std::fprintf(stderr, "[exp] actors in the global list: %u\n", n);
         if (n < 100) g_result = 1; // SE1 spawns 121 actors (pickups, markers, props) through the real Cact handlers
+    }
+
+    {   // actor update loop: op 6 = per-frame update; the game's time unit is 1/1200 s (60 Hz => 20 ticks)
+        constexpr int kFrames = 120;
+        for (int f = 0; f < kFrames; ++f) {
+            actor_process_inboxes();
+            actor_dispatch_all(6, 20, 0);
+        }
+        unsigned n = 0;
+        for (uint32_t a = *rr::compat::ptr<uint32_t>(0x001F25F8); a && n < 100000; a = *rr::compat::ptr<uint32_t>(a + 0xA0)) ++n;
+        std::fprintf(stderr, "[exp] ran %d actor update frames; %u actors alive\n", kFrames, n);
     }
 
     // ---- real ground query on the loaded track -------------------------------------------------------------

@@ -326,25 +326,47 @@ void rr_arena_free(void* p) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Function-pointer resolution
+// Function-pointer resolution / encoding
 // ---------------------------------------------------------------------------------------------
 namespace {
-std::unordered_map<unsigned, void*>& ps2_fn_table() {
-    static std::unordered_map<unsigned, void*> t;
+constexpr uint32_t kSyntheticFnBase = 0x7E000000u;
+struct FnTables {
+    std::unordered_map<uint32_t, void*> by_id;    // PS2 address or synthetic id -> host function
+    std::unordered_map<void*, uint32_t> by_host;  // host function -> value stored in legacy memory
+    uint32_t next_synthetic = kSyntheticFnBase;
+};
+FnTables& fn_tables() {
+    static FnTables t;
     return t;
 }
 } // namespace
 
 extern "C" {
-void rr_fn_register_ps2(unsigned addr, void* fn) { ps2_fn_table()[addr] = fn; }
+void rr_fn_register_ps2(unsigned addr, void* fn) {
+    fn_tables().by_id[addr] = fn;
+    fn_tables().by_host[fn] = addr;
+}
+
+uint32_t rr_fn_encode(void* fn) {
+    if (!fn) return 0;
+    FnTables& t = fn_tables();
+    auto it = t.by_host.find(fn);
+    if (it != t.by_host.end()) return it->second;
+    const uint32_t id = t.next_synthetic++;
+    t.by_id[id] = fn;
+    t.by_host[fn] = id;
+    return id;
+}
 
 void* rr_fn_resolve(uint32_t v) {
-    if (v >= 0x00100000u && v < 0x0024B000u) { // a PS2 code address
-        auto it = ps2_fn_table().find(v);
-        if (it != ps2_fn_table().end()) return it->second;
+    if (v == 0) return nullptr;
+    FnTables& t = fn_tables();
+    auto it = t.by_id.find(v);
+    if (it != t.by_id.end()) return it->second;
+    if (v >= 0x00100000u && v < 0x0024B000u) { // a PS2 code address we have no host function for
         std::fprintf(stderr, "[rr] unresolved PS2 function pointer 0x%08x\n", v);
         return nullptr;
     }
-    return reinterpret_cast<void*>(uintptr_t(v)); // host function address (fits in 32 bits by construction)
+    return reinterpret_cast<void*>(uintptr_t(v)); // legacy fallback: a raw host address that fits in 32 bits
 }
 }

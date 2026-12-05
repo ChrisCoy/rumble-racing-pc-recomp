@@ -26,3 +26,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | ptr-member chain codemod (751 legacy files), res_find real; actor_pickup_init fault still open. | (this commit) | dump Cact descriptor, fix actor spawn
 2026-12-05 | M3 | nested pointer-load recursion fix; actor_pickup_init advances to vmul on null target; fault handler dumps regs/list. | (this commit) | actor target pointer
 2026-12-05 | M3 | GLBLDATA props loaded; SE1 spawns 121 real actors natively; rr_legacy_track asserts actors+ground. | (this commit) | run sim frames, spawn player car
+2026-12-05 | M3 | fn-pointer encode/resolve (ASLR-safe), fn typedef slot derefs; 120 actor update frames over 121 actors run clean. | (this commit) | race sim frame + player car
