@@ -43,3 +43,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | verified item 3 minimal criterion already met (wall contacts run, 8/8 ctest); full oracle trajectory compare deferred, scoped in NEXT. | (this commit) | oracle harness design
 2026-12-05 | fix | gate repair: literal newline inside fprintf string in tests/exp_legacy_race.cpp (uncommitted edit) broke build-32; escaped as \n; 8/8 ctest. | (this commit) | resume NEXT
 2026-12-05 | M3 | oracle trajectory compare confirmed needs live PCSX2 savestate; deferred in NEXT, camera is next. | (this commit) | camera
+2026-12-05 | M3 | chase camera runs in --race (slot 3 + cam_bind_target_car), follows car, asserted; 8/8 ctest. | (this commit) | --quick-race

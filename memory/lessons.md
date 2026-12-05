@@ -56,3 +56,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - probe_legacy.py: pass a repo-relative output path; python on Windows resolves /tmp differently from msys. VU0 lqc2/sqc2 inline asm is dropped in mode32 (no VU state on host).
 
 - After changing legacy_sources32.txt, re-run tools/gen_link_support.py (RR_NM=llvm-nm path, RR_SYM_PREFIX=_, lib build-32/librr_game_legacy.a, out src/game/generated32); otherwise stale stubs shadow the newly compiled real functions.
+- Camera in --race: hover rig slots (0-2) crash (null o+136) without AI setup; select chase slot 3 and call cam_bind_target_car(0,car) or the camera never moves. When patching tests/exp_legacy_race.cpp (CRLF) from python, a '\n' in a heredoc string literal becomes a real newline: use the Edit tool for C++ edits containing 
+.

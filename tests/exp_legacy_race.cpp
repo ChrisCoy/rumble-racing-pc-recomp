@@ -59,6 +59,16 @@ int track_gmd_parse_chunks(unsigned char* buffer, unsigned total_size);
 float track_query_ground(uint32_t last_poly_slot, float* pos, float* out_normal);
 void actor_process_inboxes(void);
 void race_spawn_starting_grid(void);
+unsigned camera_create(int);
+void camera_set_pos(unsigned, float*, int);
+void camera_set_rotation(float, float, float, unsigned, int);
+void cam_director_sys_init(void);
+void cam_race_init_players(void);
+void cam_director_init_players(void);
+void cam_director_set_replay_mode(int, int);
+void cam_director_update_all(float);
+void cam_rig_reset(unsigned, int);
+void cam_bind_target_car(int, unsigned);
 void* res_find(int, int);
 static void* res_find_dbg(int a, int b) { return res_find(a, b); }
 void actor_dispatch_all(int a0, int a1, int a2);
@@ -373,6 +383,28 @@ int main(int argc, char** argv) {
             *rr::compat::ptr<uint32_t>(kGp + 0xBB0) = car; // human player 0
             *rr::compat::ptr<uint32_t>(kGp + 0x1178) = 0;  // AI car list head: race_update_cars' AI pass rewrites flags34 for every listed car, humans are not in it
             *rr::compat::ptr<uint32_t>(kGp + 0xBC8) = 0x1000; // race timer past the countdown (0xE10)
+            const bool useCam = !std::getenv("RR_NO_CAM");
+            uint32_t camObj = 0;
+            if (useCam) {   // chase camera: mirrors game_run_race_mode's camera setup for one view
+                *rr::compat::ptr<uint32_t>(kGp + 0x9C8) = 1;
+                camObj = camera_create(0);
+                *rr::compat::ptr<uint32_t>(kGp + 0x4A8) = camObj;
+                float cp[4] = {p0[0], p0[1] + 3.0f, p0[2] + 5.0f, 1.0f};
+                camera_set_pos(camObj, cp, 0);
+                camera_set_rotation(3.1415927f, 0.0f, 0.0f, camObj, 1);
+                cam_director_sys_init();
+                cam_race_init_players();
+                cam_director_init_players();
+                cam_director_set_replay_mode(0, 0);
+                { // slots 0-2 are AI hover rigs, 3-4 chase rigs (cam_race_init_players): select chase slot 3
+                    uint32_t* ent = rr::compat::ptr<uint32_t>(0x001F1C40);
+                    std::fprintf(stderr, "[exp] cam slots count=%d active=%d rig3=%08x\n", (int)ent[10], (int)ent[11], ent[3]);
+                    ent[11] = 3;
+                    cam_rig_reset(ent[3], 0);
+                    cam_bind_target_car(0, car);
+                }
+                std::fprintf(stderr, "[exp] camera obj=%08x init ok\n", camObj);
+            }
             const int kRaceFrames = std::getenv("RR_FRAMES") ? std::atoi(std::getenv("RR_FRAMES")) : 600;
             if (!*rr::compat::ptr<uint32_t>(0x001F2804)) *rr::compat::ptr<uint32_t>(0x001F2804) = 0x8000; // seed steer masks (dpad left/right)
             if (!*rr::compat::ptr<uint32_t>(0x001F2808)) *rr::compat::ptr<uint32_t>(0x001F2808) = 0x2000;
@@ -389,6 +421,13 @@ int main(int argc, char** argv) {
                 race_update_cars(20);
                 if (f <= 2 && *rr::compat::ptr<uint32_t>(car + 0xEC)) std::fprintf(stderr, "[exp] f=%d after race_update_cars flags34=%02x\n", f, *rr::compat::ptr<uint8_t>(*rr::compat::ptr<uint32_t>(car + 0xEC) + 0x34));
                 actor_dispatch_all(6, 20, 0);
+                if (useCam) {
+                    cam_director_update_all(20.0f / 1200.0f);
+                    const float* cp = rr::compat::ptr<float>(camObj + 0x2F0);
+                    if (f % 100 == 0 || f == 1) std::fprintf(stderr, "[exp] cam f=%d pos=(%.3f %.3f %.3f) car=(%.3f %.3f %.3f)\n", f, cp[0], cp[1], cp[2], m[16], m[17], m[18]);
+                    if (f == kRaceFrames && std::hypot(cp[0] - m[16], cp[2] - m[18]) > 10.0f) { std::fprintf(stderr, "[exp] FAIL: chase camera not following car\n"); g_result = 1; }
+                    if (!std::isfinite(cp[0] + cp[1] + cp[2])) { std::fprintf(stderr, "[exp] FAIL: camera pos not finite\n"); g_result = 1; }
+                }
                 if (f % 30 == 0 || f == 1) {
                     const uint32_t se = *rr::compat::ptr<uint32_t>(car + 0xEC);
                     std::fprintf(stderr, "[exp] f=%d subEC=%08x flags34=%02x f38=%.2f f3C=%.2f state10C=%u buttons=%08x gp_bc8=%u\n", f, se,

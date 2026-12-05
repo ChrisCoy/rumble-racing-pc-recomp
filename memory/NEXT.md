@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05)
+# NEXT (updated 2026-12-05, iter 15)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -15,5 +15,6 @@
 1. DONE: VU0 lqc2/sqc2 asm hand-offs stripped in 32-bit prep (_VU_QW_ASM in tools/legacy_common.py); 7 files now compile (994 sources). Their stale-vf stores are NOT emulated (only matters for oracle-exactness).
 2. DONE: regenerated stubs (gen_link_support.py; RR_NM=<llvm-nm> RR_SYM_PREFIX=_ ... build-32/librr_game_legacy.a src/game/generated32) so newly compiled fns replace stubs; --race runs real phys_solve_wall_contacts, no crash. RE-RUN gen_link_support after every legacy_sources32 change.
 3. DEFERRED (needs live PCSX2 savestate at race start + a per-frame car-state dump; tools/campaign.py / ps2tr savestate lockstep are the entry points per TOOLS_OVERVIEW; not doable headless). Minimal part DONE: newly-enabled phys_solve_wall_contacts runs in --race, no crash (8/8 ctest). STILL OPEN: real oracle compare of --race car trajectory vs ps2tr (needs a 32-bit harness dumping car state per frame + ps2tr run of same spawn; first step: look at ps2-decomp/docs/TOOLS_OVERVIEW.md for a savestate/difftest entry point).
-4. NEXT: Camera (find chase-cam update fn in legacy decomp, compile+run in --race, assert finite pos/target), then --quick-race.
+4. DONE: chase camera in --race (tests/exp_legacy_race.cpp): camera_create(0)@gp+0x4A8, cam_director_sys_init, cam_race_init_players, cam_director_init_players, set active slot 3 (D_001F1C40 entry: +0x28 count, +0x2C active; slots 0-2 hover AI rigs crash on null o+136, 3-4 chase), cam_rig_reset, cam_bind_target_car(0,car) (REQUIRED or camera stays put); per-frame cam_director_update_all; asserts finite + within 10 of car (~1.6 behind). RR_NO_CAM=1 disables.
+5. NEXT: --quick-race (see docs/MIGRATION_PLAN.md M3 for what it means), or renderer hookup of camera matrices.
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).
