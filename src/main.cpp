@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     int view_select = -1, view_tree = -1;
     bool view_has_cam = false;
     float view_cam[5] = {};
-    std::string screenshot, viewer_path, dump_chunks, dump_txf, dump_out = "txf_out";
+    std::string replay_path, screenshot, viewer_path, dump_chunks, dump_txf, dump_out = "txf_out";
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
         if (arg == "--disc-dir" && i + 1 < argc) {
@@ -69,6 +69,8 @@ int main(int argc, char** argv) {
             for (float& c : view_cam) c = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--viewer" && i + 1 < argc) {
             viewer_path = argv[++i];
+        } else if (arg == "--replay" && i + 1 < argc) {
+            replay_path = argv[++i];
         } else if (arg == "--hidden") {
             hidden = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -120,6 +122,7 @@ int main(int argc, char** argv) {
     if (!viewer_path.empty()) {
         rr::engine::ViewerOptions vo;
         vo.hidden = hidden;
+        vo.replay = replay_path.empty() ? nullptr : replay_path.c_str();
         vo.max_frames = demo_frames;
         vo.select = view_select;
         vo.tree = view_tree;

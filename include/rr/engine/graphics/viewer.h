@@ -12,6 +12,7 @@ struct ViewerOptions {
     int  tree = -1;       // with an o3d: which Obf tree of the model to show (default: first)
     bool has_cam = false; // start camera: x y z yaw pitch (radians)
     float cam[5] = {};
+    const char* replay = nullptr; // RR_VIEW_DUMP csv (frame,cam xyz,car xyz): camera follows the recorded chase cam, a box marks the car
     const char* screenshot = nullptr; // save a PNG of the last frame (needs max_frames)
 };
 

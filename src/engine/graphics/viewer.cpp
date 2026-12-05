@@ -9,6 +9,8 @@
 #include "rr/platform/video.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <fstream>
 #include <array>
 #include <cmath>
 #include <iostream>
@@ -300,6 +302,43 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
     rs.alpha_test = rr::platform::AlphaTest::Greater;
     rs.alpha_ref = 0.02f;
 
+    // Replay feed (RR_VIEW_DUMP): rows of frame,cam xyz,car xyz.
+    std::vector<std::array<float, 6>> replay;
+    if (opt.replay) {
+        std::ifstream rf(opt.replay);
+        std::string line;
+        while (std::getline(rf, line)) {
+            float fr, a[6];
+            if (std::sscanf(line.c_str(), "%f,%f,%f,%f,%f,%f,%f", &fr, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 7)
+                replay.push_back({a[0], a[1], a[2], a[3], a[4], a[5]});
+        }
+        std::cout << "[viewer] replay " << replay.size() << " frames from " << opt.replay << "\n";
+    }
+    rr::platform::MeshHandle car_mesh{};
+    if (!replay.empty()) {
+        const float hx = 0.9f, hy = 0.5f, hz = 2.0f;
+        std::vector<rr::platform::MeshVertex> bv;
+        std::vector<uint32_t> bi;
+        for (int ax = 0; ax < 3; ++ax)
+            for (int sgn = -1; sgn <= 1; sgn += 2) {
+                const float h[3] = {hx, hy, hz};
+                const int u = (ax + 1) % 3, v = (ax + 2) % 3;
+                const uint32_t base = uint32_t(bv.size());
+                for (int k = 0; k < 4; ++k) {
+                    float p[3];
+                    p[ax] = sgn * h[ax];
+                    p[u] = ((k & 1) ? 1 : -1) * h[u];
+                    p[v] = ((k & 2) ? 1 : -1) * h[v];
+                    rr::platform::MeshVertex mv;
+                    mv.x = p[0]; mv.y = p[1]; mv.z = p[2];
+                    mv.r = 230; mv.g = uint8_t(60 + 40 * ax); mv.b = 40;
+                    bv.push_back(mv);
+                }
+                for (uint32_t t : {0u, 1u, 2u, 1u, 3u, 2u, 0u, 2u, 1u, 1u, 2u, 3u}) bi.push_back(base + t);
+            }
+        car_mesh = video.create_mesh(bv.data(), bv.size(), bi.data(), bi.size());
+    }
+
     double last = rr::platform::time_now_seconds();
     int frame = 0;
     while (!video.should_close() && (opt.max_frames < 0 || frame < opt.max_frames)) {
@@ -317,6 +356,8 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
 
         rr::platform::Camera3 cam;
         for (int i = 0; i < 3; ++i) { cam.pos[i] = pos[i]; cam.target[i] = pos[i] + fwd[i]; }
+        const std::array<float, 6>* rp = replay.empty() ? nullptr : &replay[std::min(size_t(frame), replay.size() - 1)];
+        if (rp) for (int i = 0; i < 3; ++i) { cam.pos[i] = pos[i] = (*rp)[i]; cam.target[i] = (*rp)[3 + i]; }
         cam.near_plane = std::clamp(extent * 0.0005f, 0.02f, 0.5f);
         cam.far_plane = std::max(3000.0f, extent * 4.0f);
 
@@ -334,6 +375,12 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
                 video.draw_mesh(g.mesh, g.tex, g.sky ? sky_off : nullptr);
             }
         }
+        if (rp && car_mesh.id) {
+            rs.blend = rr::platform::BlendMode::Opaque;
+            rs.depth_test = rs.depth_write = true;
+            video.set_render_state(rs);
+            video.draw_mesh(car_mesh, {}, &(*rp)[3]);
+        }
         video.end_3d();
         if (opt.screenshot && opt.max_frames >= 0 && frame == opt.max_frames - 1) {
             std::cout << "[viewer] screenshot " << opt.screenshot
@@ -342,6 +389,7 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
         video.end_frame();
         ++frame;
     }
+    if (car_mesh.id) video.destroy_mesh(car_mesh);
     for (auto& [k, g] : groups) video.destroy_mesh(g.mesh);
     return 0;
 }

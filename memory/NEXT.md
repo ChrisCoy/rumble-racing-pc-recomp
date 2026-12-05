@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 19)
+# NEXT (updated 2026-12-05, iter 20)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -20,5 +20,6 @@
 6. DONE: scripted rr::platform::ControllerState (Cross/Left/Right) mapped to the game's per-port button word via mask tables 0x1F2814/2804/2808 in --race (tests/exp_legacy_race.cpp); car accelerates, asserted; 8/8 ctest. Real pad->ControllerState live feed (Input::poll) NOT yet hooked.
 7. PARTIAL: `RR_VIEW_DUMP=<file>` in --race writes per-frame CSV (frame, cam xyz, car xyz) = headless renderer feed; 600 rows verified, 8/8 ctest.
 8. DONE: `RR_LIVE_INPUT=1` in --race polls rr::platform::Input (steer/throttle -> Cross/Left/Right -> button word); headless = neutral, throttle assert skipped; 8/8 ctest.
-9. NEXT: a raylib viewer (needs window, human check) that reads the RR_VIEW_DUMP feed / draws car+camera and runs with RR_LIVE_INPUT=1.
+9. PARTIAL: `rumble_racing_pc --viewer DATA/LOCSE/SE1.TRK --replay <RR_VIEW_DUMP csv> [--hidden --demo-frames N --screenshot f.png]` replays recorded chase cam + box marker at car (headless verified; screenshot saved). Axis/handedness vs the PS2 world NOT visually checked.
+10. NEXT (needs human): run `RR_VIEW_DUMP=build-32/rp.csv build-32/rr_legacy_exp.exe --race` then the viewer with --replay in a window; confirm track/car orientation (may need axis flip). Then live-sim-in-viewer (run legacy sim in-process, needs 32-bit link of exp into viewer).
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).
