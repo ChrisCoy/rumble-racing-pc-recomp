@@ -40,6 +40,7 @@ static void on_crash(int) {
 
 extern "C" {
 int track_ai_get_node_dir(float* point, float* out_dir);
+uint32_t track_ai_find_nearest_node(float* point, int32_t check_flags);
 void engine_init(void);
 unsigned heap_alloc(unsigned size, int mode, int alignment);
 void heap_reset_ranges(void);
@@ -452,6 +453,12 @@ int main(int argc, char** argv) {
                     w |= (cs.buttons & rr::platform::kPadLeft) ? *rr::compat::ptr<uint32_t>(0x1F2804) : 0u;
                     w |= (cs.buttons & rr::platform::kPadRight) ? *rr::compat::ptr<uint32_t>(0x1F2808) : 0u;
                     *rr::compat::ptr<uint32_t>(inp + 0xC) = w | steerMask;
+                }
+                if (autoSteer && f % 100 == 0) { // on-road metric: XZ distance from the car to its nearest AI waypoint node
+                    alignas(16) float q[4] = {m[16], m[17], m[18], 1.0f};
+                    const uint32_t tb = *rr::compat::ptr<uint32_t>(0x1F2740);
+                    if (tb) { const uint32_t ni = track_ai_find_nearest_node(q, 1); const float* np = rr::compat::ptr<float>(tb + (ni << 5) + 4);
+                        std::fprintf(stderr, "[exp] roaddist f=%d node=%u dist=%.2f\n", f, ni, std::hypot(np[0] - m[16], np[2] - m[18])); }
                 }
                 actor_process_inboxes();
                 phys_pairs_solve_all(20.0f / 1200.0f);
