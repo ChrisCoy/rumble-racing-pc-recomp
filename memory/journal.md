@@ -6,3 +6,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-04 | planning | Updated skill `pc-port-workflow` with transition layer/stack/fast path; added `memory/` (NEXT, progress, journal, lessons) and boot protocol so work can resume in any conversation. | (see git log) | M0
 2026-12-04 | M0 | Raylib+miniaudio integrated, platform headers expanded, raylib/miniaudio/null/common backends, case-insensitive PS2 FS, --platform-demo; ctest green. Gotcha: Windows exists() keeps caller casing, scan dirs. | (this commit) | visual check + base shader, then M1
 2026-12-05 | M0 | Base GLSL shader + RenderState API; static MinGW runtime link to fix DLL entry-point error; ctest + demo green. | (this commit) | user visual check, then M1
+2026-12-05 | M0 | Fog made visible (grid inside shader, range 3-8); user confirmed demo visually. M0 complete. | (this commit) | M1 chunk dispatcher + txf

@@ -4,7 +4,7 @@
 > Full plan: `docs/MIGRATION_PLAN.md`. Checklist: `memory/progress.md`. History: `memory/journal.md`. Lessons: `memory/lessons.md`.
 
 ## Current phase
-**M0 — Platform Foundation** — base shader done; only visual confirmation by the user remains.
+**M0 — Platform Foundation** — base shader done; DONE (user confirmed visually 2026-12-05).
 
 ## Last step
 - Base GLSL 330 shader (`RenderState`: blend, colour scale, alpha test, fog) in `video_raylib.cpp`; `set_render_state` in `video.h`; demo exercises fog+alpha test. MinGW now links libgcc/libstdc++ statically (Git's old libstdc++-6.dll in PATH caused 'Entry Point Not Found').
@@ -14,8 +14,7 @@
 - Build dir used: `build-ninja` (old `build/` was configured with the VS generator).
 
 ## Next step
-1. User: run `build-ninjaumble_racing_pc.exe --platform-demo` (no `--hidden`) and confirm cube fades into fog, quad, RT preview, tone. Then tick M0 done criteria.
-2. Start M1: 4CC chunk dispatcher + `txf` decoder in `src/engine/` (needs `--disc-dir` with extracted retail files).
+1. Start M1: 4CC chunk dispatcher + `txf` decoder in `src/engine/` (needs `--disc-dir` with extracted retail files; ask user for the path).
 
 ## Open questions / blockers
 - None. (Need the user's extracted disc dir path for M1 asset work.)

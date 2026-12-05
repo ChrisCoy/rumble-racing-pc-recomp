@@ -10,7 +10,7 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - [x] `src/platform/miniaudio/audio_miniaudio.cpp`
 - [x] `src/platform/common/\{fs_native,time_native}.cpp` (PS2 path normalization, case-insensitive)
 - [x] Base GLSL shader (2026-12-05) (PS2 color scale, alpha test, fog, blend modes)
-- [ ] Done criteria: window 1280x720@60, cube + quad + RenderTarget, test tone, input, `--disc-dir` check
+- [x] Done criteria (user-confirmed 2026-12-05): window 1280x720@60, cube + quad + RenderTarget, test tone, input, `--disc-dir` check
 
 ## M1 — Asset pipeline & 3D viewer
 - [ ] 4CC chunk dispatcher (native 64-bit)

@@ -105,9 +105,9 @@ int main(int argc, char** argv) {
         video.begin_frame();
         rr::platform::RenderState rs; // exercise base shader: fog + alpha test
         rs.fog = true;
-        rs.fog_color = {20, 24, 32, 255};
-        rs.fog_near = 5.0f;
-        rs.fog_far = 12.0f;
+        rs.fog_color = {20, 24, 32, 255}; // matches clear colour
+        rs.fog_near = 3.0f;
+        rs.fog_far = 8.0f;
         rs.alpha_test = rr::platform::AlphaTest::Greater;
         rs.alpha_ref = 0.5f;
         video.set_render_state(rs);

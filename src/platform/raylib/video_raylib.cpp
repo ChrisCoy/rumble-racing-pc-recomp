@@ -201,7 +201,6 @@ void Video::draw_debug_cube(float angle_rad) {
     cam.position = {4.5f * std::sin(a * 0.5f), 3.0f, 4.5f * std::cos(a * 0.5f)};
     const RenderState& rs = impl_->rs;
     BeginMode3D(cam);
-    DrawGrid(10, 1.0f);
     switch (rs.blend) {
         case BlendMode::Opaque:   break;
         case BlendMode::Alpha:    BeginBlendMode(BLEND_ALPHA); break;
@@ -219,6 +218,7 @@ void Video::draw_debug_cube(float angle_rad) {
     SetShaderValue(impl_->base, impl_->loc_fogon, &fogon, SHADER_UNIFORM_INT);
     SetShaderValue(impl_->base, impl_->loc_fogcol, fc, SHADER_UNIFORM_VEC4);
     SetShaderValue(impl_->base, impl_->loc_fogrange, fr, SHADER_UNIFORM_VEC2);
+    DrawGrid(10, 1.0f);
     DrawCube({0, 0.5f, 0}, 1, 1, 1, ::Color{230, 90, 40, 255});
     DrawCubeWires({0, 0.5f, 0}, 1, 1, 1, ::Color{255, 255, 255, 255});
     EndShaderMode();
