@@ -6,6 +6,7 @@ Usage: probe_legacy.py <host_inc_dir> <out_list.txt> <dir-under-ps2-decomp/src> 
 Files are prepped (tools/legacy_common.py) and compiled and assembled (-c: inline-asm errors
 only show up at codegen). Passing files are written to out_list.txt; failures to out_list.txt.skipped.
 """
+import fnmatch
 import os
 import subprocess
 import sys
@@ -17,6 +18,10 @@ from legacy_common import prep  # noqa: E402
 inc, out = sys.argv[1], sys.argv[2]
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ps2-decomp")
 ok_all, bad_all = [], []
+excl = []
+xp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "game", "legacy_exclude.txt")
+if os.path.exists(xp):
+    excl = [ln.strip() for ln in open(xp) if ln.strip() and not ln.startswith("#")]
 tmp = tempfile.mkdtemp()
 for d in sys.argv[3:]:
     base = os.path.join(root, "src", d)
@@ -25,10 +30,14 @@ for d in sys.argv[3:]:
         if not f.endswith(".c"):
             continue
         rel = d + "/" + f
+        if any(fnmatch.fnmatch(rel, pat) for pat in excl):
+            bad_all.append("%s: excluded (legacy_exclude.txt)" % rel)
+            bad += 1
+            continue
         t = open(os.path.join(base, f), newline="").read()
         tp = os.path.join(tmp, f)
         open(tp, "w", newline="\n").write(prep(t))
-        r = subprocess.run(["gcc", "-std=gnu11", "-c", "-o", os.devnull, "-DPS2_FULL_BUILD", "-w", "-I" + inc, tp],
+        r = subprocess.run(["gcc", "-std=gnu11", "-c", "-o", os.devnull, "-DPS2_FULL_BUILD", "-w", "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types", "-I" + inc, tp],
                            capture_output=True, text=True)
         if r.returncode == 0:
             ok_all.append(rel)

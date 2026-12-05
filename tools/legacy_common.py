@@ -24,7 +24,7 @@ _MFC0 = re.compile(r'__asm__\s+volatile\s*\(\s*"mfc0\s+%0,\s*\$\d+"\s*:\s*"=r"\(
 #   *(void **)(p) = value;           -> *(u32 *)(p) = (u32)(uintptr_t)(value);
 # keep the 4-byte layout (all legacy addresses live in the identity-mapped arena below 4 GB).
 # ---------------------------------------------------------------------------------------------------------------
-_PTRPTR = re.compile(r"\*\s*\(\s*((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)\s*\*\s*\*\s*\)\s*\(")
+_PTRPTR = re.compile(r"\*\s*\(\s*((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)\s*((?:\*\s*(?:(?:volatile|const)\s*)*)*\*)\s*\)")
 
 
 def _match_paren(s, i):
@@ -85,14 +85,36 @@ def fix_ptr_loads_stores(text):
             out.append(text[pos:m.end()])
             pos = m.end()
             continue
-        lp = m.end() - 1
-        rp = _match_paren(text, lp)
+        k2 = m.end()
+        while k2 < len(text) and text[k2] in " 	":
+            k2 += 1
+        rp = -1
+        if k2 < len(text) and text[k2] == "(":
+            rp = _match_paren(text, k2)
+        else:
+            mi = re.compile(r"[A-Za-z_]\w*|0[xX][0-9A-Fa-f]+").match(text, k2)
+            if mi:
+                rp = mi.end() - 1
+                if re.compile(r"[A-Za-z_]").match(text[k2]):  # call-like operand: GP32(-0x6aec)
+                    k3 = mi.end()
+                    while k3 < len(text) and text[k3] in " 	":
+                        k3 += 1
+                    if k3 < len(text) and text[k3] == "(":
+                        rp = _match_paren(text, k3)
         if rp < 0:
             out.append(text[pos:m.end()])
             pos = m.end()
             continue
-        addr = text[lp:rp + 1]            # "(expr)"
+        addr = text[k2:rp + 1]            # "(expr)" / "GP32(x)" / "ident"
+        if not addr.startswith("("):
+            addr = "(" + addr + ")"
         ty = " ".join(m.group(1).split())
+        nstars = m.group(2).count("*")  # the loaded value has nstars-1 levels of pointer
+        if nstars < 2:
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        ptrty = ty + " " + "*" * (nstars - 1)
         j = rp + 1
         while j < len(text) and text[j] in " \t\n":
             j += 1
@@ -108,7 +130,7 @@ def fix_ptr_loads_stores(text):
             out.append("*(u32 *)%s = (u32)(uintptr_t)(%s)" % (addr, rhs))
             pos = e
         else:
-            out.append("((%s *)(uintptr_t)*(u32 *)%s)" % (ty, addr))
+            out.append("((%s)(uintptr_t)*(u32 *)%s)" % (ptrty, addr))
             pos = rp + 1
     return "".join(out)
 
@@ -144,8 +166,36 @@ def _skip_subscript(s, i):
     return i
 
 
-def fix_ptr_globals(text):
+_PTR_MACRO = re.compile(
+    r"^#define\s+(\w+)\s+\(?\s*\*\s*\(\s*((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)"
+    r"\s*((?:\*\s*(?:(?:volatile|const)\s*)*)*\*)\s*\)\s*(\((?:[^()]|\([^()]*\))*\))\s*\)?\s*$", re.M)
+
+
+def ptr_slot_macros(text):
+    """`#define NAME (*(T **)(addr))` -> `#define NAME (*(u32 *)(addr))`; returns (text, {NAME: (T *, False)})."""
     decls = {}
+
+    def sub(m):
+        nstars = m.group(3).count("*")
+        if nstars < 2:
+            return m.group(0)
+        ty = " ".join(m.group(2).split()) + " " + "*" * (nstars - 1)
+        decls[m.group(1)] = (ty, False)
+        return "#define %s (*(u32 *)%s)" % (m.group(1), m.group(4))
+
+    return _PTR_MACRO.sub(sub, text), decls
+
+
+def _is_unary_prefix(text, idx):
+    """text[idx] is '*' or '&'; True if it is a unary operator (previous significant char is not an operand)."""
+    k = idx - 1
+    while k >= 0 and text[k] in " \t":
+        k -= 1
+    return not (k >= 0 and (text[k].isalnum() or text[k] in "_)]"))
+
+
+def fix_ptr_globals(text, extra_decls=None):
+    decls = dict(extra_decls or {})
 
     def decl_sub(m):
         base = " ".join(m.group(1).split())
@@ -154,17 +204,26 @@ def fix_ptr_globals(text):
 
     text = _EXTERN_PTR_GLOBAL.sub(decl_sub, text)
     for name, (ty, is_array) in decls.items():
-        pat = re.compile(r"(?<![\w.>&])((?:\+\+|--)\s*)?" + re.escape(name) + r"\b")
+        pat = re.compile(r"(?<![\w.>])((?:\+\+|--)\s*)?" + re.escape(name) + r"\b")
         out = []
         pos = 0
         for m in pat.finditer(text):
             if m.start() < pos:
                 continue
-            # declaration lines are already rewritten to `extern u32 NAME` -> leave them alone
             line_start = text.rfind("\n", 0, m.start()) + 1
-            if text[line_start:m.start()].lstrip().startswith("extern u32"):
-                continue
+            prefix = text[line_start:m.start()].lstrip()
+            if prefix.startswith("extern u32") or prefix.startswith("#define"):
+                continue  # declaration / macro definition lines are already rewritten
+            # unary '*' / '&' directly in front of the name
+            k = m.start() - 1
+            while k >= 0 and text[k] in " \t":
+                k -= 1
+            lead = text[k] if k >= 0 else ""
+            deref_before = lead == "*" and _is_unary_prefix(text, k)
+            addr_before = lead == "&" and _is_unary_prefix(text, k)
             sub_end = _skip_subscript(text, m.end()) if is_array else m.end()  # scalar ptr: [i] indexes the pointee
+            if addr_before and (is_array or text[m.end():m.end() + 1] != "["):
+                continue  # &NAME / &NAME[i] (slot array): address of the u32 slot, keep as is
             ref = text[m.end():sub_end]
             lhs = name + ref.strip()
             j = sub_end
@@ -172,7 +231,17 @@ def fix_ptr_globals(text):
                 j += 1
             nxt2 = text[j:j + 2]
             rd = "((%s)(uintptr_t)%s)" % (ty, lhs)
-            if m.group(1):  # pre-increment/decrement as a statement
+            if deref_before and ty.count("*") >= 2:
+                # `*NAME` where NAME is a pointer-to-pointer: the loaded value is itself a 4-byte slot
+                inner_ty = ty[:ty.rindex("*")].rstrip()
+                out.append(text[pos:k])
+                out.append("((%s)(uintptr_t)*(u32 *)(%s))" % (inner_ty, rd))
+                pos = sub_end
+            elif deref_before or addr_before:
+                out.append(text[pos:m.start()])
+                out.append(rd)
+                pos = sub_end
+            elif m.group(1):  # pre-increment/decrement as a statement
                 op = "+" if m.group(1).strip() == "++" else "-"
                 out.append(text[pos:m.start()])
                 out.append("%s = (u32)(uintptr_t)(%s %s 1)" % (lhs, rd, op))
@@ -182,7 +251,7 @@ def fix_ptr_globals(text):
                 out.append(text[pos:m.start()])
                 out.append("%s = (u32)(uintptr_t)(%s %s 1)" % (lhs, rd, op))
                 pos = j + 2
-            elif nxt2 in ("+=", "-=") :
+            elif nxt2 in ("+=", "-="):
                 e = _stmt_end(text, j + 2)
                 if e < 0:
                     continue
@@ -205,6 +274,307 @@ def fix_ptr_globals(text):
     return text
 
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# Pointer-typed STRUCT/UNION MEMBERS -> u32 (keeps the 4-byte PS2 layout). Used for the PS2 headers and for the
+# struct typedefs declared inside .c files. Only touches members of struct/union bodies (never locals).
+#     T *name;  /  T *name[N];  /  R (*name)(args);  /  FnPtrTypedef name;   ->   u32 name; ...
+# ---------------------------------------------------------------------------------------------------------------
+import os as _os
+
+_PTR_FIELD = re.compile(r"^(\s*)(?:const\s+|volatile\s+|struct\s+|union\s+|enum\s+|unsigned\s+|signed\s+)*[\w]+\s*(?:\*\s*)+(?:const\s+)?(\w+)((?:\[[^\]]*\])*)\s*;(.*)$")
+_FNPTR_FIELD = re.compile(r"^(\s*)[^;{}()]*?\(\s*\*\s*(\w+)\s*\)\s*\([^;]*\)\s*;(.*)$")
+_FN_TYPEDEF_DECL = re.compile(r"typedef\s+[^;{}]*?\(\s*\*\s*(\w+)\s*\)\s*\([^;]*\)\s*;")
+_STRUCT_OPEN = re.compile(r"\b(?:struct|union)\b[^;{}()]*$")
+_fn_typedef_cache = None
+
+
+def fn_typedef_names(include_dir=None):
+    """Names of function-pointer typedefs declared in the PS2 headers (cached)."""
+    global _fn_typedef_cache
+    if _fn_typedef_cache is None:
+        names = set()
+        inc = include_dir or _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "ps2-decomp", "include")
+        for dp, _, fs in _os.walk(inc):
+            for f in fs:
+                if f.endswith(".h"):
+                    try:
+                        t = open(_os.path.join(dp, f), newline="").read()
+                    except OSError:
+                        continue
+                    names.update(m.group(1) for m in _FN_TYPEDEF_DECL.finditer(t))
+        _fn_typedef_cache = names
+    return _fn_typedef_cache
+
+
+def rewrite_struct_ptr_members(text, extra_fn_typedefs=()):
+    """Rewrite pointer members of struct/union bodies to u32. Returns (new_text, count)."""
+    fn_typedefs = set(fn_typedef_names()) | set(extra_fn_typedefs)
+    fn_typedefs.update(m.group(1) for m in _FN_TYPEDEF_DECL.finditer(text))
+    fn_td_field = re.compile(r"^(\s*)(%s)\s+(\w+)((?:\[[^\]]*\])*)\s*;(.*)$" % "|".join(sorted(fn_typedefs))) if fn_typedefs else None
+    stack = []  # 'S' (struct/union body) or 'O' (anything else: function body, initializer, enum ...)
+    out = []
+    count = 0
+    prefix = ""  # text of the current statement before the next '{' (may span lines)
+    for ln in text.split("\n"):
+        stripped = ln.strip()
+        new = ln
+        in_struct = bool(stack) and stack[-1] == "S"
+        if in_struct and not stripped.startswith(("typedef", "extern", "static", "#", "//", "/*", "*")):
+            m = _FNPTR_FIELD.match(ln)
+            if m:
+                new = "%su32 %s;%s" % (m.group(1), m.group(2), m.group(3))
+                count += 1
+            else:
+                m = _PTR_FIELD.match(ln)
+                if m:
+                    new = "%su32 %s%s;%s" % (m.group(1), m.group(2), m.group(3), m.group(4))
+                    count += 1
+                elif fn_td_field is not None:
+                    m = fn_td_field.match(ln)
+                    if m:
+                        new = "%su32 %s%s;%s" % (m.group(1), m.group(3), m.group(4), m.group(5))
+                        count += 1
+        out.append(new)
+        # update the brace stack from the ORIGINAL line, ignoring comments
+        code = re.sub(r"/\*.*?\*/", "", ln)
+        code = re.sub(r"//.*", "", code)
+        for ch in code:
+            if ch == "{":
+                stack.append("S" if _STRUCT_OPEN.search(prefix) else "O")
+                prefix = ""
+            elif ch == "}":
+                if stack:
+                    stack.pop()
+                prefix = ""
+            elif ch == ";":
+                prefix = ""
+            else:
+                prefix += ch
+        prefix += " "
+    return "\n".join(out), count
+
+
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Function-scoped pointer-to-pointer variables.
+#   `T **p` (param or local): p points at an array/slot of 4-byte PS2 pointers. Declared `u32 *p`; the slot accesses
+#       p[i] / *p are rewritten as 4-byte loads/stores (bare `p`, p++, p + n keep the 4-byte stride).
+#   `T *q` local whose address is taken (&q: out-parameter): declared `u32 q`, uses go through a cast.
+# ---------------------------------------------------------------------------------------------------------------
+_TYPE_PREFIX = r"(?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*"
+
+
+def split_functions(text):
+    """[(start, end)] of every top-level function definition (header through closing brace)."""
+    res = []
+    depth = 0
+    seg_start = 0
+    i = 0
+    n = len(text)
+    in_str = None
+    while i < n:
+        c = text[i]
+        if in_str:
+            if c == "\\":
+                i += 1
+            elif c == in_str:
+                in_str = None
+        elif c in "\"'":
+            in_str = c
+        elif c == "/" and text[i:i + 2] == "/*":
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 1
+        elif c == "/" and text[i:i + 2] == "//":
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif c == "{":
+            if depth == 0:
+                k = i - 1
+                while k >= 0 and text[k] in " \t\n":
+                    k -= 1
+                if k >= 0 and text[k] == ")":
+                    body_start = i
+                    j = _match_brace(text, i)
+                    if j > 0:
+                        # header starts after the previous top-level ';' or '}' (or file start)
+                        hs = max(text.rfind(";", 0, body_start), text.rfind("}", 0, body_start)) + 1
+                        res.append((hs, j + 1))
+                        i = j
+                        seg_start = j + 1
+                        depth = 0
+                        i += 1
+                        continue
+            depth += 1
+        elif c == "}":
+            depth = max(0, depth - 1)
+        i += 1
+    return res
+
+
+def _match_brace(s, i):
+    depth = 0
+    n = len(s)
+    in_str = None
+    while i < n:
+        c = s[i]
+        if in_str:
+            if c == "\\":
+                i += 1
+            elif c == in_str:
+                in_str = None
+        elif c in "\"'":
+            in_str = c
+        elif c == "/" and s[i:i + 2] == "/*":
+            j = s.find("*/", i + 2)
+            i = n if j < 0 else j + 1
+        elif c == "/" and s[i:i + 2] == "//":
+            j = s.find("\n", i)
+            i = n if j < 0 else j
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _rewrite_slot_accesses(text, name, pointee):
+    """text uses `name` as a pointer to 4-byte slots: rewrite name[i] and *name accesses."""
+    pat = re.compile(r"(?<![\w.>])" + re.escape(name) + r"\s*\[|(?<![\w.>])\*\s*" + re.escape(name) + r"\b(?!\s*\[)|(?<![\w.>])\*\s*" + re.escape(name) + r"\s*(?=\[)")
+    out = []
+    pos = 0
+    for m in pat.finditer(text):
+        if m.start() < pos:
+            continue
+        s0 = m.start()
+        is_deref = text[s0] == "*"
+        if is_deref:
+            if not _is_unary_prefix(text, s0):
+                continue  # multiplication
+            idx_expr = "0"
+            acc_end = m.end()
+        else:
+            # find the matching ']' of this subscript
+            lb = m.end() - 1
+            depth = 0
+            j = lb
+            while j < len(text):
+                if text[j] == "[":
+                    depth += 1
+                elif text[j] == "]":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            if j >= len(text):
+                continue
+            idx_expr = text[lb + 1:j]
+            acc_end = j + 1
+        # &name[i] / &*name: address of a slot -> leave
+        k = s0 - 1
+        while k >= 0 and text[k] in " \t":
+            k -= 1
+        if k >= 0 and text[k] == "&" and _is_unary_prefix(text, k):
+            continue
+        slot = "%s[%s]" % (name, idx_expr)
+        rd = "((%s)(uintptr_t)%s)" % (pointee, slot)
+        j = acc_end
+        while j < len(text) and text[j] in " \t":
+            j += 1
+        nxt2 = text[j:j + 2]
+        out.append(text[pos:s0])
+        if nxt2 in ("++", "--"):
+            out.append("%s = (u32)(uintptr_t)(%s %s 1)" % (slot, rd, "+" if nxt2 == "++" else "-"))
+            pos = j + 2
+        elif nxt2 in ("+=", "-="):
+            e = _stmt_end(text, j + 2)
+            if e < 0:
+                out.append(text[s0:acc_end])
+                pos = acc_end
+                continue
+            out.append("%s = (u32)(uintptr_t)(%s %s (%s))" % (slot, rd, nxt2[0], text[j + 2:e].strip()))
+            pos = e
+        elif text[j:j + 1] == "=" and nxt2 != "==":
+            e = _stmt_end(text, j + 1)
+            if e < 0:
+                out.append(text[s0:acc_end])
+                pos = acc_end
+                continue
+            out.append("%s = (u32)(uintptr_t)(%s)" % (slot, text[j + 1:e].strip()))
+            pos = e
+        else:
+            out.append(rd)
+            pos = acc_end
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _fix_one_function(fn):
+    # (a) T **name  -> u32 *name   (exactly two stars)
+    decl2 = re.compile(r"(?<![\w*])(" + _TYPE_PREFIX + r")\s*\*\s*\*\s*(\w+)\b(?=\s*[=;,)\[])")
+    names2 = {}
+
+    def sub2(m):
+        ty = " ".join(m.group(1).split())
+        names2[m.group(2)] = ty + " *"
+        return "u32 *%s" % m.group(2)
+
+    fn = decl2.sub(sub2, fn)
+    for name, pointee in names2.items():
+        fn = _rewrite_slot_accesses(fn, name, pointee)
+    # (b) single-star locals whose address is taken: `T *q ...; ... &q ...`
+    body_start = fn.find("{")
+    if body_start > 0:
+        head, body = fn[:body_start], fn[body_start:]
+        decl1 = re.compile(r"^(\s+)(" + _TYPE_PREFIX + r")\s*\*\s*(\w+)\s*(=[^;]*)?;", re.M)
+        for m in list(decl1.finditer(body)):
+            name = m.group(3)
+            if not re.search(r"&\s*" + re.escape(name) + r"\b(?!\s*(?:\[|->|\.))", body):
+                continue
+            ty = " ".join(m.group(2).split()) + " *"
+            init = m.group(4)
+            if init:
+                new_decl = "%su32 %s = (u32)(uintptr_t)(%s);" % (m.group(1), name, init[1:].strip())
+            else:
+                new_decl = "%su32 %s;" % (m.group(1), name)
+            body = body.replace(m.group(0), new_decl, 1)
+            # uses (excluding the declaration we just wrote)
+            di = body.find(new_decl)
+            before, after = body[:di + len(new_decl)], body[di + len(new_decl):]
+            after = fix_ptr_globals_scalar(after, name, ty)
+            body = before + after
+        fn = head + body
+    return fn
+
+
+def fix_ptr_globals_scalar(text, name, ty):
+    """Reuse the pointer-global machinery for one scalar pointer variable that is now a u32 slot."""
+    marker = "extern u32 %s;\n" % name
+    t = fix_ptr_globals(marker + text, {name: (ty, False)})
+    return t[len(marker):] if t.startswith(marker) else t
+
+
+def fix_ptrptr_locals(text):
+    regions = split_functions(text)
+    if not regions:
+        return text
+    out = []
+    pos = 0
+    for a, b in regions:
+        if a < pos:
+            continue
+        out.append(text[pos:a])
+        out.append(_fix_one_function(text[a:b]))
+        pos = b
+    out.append(text[pos:])
+    return "".join(out)
+
+
+
 # libc heap -> arena-backed allocator (rr_compat): newlib's malloc/free would hand out 64-bit host pointers.
 _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
@@ -213,8 +583,11 @@ _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
 def prep(text):
     """Return the host-compilable version of one decomp source file."""
     text = text.replace("\r\n", "\n")
+    text, _ = rewrite_struct_ptr_members(text)
+    text, macro_decls = ptr_slot_macros(text)
     text = fix_ptr_loads_stores(text)
-    text = fix_ptr_globals(text)
+    text = fix_ptr_globals(text, macro_decls)
+    text = fix_ptrptr_locals(text)
     text = _MALLOC.sub("rr_arena_malloc(", text)
     text = _FREE.sub("rr_arena_free(", text)
     text = _GLOBAL_REG.sub(lambda m: "static %s %s;" % (m.group(1), m.group(2)), text)

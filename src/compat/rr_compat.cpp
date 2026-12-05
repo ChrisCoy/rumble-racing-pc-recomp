@@ -11,7 +11,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 namespace rr::compat {
@@ -49,45 +51,59 @@ static void* map_fixed(uint32_t base, size_t size) {
 #endif
 }
 
+// The arena is backed by a shared section so the same pages can be mapped several times: PS2 kernel mirrors of RAM
+// (0x20000000 = uncached, 0x30000000 = uncached accelerated) are used by the game as `ptr | 0x30000000`.
+static const uint32_t kMirrors[] = {0x00000000u, 0x20000000u, 0x30000000u};
+#if defined(_WIN32)
+static HANDLE g_section = nullptr;
+#else
+static int g_fd = -1;
+#endif
+
 bool arena_init(std::string* err) {
     if (g_ready) return true;
-    void* want = reinterpret_cast<void*>(uintptr_t(kArenaBase));
-    void* got = nullptr;
-#if defined(_WIN32)
-    got = VirtualAlloc(want, kArenaSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-#else
-#ifdef MAP_FIXED_NOREPLACE
-    got = mmap(want, kArenaSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-#else
-    got = mmap(want, kArenaSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-#endif
-    if (got == MAP_FAILED) got = nullptr;
-#endif
-    if (got != want) {
-        if (err) *err = "rr_compat: cannot reserve the fixed arena range 0x00100000-0x02000000";
-#if !defined(_WIN32)
-        if (got) munmap(got, kArenaSize);
-#endif
+    auto fail = [&](const char* m) {
+        if (err) *err = m;
+        arena_shutdown();
         return false;
+    };
+#if defined(_WIN32)
+    g_section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, DWORD(kArenaSize), nullptr);
+    if (!g_section) return fail("rr_compat: cannot create the arena section");
+    for (uint32_t m : kMirrors) {
+        void* want = reinterpret_cast<void*>(uintptr_t(kArenaBase | m));
+        if (MapViewOfFileEx(g_section, FILE_MAP_ALL_ACCESS, 0, 0, kArenaSize, want) != want)
+            return fail("rr_compat: cannot map the arena at its fixed PS2 addresses (0x00100000-0x02000000 + mirrors)");
     }
-    for (unsigned i = 0; i < kMmioWindowCount; ++i) {
-        if (!map_fixed(kMmioWindows[i].base, kMmioWindows[i].size)) {
-            if (err) *err = "rr_compat: cannot map hardware window at 0x" + std::to_string(kMmioWindows[i].base);
-            return false;
+#else
+#if defined(__linux__)
+    g_fd = memfd_create("rr_arena", 0);
+#else
+    g_fd = shm_open("/rr_arena", O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (g_fd >= 0) shm_unlink("/rr_arena");
+#endif
+    if (g_fd < 0 || ftruncate(g_fd, off_t(kArenaSize)) != 0) return fail("rr_compat: cannot create the arena backing file");
+    for (uint32_t m : kMirrors) {
+        void* want = reinterpret_cast<void*>(uintptr_t(kArenaBase | m));
+#ifdef MAP_FIXED_NOREPLACE
+        void* got = mmap(want, kArenaSize, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, g_fd, 0);
+#else
+        void* got = mmap(want, kArenaSize, PROT_READ | PROT_WRITE, MAP_SHARED, g_fd, 0);
+#endif
+        if (got != want) {
+            if (got != MAP_FAILED) munmap(got, kArenaSize);
+            return fail("rr_compat: cannot map the arena at its fixed PS2 addresses");
         }
+    }
+#endif
+    for (unsigned i = 0; i < kMmioWindowCount; ++i) {
+        if (!map_fixed(kMmioWindows[i].base, kMmioWindows[i].size)) return fail("rr_compat: cannot map a hardware window");
     }
     g_ready = true;
     return true;
 }
 
 void arena_shutdown() {
-    if (!g_ready) return;
-    void* base = reinterpret_cast<void*>(uintptr_t(kArenaBase));
-#if defined(_WIN32)
-    VirtualFree(base, 0, MEM_RELEASE);
-#else
-    munmap(base, kArenaSize);
-#endif
     for (unsigned i = 0; i < kMmioWindowCount; ++i) {
         void* b = reinterpret_cast<void*>(uintptr_t(kMmioWindows[i].base));
 #if defined(_WIN32)
@@ -96,6 +112,19 @@ void arena_shutdown() {
         munmap(b, kMmioWindows[i].size);
 #endif
     }
+    for (uint32_t m : kMirrors) {
+        void* v = reinterpret_cast<void*>(uintptr_t(kArenaBase | m));
+#if defined(_WIN32)
+        UnmapViewOfFile(v);
+#else
+        munmap(v, kArenaSize);
+#endif
+    }
+#if defined(_WIN32)
+    if (g_section) { CloseHandle(g_section); g_section = nullptr; }
+#else
+    if (g_fd >= 0) { close(g_fd); g_fd = -1; }
+#endif
     g_ready = false;
 }
 

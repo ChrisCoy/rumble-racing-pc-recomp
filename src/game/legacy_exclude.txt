@@ -1,0 +1,9 @@
+# Legacy sources that are NOT compiled: they build PS2 GS/VU1 DMA packets, which the native renderer replaces.
+# One fnmatch pattern per line, relative to ps2-decomp/src. Excluded functions become logging stubs.
+engine/graphics/gs/*
+engine/graphics/vu/*
+engine/graphics/renderer/render_flush_dirty_state.c
+engine/graphics/renderer/gfx_submit_prim_stream.c
+engine/graphics/prim/prim_draw.c
+engine/graphics/scene/o3d_part_link_trees.c
+engine/graphics/texture/tex_bank_load.c

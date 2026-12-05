@@ -1,12 +1,19 @@
-// Experiment (not a ctest): boot the real decompiled engine and run game_mode_init for a race.
-// Usage: rr_legacy_exp [a0] [a1]   (RR_DISC_DIR must point at the extracted disc)
+// Experiment (not a ctest): boot the real decompiled engine, run a MINIMAL race init (logic subsystems only,
+// no GS/VU/render/audio), feed a .TRK file's chunks into the arena as legacy resource nodes and run the real
+// res_dispatch_chunks.
+// Usage: rr_legacy_exp [track path, default DATA/LOCSE/SE1.TRK]   (RR_DISC_DIR = extracted disc, absolute)
 #include "rr/compat/rr_compat.h"
+#include "rr/engine/resource/chunk_file.h"
 #include "rr/platform/fs.h"
 
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #ifdef RR_LEGACY_TRACE_HOOKS
 // Crash tracing: ring buffer of the last entered legacy functions (build with -DRR_LEGACY_TRACE=ON).
@@ -27,30 +34,170 @@ static void on_crash(int) {
 
 extern "C" {
 void engine_init(void);
-void game_mode_init(int a0, int a1);
+unsigned heap_alloc(unsigned size, int mode, int alignment);
+void heap_reset_ranges(void);
+void math_rand_sys_init(unsigned seed);
+void tex_table_init(int count);
+void res_list_init(void);
+void track_sys_init(void);
+void phys_pairs_init(void);
+void actor_sys_init(void);
+void script_vm_init(void);
+void res_dispatch_chunks(void);
+void gs_ot_init(void);
+void render_init(void);
+void render_item_pool_sys_init(void);
 }
 
+#ifdef _WIN32
+// Fault reporter: faulting instruction + accessed address (resolve the instruction with `nm` + the anchor below).
+static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
+    const EXCEPTION_RECORD* r = ep->ExceptionRecord;
+    std::fprintf(stderr, "[exp] FAULT code=0x%08lx at rip=%p", r->ExceptionCode, r->ExceptionAddress);
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2)
+        std::fprintf(stderr, " %s address=%p", r->ExceptionInformation[0] ? "writing" : "reading", reinterpret_cast<void*>(r->ExceptionInformation[1]));
+    std::fprintf(stderr, "\n");
+    std::fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
+namespace {
+constexpr uint32_t kGp = rr::compat::kGameGp;
+uint32_t& gp32(int32_t off) { return *rr::compat::ptr<uint32_t>(uint32_t(int64_t(kGp) + off)); }
+
+// Legacy ResNode (ps2-decomp/include/engine/resource/res.h): data@0, next@0xC, prev@0x10, heap_mode@0x18,
+// tag@0x1C, param@0x20, size@0x24, reloc[3]@0x28; payload follows at the next 64-byte boundary after 0x34+extra.
+uint32_t make_node(const rr::engine::Chunk& c) {
+    using rr::engine::tag::CSAC;
+    uint32_t extra = 0;
+    if (c.tag == CSAC && c.header_tail.size() >= 8) {
+        uint32_t l1, l2;
+        std::memcpy(&l1, c.header_tail.data() + 0, 4); // shdr+0x30
+        std::memcpy(&l2, c.header_tail.data() + 4, 4); // shdr+0x34
+        extra = (((l1 + l2) + 3) & ~3u) + 8;
+    }
+    const uint32_t head = (0x34 + extra + 0x3F) & ~0x3Fu;
+    int mode = int(c.heap_mode);
+    if (c.tag == rr::engine::tag::TXF || c.tag == rr::engine::fourcc('C', 'p', 'y', 'r') ||
+        c.tag == rr::engine::fourcc('C', 'a', 'c', 't'))
+        mode = 1;
+    const uint32_t node = heap_alloc(c.size + head, mode, 0x40);
+    if (!node) return 0;
+    uint8_t* n = rr::compat::ptr<uint8_t>(node);
+    std::memset(n, 0, head);
+    auto put = [&](uint32_t off, uint32_t v) { std::memcpy(n + off, &v, 4); };
+    put(0x00, node + head);
+    put(0x18, uint32_t(mode));
+    put(0x1C, c.tag);
+    put(0x20, c.param);
+    put(0x24, c.size);
+    for (int i = 0; i < 3; ++i) put(0x28 + 4 * i, c.reloc[i]);
+    if (extra) std::memcpy(n + 0x34, c.header_tail.data(), std::min<size_t>(extra, c.header_tail.size()));
+    std::memcpy(n + head, c.data.data(), c.size);
+    return node;
+}
+
+void enqueue_pending(uint32_t node) { // tail/head at gp-0x1d24 / gp-0x1d20
+    uint32_t& head = gp32(-0x1d20);
+    uint32_t& tail = gp32(-0x1d24);
+    uint8_t* n = rr::compat::ptr<uint8_t>(node);
+    uint32_t zero = 0;
+    std::memcpy(n + 0xC, &zero, 4);
+    std::memcpy(n + 0x10, &zero, 4);
+    if (tail) {
+        std::memcpy(rr::compat::ptr<uint8_t>(tail) + 0xC, &node, 4);
+        std::memcpy(n + 0x10, &tail, 4);
+        tail = node;
+    } else {
+        head = tail = node;
+    }
+}
+} // namespace
+
 int main(int argc, char** argv) {
-    const char* dir = std::getenv("RR_DISC_DIR");
-    if (!dir) { std::cerr << "set RR_DISC_DIR\n"; return 2; }
-    const int a0 = argc > 1 ? std::atoi(argv[1]) : 0;
-    const int a1 = argc > 2 ? std::atoi(argv[2]) : 0;
-#ifdef RR_LEGACY_TRACE_HOOKS
-    std::signal(SIGSEGV, on_crash);
+#ifdef _WIN32
+    AddVectoredExceptionHandler(1, fault_handler);
     std::fprintf(stderr, "[exp] anchor engine_init=%p\n", reinterpret_cast<void*>(&engine_init));
 #endif
+#ifdef RR_LEGACY_TRACE_HOOKS
+    std::signal(SIGSEGV, on_crash);
+#endif
+    const char* dir = std::getenv("RR_DISC_DIR");
+    if (!dir) { std::cerr << "set RR_DISC_DIR\n"; return 2; }
+    const char* track = argc > 1 ? argv[1] : "DATA/LOCSE/SE1.TRK";
     std::string err;
     rr::platform::FileSystem fs;
-    std::vector<uint8_t> elf;
-    if (!fs.mount_dir(dir) || !fs.read_all("SLUS_201.74", elf)) { std::cerr << "cannot read ELF\n"; return 2; }
+    std::vector<uint8_t> elf, trk;
+    if (!fs.mount_dir(dir) || !fs.read_all("SLUS_201.74", elf) || !fs.read_all(track, trk)) {
+        std::cerr << "cannot read ELF/track\n";
+        return 2;
+    }
     if (!rr::compat::arena_init(&err) || !rr::compat::arena_load_elf(elf.data(), elf.size(), nullptr, &err)) {
         std::cerr << err << "\n";
         return 2;
     }
-    std::cerr << "[exp] engine_init\n";
-    engine_init();
-    std::cerr << "[exp] game_mode_init(" << a0 << ", " << a1 << ")\n";
-    game_mode_init(a0, a1);
-    std::cerr << "[exp] game_mode_init returned; stubs hit: " << rr_stub_report(nullptr, 0) << "\n";
+    const auto step = [](const char* name) { std::cerr << "[exp] " << name << "\n"; };
+
+    step("engine_init"); engine_init();
+    step("heap_reset_ranges"); heap_reset_ranges();
+    step("math_rand_sys_init"); math_rand_sys_init(0);
+    step("tex_table_init(14)"); tex_table_init(14);
+    step("res_list_init"); res_list_init();
+    step("gs_ot_init"); gs_ot_init();
+    step("render_init"); render_init();
+    step("render_item_pool_sys_init"); render_item_pool_sys_init();
+    step("track_sys_init"); track_sys_init();
+    step("phys_pairs_init"); phys_pairs_init();
+    step("actor_sys_init"); actor_sys_init();
+    step("script_vm_init"); script_vm_init();
+
+    unsigned queued = 0;
+    {   // global resources first (the real game loads GLBLDATA.PS2 at boot): texture bank slot 0 used by sky/props
+        std::vector<uint8_t> glbl;
+        if (fs.read_all("GLBLDATA.PS2", glbl)) {
+            const rr::engine::ChunkFile gf = rr::engine::parse_chunk_file(glbl.data(), glbl.size());
+            for (const auto& c : gf.chunks) {
+                if (!c.complete || c.tag != rr::engine::tag::TXF || c.param != 0) continue;
+                if (const uint32_t node = make_node(c)) {
+                    enqueue_pending(node);
+                    ++queued;
+                    std::cerr << "[exp] queued GLBLDATA txf slot 0 (" << c.size << " bytes)\n";
+                }
+            }
+        }
+    }
+    const rr::engine::ChunkFile cf = rr::engine::parse_chunk_file(trk.data(), trk.size());
+    std::cerr << "[exp] queueing " << cf.chunks.size() << " resources from " << track << "\n";
+    bool phase1_done = false;
+    for (const auto& c : cf.chunks) {
+        if (!c.complete) continue;
+        if (!phase1_done && c.tag == rr::engine::tag::OBF) { // dispatch everything before the first obf, then inspect
+            phase1_done = true;
+            std::fprintf(stderr, "[exp] phase 1: dispatch %u resources before the first obf\n", queued);
+            res_dispatch_chunks();
+            const uint32_t tt = *rr::compat::ptr<uint32_t>(0x001EAC04);
+            const uint32_t slots = *rr::compat::ptr<uint32_t>(tt);
+            for (int i = 0; i < 4; ++i)
+                std::fprintf(stderr, "[exp]   slot[%d] bank=%08x base=%08x\n", i, *rr::compat::ptr<uint32_t>(slots + i * 8),
+                             *rr::compat::ptr<uint32_t>(slots + i * 8 + 4));
+        }
+        const uint32_t node = make_node(c);
+        if (!node) { std::cerr << "[exp] heap exhausted at resource " << queued << "\n"; break; }
+        enqueue_pending(node);
+        ++queued;
+    }
+    {   // tex table state before dispatch
+        const uint32_t tt = *rr::compat::ptr<uint32_t>(0x001EAC04);
+        std::fprintf(stderr, "[exp] g_tex_table=%08x", tt);
+        if (rr::compat::in_arena(tt, 8)) {
+            const uint32_t slots = *rr::compat::ptr<uint32_t>(tt), cnt = *rr::compat::ptr<uint32_t>(tt + 4);
+            std::fprintf(stderr, " slots=%08x count=%u", slots, cnt);
+        }
+        std::fprintf(stderr, "\n");
+    }
+    std::cerr << "[exp] queued " << queued << "; res_dispatch_chunks\n";
+    res_dispatch_chunks();
+    std::cerr << "[exp] done; stubs hit: " << rr_stub_report(nullptr, 0) << "\n";
     return 0;
 }

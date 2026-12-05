@@ -1,104 +1,184 @@
-game/physics/phys_body_init_box.c: initialization of 'PhysBoxBounds *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-game/physics/phys_body_init_cylinder.c: assignment to 'u32' {aka 'unsigned int'} from 'void (*)(void *, f32)' {aka 'void (*)(void *, float)'} makes integer from pointer without a cast [-Wint-conversion]
-game/physics/phys_body_init_sphere.c: assignment to 'u32' {aka 'unsigned int'} from 'void (*)(void *, f32)' {aka 'void (*)(void *, float)'} makes integer from pointer without a cast [-Wint-conversion]
-game/physics/phys_box_collider_init.c: assignment to 'void (*)(void)' from incompatible pointer type 'void (*)(u8 *, const f32 *)' {aka 'void (*)(unsigned char *, const float *)'} [-Wincompatible-pointer-types]
+game/physics/phys_body_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_body_integrate_forces.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_body_reset_pose.c: called object is not a function or function pointer
+game/physics/phys_box_average_ground_contacts.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_broadphase_check_body.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_collide_sphere_sphere.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_collider_step.c: called object is not a function or function pointer
+game/physics/phys_pairs_solve_all.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_resolve_body_pair_impulse.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/physics/phys_solve_wall_contacts.c: ?
-game/physics/phys_world_step.c: passing argument 3 of 'fx_emit_collision_sparks' makes pointer from integer without a cast [-Wint-conversion]
+game/physics/phys_world_reset.c: called object is not a function or function pointer
+game/physics/phys_world_shutdown.c: called object is not a function or function pointer
+game/physics/phys_world_step.c: called object is not a function or function pointer
 engine/math/frustum_test_sphere.c: output constraint 0 must specify a single register
+engine/math/frustum_test_sphere_world.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/math/math_euler_to_matrix.c: ?
 engine/math/math_matrix_to_euler.c: output constraint 0 must specify a single register
+game/track/track_anim_props_update.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/track/track_collide_obb_terrain.c: ?
-game/track/track_free_render_items.c: initialization of 'u8 **' {aka 'unsigned char **'} from incompatible pointer type 'u8 *' {aka 'unsigned char *'} [-Wincompatible-pointer-types]
+game/track/track_draw_node_list.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+game/track/track_sample_node_height.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/track/track_sys_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/track/track_tri_height_normal.c: ?
-game/car/car_collide_apply_impact_fx.c: static assertion failed: "9f4"
+game/car/car_attach_mesh_init.c: subscripted value is neither array nor pointer nor vector
+game/car/car_collide_apply_impact_fx.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_collide_apply_impulse.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/car/car_create.c: output constraint 0 must specify a single register
-game/car/car_fx_spawn_body_pair.c: passing argument 2 of 'fx_emitter_desc_init_tire' makes integer from pointer without a cast [-Wint-conversion]
-game/car/car_mesh_anim_init.c: static assertion failed: "7c"
-game/car/car_mesh_ext_init.c: assignment to 'void (*)(void)' from incompatible pointer type 'void (*)(f32,  void *, void *)' {aka 'void (*)(float,  void *, void *)'} [-Wincompatible-pointer-types]
-game/car/car_powerup_spawn_hazard.c: assignment to 'void (*)(void)' from incompatible pointer type 'u32 (*)(u32,  void *, void *, void *)' {aka 'unsigned int (*)(unsigned int,  void *, void *, void *)'} [-Wincompatible-pointer-types]
-game/car/car_powerup_spawn_projectile.c: static assertion failed: "flags"
-game/car/car_powerup_trigger_fx.c: static assertion failed: "30"
+game/car/car_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_fx_emit_glow_burst.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+game/car/car_mesh_anim_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_mesh_submit_parts.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_on_stunt_land.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_powerup_launch_object.c: subscripted value is neither array nor pointer nor vector
+game/car/car_powerup_trigger_fx.c: lvalue required as unary '&' operand
+game/car/car_respawn_at_node.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_set_meshes_flag_24.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_submit_visual_mesh.c: called object is not a function or function pointer
 game/car/car_update_chassis_physics.c: output constraint 0 must specify a single register
-game/camera/cam_chase_rig_create.c: assignment to 'void (*)(void)' from incompatible pointer type 's32 (*)(u8 *, u32,  f32 *)' {aka 'int (*)(unsigned char *, unsigned int,  float *)'} [-Wincompatible-pointer-types]
-game/camera/cam_hover_reset_pose.c: static assertion failed: "D8"
-game/camera/cam_hover_rig_create.c: assignment to 'void (*)(void)' from incompatible pointer type 'void (*)(f32,  s32 *, s32)' {aka 'void (*)(float,  int *, int)'} [-Wincompatible-pointer-types]
+game/car/car_update_wheel_offset_ramp.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/camera/cam_collide_sphere_obb.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/camera/cam_director_update_slot.c: called object is not a function or function pointer
+game/camera/cam_hover_reset_pose.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/camera/cam_queue_gif_clear_tag.c: ?
-game/camera/cam_race_update_slot.c: static assertion failed: "Table5B0 size"
-game/camera/cam_rig_fixed_update.c: static assertion failed: "Table5B0 size"
-game/camera/cam_rig_update_lookat.c: static assertion failed: "C0"
-game/camera/cam_target_rig_update.c: static assertion failed: "state"
-game/camera/camera_create_actor.c: assignment to 'void (*)(void)' from incompatible pointer type 's32 (*)(u32,  void *, void *, s32)' {aka 'int (*)(unsigned int,  void *, void *, int)'} [-Wincompatible-pointer-types]
-engine/core/heap_free.c: subscripted value is neither array nor pointer nor vector
+game/camera/cam_resolve_world_collision.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/camera/cam_rig_reset.c: subscripted value is neither array nor pointer nor vector
+game/camera/cam_target_rig_update.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/core/timer_init.c: ?
-game/actor/actor_apply_damage.c: passing argument 1 of 'phys_pairs_push' makes pointer from integer without a cast [-Wint-conversion]
-game/actor/actor_broadcast_by_group_a.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-game/actor/actor_broadcast_by_group_b.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-game/actor/actor_broadcast_msg.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-game/actor/actor_create.c: assignment to 'u32' {aka 'unsigned int'} from 'ActorClassFn' {aka 'void * (*)(int,  void *, void *, void *)'} makes integer from pointer without a cast [-Wint-conversion]
-game/actor/actor_create_flagged.c: assignment to 'u32' {aka 'unsigned int'} from 'void * (*)(s32,  void *, void *, void *)' {aka 'void * (*)(int,  void *, void *, void *)'} makes integer from pointer without a cast [-Wint-conversion]
-game/actor/actor_dispatch_damaged.c: static assertion failed: "class_fn"
-game/actor/actor_list_append.c: assignment to 'u32' {aka 'unsigned int'} from 'Actor *' makes integer from pointer without a cast [-Wint-conversion]
-game/actor/actor_projectile_dispatch.c: initialization of 'u8' {aka 'unsigned char'} from 'u8 *' {aka 'unsigned char *'} makes integer from pointer without a cast [-Wint-conversion]
+game/actor/actor_align_to_ground.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_base_dispatch.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_create.c: called object is not a function or function pointer
+game/actor/actor_dispatch_damaged.c: called object is not a function or function pointer
+game/actor/actor_get_property.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_grid_collide_bucket.c: called object is not a function or function pointer
+game/actor/actor_grid_collide_lists.c: called object is not a function or function pointer
+game/actor/actor_hazard_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_player_car_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_process_inboxes.c: called object is not a function or function pointer
+game/actor/actor_projectile_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_prop_apply_launch_impulse.c: static assertion failed: "f8"
+game/actor/actor_prop_on_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_prop_trigger_explosion.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_query_by_tag.c: called object is not a function or function pointer
-game/actor/actor_sys_shutdown.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-game/actor/prop_pool_shutdown.c: lvalue required as left operand of assignment
-game/actor/prop_spawn.c: passing argument 1 of 'pool_pop' from incompatible pointer type [-Wincompatible-pointer-types]
-game/actor/spawner_sys_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+game/actor/actor_sweep_destroyed.c: called object is not a function or function pointer
+game/actor/spawner_send_cmd_by_id.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/race/race_calc_progress_delta.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/race/race_check_pause_and_finish.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/race_clear_globals.c: register name not specified for 'game_gp'
-game/race/race_spawn_starting_grid.c: static assertion failed: "pObj"
-game/race/race_update_timing_and_pause.c: initialization of 'struct Entity *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/race/race_update_car_progress.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/race/race_update_player_car.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/race/race_update_timing_and_pause.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/team_marker_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/ai/ai_cnet_set_node_blocked.c: subscripted value is neither array nor pointer nor vector
-engine/resource/RR_HandleCact.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
-engine/resource/RR_HandleCnet.c: static assertion failed: "CnetResNode.handler"
-engine/resource/RR_HandleCsac.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
-engine/resource/res_exists.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/resource/res_find.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/resource/res_find_node.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/resource/res_free_after_find.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/resource/res_list_shutdown.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/ai/ai_update_car_throttle_steer.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/ai/ai_update_path_lookahead.c: subscripted value is neither array nor pointer nor vector
+game/ai/ai_vehicle_follow_path.c: subscripted value is neither array nor pointer nor vector
+game/ai/ai_vehicle_update_path.c: subscripted value is neither array nor pointer nor vector
+engine/resource/RR_HandleTxtR.c: subscripted value is neither array nor pointer nor vector
 engine/resource/res_remove.c: called object is not a function or function pointer
-engine/graphics/texture/tex_bank_load.c: static assertion failed: "TexBank"
-engine/graphics/scene/obf_free_tree.c: initialization of 'void *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/texture/tex_bank_load.c: excluded (legacy_exclude.txt)
+engine/graphics/scene/env_rt_sys_init.c: lvalue required as unary '&' operand
+engine/graphics/scene/o3d_part_link_trees.c: excluded (legacy_exclude.txt)
+engine/graphics/scene/obf_load_current_table.c: 'with' undeclared (first use in this function)
 engine/graphics/scene/obf_node_set_flags.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-engine/graphics/scene/obf_node_set_texturing.c: assignment to 's32 *' {aka 'int *'} from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/scene/obf_node_set_texturing.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/graphics/scene/scene_cull_views.c: lvalue required as unary '&' operand
-engine/graphics/scene/scene_render_vis_actors.c: assignment to 'SceneView *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/scene/scene_select_view.c: assignment to 'u32' {aka 'unsigned int'} from 'SceneView *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/scene/scene_set_camera_and_lod.c: initialization of 'SceneView *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/scene/scene_views_init.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/scene/scene_vis_cull_sectors.c: subscripted value is neither array nor pointer nor vector
 engine/graphics/scene/scene_vis_draw_sectors.c: register name not specified for 'r_s0'
-engine/graphics/renderer/render_item_alloc.c: initialization of 'u8 *' {aka 'unsigned char *'} from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/renderer/render_item_pool_reset.c: assignment to 'u8 *' {aka 'unsigned char *'} from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/renderer/render_item_pool_sys_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
-engine/graphics/renderer/render_obj_init.c: static assertion failed: "8a"
-engine/graphics/prim/prim_alloc_dma_pool.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/prim/prim_draw.c: subscripted value is neither array nor pointer nor vector
-engine/graphics/prim/prim_init.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_ot_init_layer_tags.c: assignment to 'u32' {aka 'unsigned int'} from 'u32 *' {aka 'unsigned int *'} makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_ot_kick.c: ?
-engine/graphics/gs/gs_ot_select_bin.c: initialization of 'GsOtLayer *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_ot_select_layer.c: assignment to 'u32' {aka 'unsigned int'} from 'GsOtLayer *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_payload_commit.c: passing argument 1 of 'gs_ot_add_ref' makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_alloc.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_free.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_init.c: assignment to 'u32' {aka 'unsigned int'} from 'GsVramNode *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_largest_free.c: assignment to 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_list_insert_after.c: assignment to 'u32' {aka 'unsigned int'} from 'GsVramNode *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_list_insert_before.c: assignment to 'u32' {aka 'unsigned int'} from 'GsVramNode *' makes integer from pointer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_list_insert_sorted.c: assignment to 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_list_remove.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_merge_free.c: assignment to 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_node_get.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
-engine/graphics/gs/gs_vram_node_put.c: passing argument 1 of 'gs_vram_list_insert_after' makes pointer from integer without a cast [-Wint-conversion]
-engine/stream/stream_process_chunks.c: static assertion failed: "ShocResNode.param2"
-engine/stream/stream_reopen.c: static assertion failed: "StreamSlot size"
-engine/stream/stream_voice_update.c: static assertion failed: "Channel size"
+engine/graphics/scene/scene_vis_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/renderer/gfx_clear_screen.c: lvalue required as unary '&' operand
+engine/graphics/renderer/gfx_draw_quad_textured.c: lvalue required as unary '&' operand
+engine/graphics/renderer/gfx_submit_prim_stream.c: excluded (legacy_exclude.txt)
+engine/graphics/renderer/render_flush_dirty_state.c: excluded (legacy_exclude.txt)
+engine/graphics/prim/prim_draw.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/RR_GsSyncPathZero.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_clear_framebuffers.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_display_init.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_display_shutdown.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_get_default_frame_step.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_get_vram_layout.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_get_zbuf_config.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_add_copy.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_add_ref.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_begin_frame.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_finalize_frame.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_finalize_layer.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_init.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_init_frame_tags.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_init_layer_tags.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_kick.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_reset_frame.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_select_bin.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_select_layer.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_set_layer_offset.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_set_mode.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_set_sort_type.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_ot_shutdown.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_payload_commit.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_payload_copy.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_payload_cursor.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_payload_reset.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_quad_batch_begin.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_quad_batch_emit_quad.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_quad_batch_end.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_quad_batch_push_state_a.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_quad_batch_push_state_b.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_reset_display_field.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_reset_display_frame.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_swap_buffers.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_alloc.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_alloc_texture.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_free.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_init.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_largest_free.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_list_insert_after.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_list_insert_before.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_list_insert_sorted.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_list_remove.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_list_unlink.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_merge_free.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_node_get.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_node_put.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_vram_shutdown_noop.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/gs_wait_vsync.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/render_set_gs_bitblt.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_end_batch_a.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_end_batch_b.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_end_batch_c.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_flush.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_init.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_init_slot_flags.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_b.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_c.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_d.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_e.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_f.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_g.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_noop_h.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_pack_color_strip.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_pack_tristrip.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_reset_cursor_c.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_set_gif_eop.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_shutdown.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_submit_batch_a.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_submit_batch_b.c: excluded (legacy_exclude.txt)
+engine/graphics/gs/spr_vif_submit_batch_c.c: excluded (legacy_exclude.txt)
+engine/graphics/vu/vu0_sys_init.c: excluded (legacy_exclude.txt)
+engine/graphics/vu/vu0_upload_microcode.c: excluded (legacy_exclude.txt)
+engine/graphics/vu/vu1_init_all.c: excluded (legacy_exclude.txt)
+engine/graphics/vu/vu1_init_double_buffer.c: excluded (legacy_exclude.txt)
+engine/graphics/vu/vu1_upload_microcode.c: excluded (legacy_exclude.txt)
+engine/stream/stream_reopen.c: subscripted value is neither array nor pointer nor vector
+engine/stream/stream_voice_update.c: subscripted value is neither array nor pointer nor vector
 game/script/script_eval.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
-engine/graphics/decal/decal_render_all.c: static assertion failed: "value"
-engine/graphics/decal/decal_strip_link_sector.c: subscripted value is neither array nor pointer nor vector
-engine/graphics/decal/skidmark_destroy.c: lvalue required as left operand of assignment
-engine/graphics/decal/skidmark_flush_strip.c: static assertion failed: "layout"
+engine/graphics/decal/decal_pool_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/decal/decal_pool_evict_oldest.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+engine/graphics/decal/decal_strip_link_sector.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/decal/skidmark_begin_strip.c: subscripted value is neither array nor pointer nor vector
+engine/graphics/decal/skidmark_flush_strip.c: subscripted value is neither array nor pointer nor vector
+engine/graphics/decal/skidmark_update_wheel.c: subscripted value is neither array nor pointer nor vector
 engine/graphics/shadow/dyn_shadow_collect_quads.c: ?
-engine/graphics/shadow/shadow_collect_terrain_quads.c: static assertion failed: "vf4"
+engine/graphics/shadow/dyn_shadow_render_pass.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/shadow/dyn_shadow_select_lod.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/shadow/shadow_collect_terrain_quads.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
