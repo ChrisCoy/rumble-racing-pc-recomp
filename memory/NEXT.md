@@ -1,8 +1,8 @@
 # NEXT (updated 2026-12-05, direction change)
 
 **Phase:** N1 — Real boot (see docs/MIGRATION_PLAN.md Section 4a, docs/ARCHITECTURE.md).
-**Mode:** SUPERVISED with the user for the first N1/N2 steps; resume tools/agent_loop/run.py only once the
-next steps are mechanical (stub -> SDK replacement, fault -> fix).
+**Mode:** UNATTENDED via tools/agent_loop/run.py (N1 measurement done; supervised start finished 2026-12-05).
+Each iteration: one item from "Next", re-run rr_game, record the new stopping point + stub delta here.
 
 ## Direction (decided with the user 2026-12-05)
 Stop building test scaffolding (rr_legacy_exp --race/--view, CSV replay, auto-steer, viewer feed: frozen as
