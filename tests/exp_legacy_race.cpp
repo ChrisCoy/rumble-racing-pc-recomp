@@ -6,6 +6,8 @@
 #include "rr/compat/rr_compat.h"
 #include "rr/engine/resource/chunk_file.h"
 #include "rr/platform/fs.h"
+#include "rr/engine/graphics/viewer.h"
+#include <array>
 
 #include <vector>
 #include <algorithm>
@@ -220,11 +222,12 @@ int main(int argc, char** argv) {
 #ifdef RR_LEGACY_TRACE_HOOKS
     std::signal(SIGSEGV, on_crash);
 #endif
-    bool test_mode = false, race_mode = false;
+    bool test_mode = false, race_mode = false, viewMode = false;
     const char* track = "DATA/LOCSE/SE1.TRK";
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--test") test_mode = true;
         else if (std::string(argv[i]) == "--race" || std::string(argv[i]) == "--quick-race") race_mode = true; // --quick-race: boot straight into the track (default SE1.TRK) with a spawned car + camera
+        else if (std::string(argv[i]) == "--view") { viewMode = race_mode = true; }
         else track = argv[i];
     }
     const char* dir = std::getenv("RR_DISC_DIR");
@@ -422,7 +425,7 @@ int main(int argc, char** argv) {
             if (const char* ss = std::getenv("RR_STEER_SCRIPT")) { int a, b, n = 0; char d; while (std::sscanf(ss + n, "%d:%d:%c%n", &a, &b, &d, &n) >= 3 || false) { steerScript.push_back({a, b, d}); const char* c = std::strchr(ss + n, ','); if (!c) break; ss = c + 1; n = 0; } }
             const bool autoSteer = std::getenv("RR_AUTO_STEER") != nullptr; const float autoSign = -1.0f;
             rr::platform::Input liveIn; if (liveInput) liveIn.init();
-            for (int f = 1; f <= kRaceFrames; ++f) {
+            auto simStep = [&](int f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
                 // // analog-stick flags: zeroed stick bytes read as full-left + brake, so use the digital buttons
                 if (inp && !std::getenv("RR_NO_THROTTLE")) {
@@ -487,7 +490,20 @@ int main(int argc, char** argv) {
                 if (f == 1) std::memcpy(r0, m, sizeof r0); // spawn matrix is not yet synced (non-orthonormal); compare from the first stepped frame
                 if (trajFile) std::fprintf(trajFile, "%d,%.6f,%.6f,%.6f\n", f, m[16], m[17], m[18]);
                 if (f % 100 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
-            }
+            };
+            if (viewMode && useCam) { // --view: in-process live sim, one sim step per viewer frame
+                int vf = 0;
+                rr::engine::ViewerOptions vo; vo.feed = [&](std::array<float, 6>& row) {
+                    if (vf >= kRaceFrames) return false;
+                    simStep(++vf);
+                    const float* cp = rr::compat::ptr<float>(camObj + 0x2F0);
+                    row = {cp[0], cp[1], cp[2], m[16], m[17], m[18]};
+                    return true; };
+                if (const char* mf = std::getenv("RR_VIEW_FRAMES")) { vo.max_frames = std::atoi(mf); vo.hidden = true; }
+                if (const char* sp = std::getenv("RR_VIEW_SHOT")) vo.screenshot = sp;
+                if (rr::engine::run_viewer(fs, track, vo) != 0) g_result = 1;
+            } else
+            for (int f = 1; f <= kRaceFrames; ++f) simStep(f);
             if (trajFile) std::fclose(trajFile);
             if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
                 const uint32_t ph = *rr::compat::ptr<uint32_t>(car + 0xA8);

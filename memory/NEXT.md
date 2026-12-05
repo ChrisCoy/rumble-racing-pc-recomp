@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 32)
+# NEXT (updated 2026-12-05, iter 33)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -33,5 +33,6 @@
 19. PARTIAL (iter 30): viewer --replay now TAILS the CSV every frame (pump_replay in viewer.cpp), so `rr_legacy_exp --race` with RR_VIEW_DUMP can feed a viewer running concurrently (poor-man's live sim). Static replay re-verified (1500 rows); true concurrent run NOT verified (sim finished before the viewer loaded; try RR_FRAMES=20000 + non-hidden viewer, human look).
 20. DONE (iter 31): concurrent run: --race RR_FRAMES=6000 in background (5500 rows after 3s, sim ~2000fps) + hidden viewer --replay of the growing CSV loaded 6000 frames, screenshot ok. Sim is too fast to truly overlap with a viewer; real live feed needs in-process link.
 21. PARTIAL (iter 32): ViewerOptions::feed (std::function<bool(array<float,6>&)>) called once per viewer frame, row appended to replay -> hook for in-process sim. Not yet used.
-NEXT: in exp_legacy_race.cpp refactor the race frame loop (line ~425) into a per-frame step lambda/function, add `--view` that calls rr::engine::run_viewer(fs,"DATA/LOCSE/SE1.TRK",opt) with opt.feed = one sim step returning cam+car xyz (exp already links rr_engine). Or oracle compare (item 3).
+22. PARTIAL (iter 33): race frame loop is now `simStep(f)` lambda in exp_legacy_race.cpp; `--view` (implies --race; env RR_VIEW_FRAMES=N hidden, RR_VIEW_SHOT=png) calls rr::engine::run_viewer with opt.feed=simStep. BUILDS, but SEGFAULTS right after "camera obj init ok" (FAULT reading 0x6C615F4E = ASCII "N_al" as pointer, rip 0x0214732A in legacy code, deep ebp chain) -> first feed/simStep inside the viewer faults; plain --race still fine (9/9 ctest).
+NEXT: debug --view fault. Suspects: viewer's own TRK load / tex-table or heap state clobbering legacy globals (symbol collision between rr_engine and legacy names?), or sim stepping before viewer window init. Try: call simStep once BEFORE run_viewer (frame 1) to see if the fault is call-context; get the faulting function name via the symbol tool (RR_NM llvm-nm on build-32/rr_legacy_exp.exe, addr 0x0214732A minus image base). Alternative that avoids it: run viewer first with no sim, or run the sim in a second thread-free pre-pass.
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).

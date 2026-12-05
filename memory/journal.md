@@ -60,3 +60,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | viewer --replay tails the dump file per frame (live feed from concurrent --race); static replay verified; 9/9 ctest. | (this commit) | true concurrent check / in-process live sim
 2026-12-05 | M3 | concurrent --race + viewer --replay tail check: 6000 rows read, screenshot ok; no code change. | (this commit) | in-process live sim / oracle compare
 2026-12-05 | M3 | ViewerOptions::feed hook (per-frame in-process row source) for live sim in viewer; 9/9 ctest. | (this commit) | wire exp --view to feed
+2026-12-05 | M3 | simStep lambda refactor + `--view` (run_viewer feed=simStep) added; --view segfaults after camera init (legacy ptr fault), plain --race/9 ctest OK. | (this commit) | debug --view fault
