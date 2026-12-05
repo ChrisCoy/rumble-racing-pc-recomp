@@ -12,10 +12,9 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. Make the spawned car MOVE. Done so far: `--race` steps 120 frames after spawn (actor_dispatch_all(6,20,0)) clean; car actor pos @+0x40
-   (prev @+0x50) = (109.689, 0.138, -162.063), stays static, phys obj @actor+0xA8. `RR_DUMP_CAR=1` dumps nonzero floats of actor/phys.
-   Next: find race-state/countdown gate (race start flag in gp globals; race_spawn_starting_grid neighbours / race update fn) and call
-   the per-frame race update, then feed ControllerState throttle and assert pos changes.
+1. Feed input: car now steps through real physics (phys_pairs_solve_all + race_update_cars + actor_dispatch_all, gp+0xa55=0xFF, race cfg
+   (gp+0xAD0)+0xC laps=3); it settles (y 0.138->0.069) but x/z static (no throttle). Find ControllerState/pad read in race_update_player_car
+   (ps2-decomp/src/game/race), inject throttle + countdown-done flag, assert pos x/z changes over ~300 frames. Then try the full race_sim_update_frame.
 2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
 3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
 4. Camera, oracle compare (difftest), --quick-race.

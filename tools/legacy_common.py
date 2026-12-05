@@ -1159,7 +1159,7 @@ def fix_float_arg_order(text):
     # direct calls (not the declarations themselves: those are followed by ; or { and were rewritten above)
     for name, perm in perms.items():
         pos = 0
-        pat = re.compile(r"(?<![\w.>])" + re.escape(name) + r"\s*\(")
+        pat = re.compile(r"(?<![\w.>])(?:PC\(\s*" + re.escape(name) + r"\s*\)|" + re.escape(name) + r")\s*\(")
         while True:
             m = pat.search(text, pos)
             if not m:

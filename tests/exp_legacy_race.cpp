@@ -62,6 +62,8 @@ void race_spawn_starting_grid(void);
 void* res_find(int, int);
 static void* res_find_dbg(int a, int b) { return res_find(a, b); }
 void actor_dispatch_all(int a0, int a1, int a2);
+void race_update_cars(int a0);
+void phys_pairs_solve_all(float dt);
 void render_init(void);
 void render_item_pool_sys_init(void);
 }
@@ -355,8 +357,12 @@ int main(int argc, char** argv) {
             const float* m = rr::compat::ptr<float>(car);
             const float p0[3] = {m[16], m[17], m[18]};
             std::fprintf(stderr, "[exp] car t=0 pos=(%.3f, %.3f, %.3f) phys=%08x\n", p0[0], p0[1], p0[2], *rr::compat::ptr<uint32_t>(car + 0xA8));
+            if (const uint32_t cfg = gp32(0xAD0)) *rr::compat::ptr<uint32_t>(cfg + 0xC) = 3; // race config: lap count (0 => every car "finishes" at once)
+            GP8W(0xa55) = 0xff; // race-running state (game_mode_init sets -1); gp+0x9e0 (pause) stays 0
             for (int f = 1; f <= 120; ++f) {
                 actor_process_inboxes();
+                phys_pairs_solve_all(20.0f / 1200.0f);
+                race_update_cars(20);
                 actor_dispatch_all(6, 20, 0);
                 if (f % 30 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
             }
