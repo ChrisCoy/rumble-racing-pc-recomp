@@ -14,6 +14,8 @@
 #include <cmath>
 #include <csignal>
 #include <functional>
+#include <thread>
+#include <chrono>
 #include <cstdio>
 #include "rr/platform/input.h"
 #include <cstdlib>
@@ -413,6 +415,7 @@ int main(int argc, char** argv) {
                 }
                 std::fprintf(stderr, "[exp] camera obj=%08x init ok\n", camObj);
             }
+            const bool realtime = std::getenv("RR_REALTIME") != nullptr; // ~60 fps pacing so a concurrent viewer --replay shows the sim live
             const int kRaceFrames = std::getenv("RR_FRAMES") ? std::atoi(std::getenv("RR_FRAMES")) : 600;
             if (!*rr::compat::ptr<uint32_t>(0x001F2804)) *rr::compat::ptr<uint32_t>(0x001F2804) = 0x8000; // seed steer masks (dpad left/right)
             if (!*rr::compat::ptr<uint32_t>(0x001F2808)) *rr::compat::ptr<uint32_t>(0x001F2808) = 0x2000;
@@ -504,7 +507,10 @@ int main(int argc, char** argv) {
                 if (const char* sp = std::getenv("RR_VIEW_SHOT")) vo.screenshot = sp;
                 if (rr::engine::run_viewer(fs, track, vo) != 0) g_result = 1;
             } else
-            for (int f = 1; f <= kRaceFrames; ++f) simStep(f);
+            for (int f = 1; f <= kRaceFrames; ++f) {
+                simStep(f);
+                if (realtime) { std::this_thread::sleep_for(std::chrono::microseconds(16667)); }
+            }
             if (trajFile) std::fclose(trajFile);
             if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
                 const uint32_t ph = *rr::compat::ptr<uint32_t>(car + 0xA8);

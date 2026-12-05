@@ -62,3 +62,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | ViewerOptions::feed hook (per-frame in-process row source) for live sim in viewer; 9/9 ctest. | (this commit) | wire exp --view to feed
 2026-12-05 | M3 | simStep lambda refactor + `--view` (run_viewer feed=simStep) added; --view segfaults after camera init (legacy ptr fault), plain --race/9 ctest OK. | (this commit) | debug --view fault
 2026-12-05 | M3 | --view fault diagnosed (run_viewer frame clobbered on arena stack; simStep fine; RR_VIEW_PRESTEP env added); no fix yet. | (this commit) | run viewer on native stack, feed switches to arena stack
+2026-12-05 | M3 | --view fault not fixed (thread stack + fnptr tried, closure still ASCII-clobbered); reverted; added RR_REALTIME=1 pacing for concurrent viewer --replay; 9/9 ctest. | (this commit) | oracle compare / human live check
