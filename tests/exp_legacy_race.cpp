@@ -359,7 +359,14 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "[exp] car t=0 pos=(%.3f, %.3f, %.3f) phys=%08x\n", p0[0], p0[1], p0[2], *rr::compat::ptr<uint32_t>(car + 0xA8));
             if (const uint32_t cfg = gp32(0xAD0)) *rr::compat::ptr<uint32_t>(cfg + 0xC) = 3; // race config: lap count (0 => every car "finishes" at once)
             GP8W(0xa55) = 0xff; // race-running state (game_mode_init sets -1); gp+0x9e0 (pause) stays 0
+            // input: buttons word at (car+0x158)+0xc, masks in the game's table at 0x1F2814 (accelerate, port 0 => index 0)
+            const uint32_t inp = *rr::compat::ptr<uint32_t>(car + 0x158);
+            if (!*rr::compat::ptr<uint32_t>(0x001F2814)) *rr::compat::ptr<uint32_t>(0x001F2814) = 0x4000; // pad config fills the mask tables at runtime; seed 'accelerate' (X)
+            const uint32_t accel = *rr::compat::ptr<uint32_t>(0x001F2814);
+            std::fprintf(stderr, "[exp] input=%08x accel mask=%08x\n", inp, accel);
+            *rr::compat::ptr<uint32_t>(kGp + 0xBC8) = 0x1000; // race timer past the countdown (0xE10)
             for (int f = 1; f <= 120; ++f) {
+                if (inp && !std::getenv("RR_NO_THROTTLE")) *rr::compat::ptr<uint32_t>(inp + 0xC) = accel;
                 actor_process_inboxes();
                 phys_pairs_solve_all(20.0f / 1200.0f);
                 race_update_cars(20);
@@ -375,6 +382,7 @@ int main(int argc, char** argv) {
             }
             const bool finite = std::isfinite(m[16]) && std::isfinite(m[17]) && std::isfinite(m[18]);
             if (!finite) g_result = 1;
+            std::fprintf(stderr, "[exp] car moved dx=%.3f dz=%.3f\n", m[16] - p0[0], m[18] - p0[2]);
             std::fprintf(stderr, "[exp] car stepped 120 frames: %s\n", finite ? "finite" : "NaN/inf");
         }
     }

@@ -12,9 +12,9 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. Feed input: car now steps through real physics (phys_pairs_solve_all + race_update_cars + actor_dispatch_all, gp+0xa55=0xFF, race cfg
-   (gp+0xAD0)+0xC laps=3); it settles (y 0.138->0.069) but x/z static (no throttle). Find ControllerState/pad read in race_update_player_car
-   (ps2-decomp/src/game/race), inject throttle + countdown-done flag, assert pos x/z changes over ~300 frames. Then try the full race_sim_update_frame.
+1. Throttle: --race now injects buttons (word at (car+0x158)+0xc, mask table 0x1F2814 seeded 0x4000 since it is empty until pad init; gp+0xBC8=0x1000)
+   but car motion is IDENTICAL with/without (RR_NO_THROTTLE=1): dx=-1.297 dz=-3.305 over 120f = slope drift. Find why: dump subEC(car+0xEC)+0x34 flags/+0x38.. after race_update_player_car
+   (is out==&subEC->flags34 set?), check car+0x10c state, D_2828 mask, inputData[0] port/index, then who consumes flags34 (car_update_* in actor op 6). Assert |pos| change > drift.
 2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
 3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
 4. Camera, oracle compare (difftest), --quick-race.

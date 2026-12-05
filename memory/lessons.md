@@ -42,3 +42,6 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Python on Windows needs `D:/...` paths for subprocess, not MSYS `/d/...`. Edit-tool for regex-y python edits; verify patches applied (silent no-op replace bit me twice).
 - (2026-12-05) Actor world position is at actor+0x40 (vec4), previous position at +0x50 (not a matrix row at +0x30). Spawned car stays static under plain actor_dispatch_all: race logic gate needed.
 - (2026-12-05) fix_float_arg_order must also match `PC(fn)(args)` indirect calls; swapped args show up as null `this` faults (reading small offsets like 0x9f4). Resolve fault rip with `llvm-nm -n` + bisect (anchor engine_init). race_on_car_finish fires at once if race cfg (gp+0xAD0)+0xC laps==0.
+
+- Python heredoc: writing `
+` inside a C string via replace() easily yields real newlines; use sed/Edit or chr(92). Pad mask tables (gp+0x1110..) are zero until pad init runs; seed them in tests. Run --race with RR_DISC_DIR=<...>/ps2gamefiles/extracted.
