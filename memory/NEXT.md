@@ -12,7 +12,7 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. --race now prints rot rows (car+0..0x30) start/end. Findings: masks 0x1F2804 (+steer -1.0 -> out+4) / 0x1F2808 (steer +1.0) ARE the steer slots per car_process_player_input (the "brake" guess was wrong). Held steer => f38=+-1, car moves only ~1.2u and row0 flips heading; but throttle-only ALSO flips row0 (-0.36,-0.93)->(0.30,0.94) while moving 23u: the car turns ~180deg with no steer. Investigate: is row0 the forward axis? why does it yaw w/o steering (AI-list unlink, slope, missing wheel contact)? Compare against ps2tr oracle (difftest) for same frames.
+1. RESOLVED: the 'yaw w/o steer' was an artifact (spawn matrix not synced at t=0; non-orthonormal). --race now asserts heading(row0 xz) vs travel cos>=0.9 (got 0.999). Next: steering test: RR_STEER=0x1F2804 held, assert heading rotates and f38=+-1 (earlier: car moved only ~1.2u while steered - check if steering stalls the car; compare with oracle difftest).
 2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
 3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
 4. Camera, oracle compare (difftest), --quick-race.

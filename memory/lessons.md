@@ -50,3 +50,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 
 - race_update_cars AI loop (list gp+0x1178) overwrites subEC+0x34 for listed cars; a human car must not be in it. Uninitialised pad struct at car+0x158 (port byte) indexes mask tables OOB.
 - Editing C source from python heredocs via Bash mangles backslash-n in strings; use chr(92)+'n' or the Edit tool.
+
+- Actor matrix at t=0 after spawn is not orthonormal (unsynced); snapshot orientation after the first stepped frame. Don't write C string escapes via Python in CRLF files; use Edit.

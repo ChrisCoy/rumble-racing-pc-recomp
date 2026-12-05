@@ -394,6 +394,7 @@ int main(int argc, char** argv) {
                         se ? *rr::compat::ptr<uint8_t>(se + 0x34) : 0, se ? *rr::compat::ptr<float>(se + 0x38) : 0.f, se ? *rr::compat::ptr<float>(se + 0x3C) : 0.f,
                         *rr::compat::ptr<uint32_t>(car + 0x10C), inp ? *rr::compat::ptr<uint32_t>(inp + 0xC) : 0u, *rr::compat::ptr<uint32_t>(kGp + 0xBC8));
                 }
+                if (f == 1) std::memcpy(r0, m, sizeof r0); // spawn matrix is not yet synced (non-orthonormal); compare from the first stepped frame
                 if (f % 100 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
             }
             if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
@@ -407,6 +408,12 @@ int main(int argc, char** argv) {
             if (!finite) g_result = 1;
             if (!std::getenv("RR_NO_THROTTLE") && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
             for (int r = 0; r < 3; ++r) std::fprintf(stderr, "[exp] rot row%d start=(%.3f %.3f %.3f) end=(%.3f %.3f %.3f)\n", r, r0[r*4], r0[r*4+1], r0[r*4+2], m[r*4], m[r*4+1], m[r*4+2]);
+            {   // row0 is the forward axis: travel direction must agree with it (no spurious yaw)
+                const float dx = m[16] - p0[0], dz = m[18] - p0[2], L = std::hypot(dx, dz), h = std::hypot(m[0], m[2]);
+                const float cosA = (L > 0.3f && h > 1e-3f) ? (dx * m[0] + dz * m[2]) / (L * h) : 1.0f;
+                std::fprintf(stderr, "[exp] heading vs travel cos=%.3f\n", cosA);
+                if (!std::getenv("RR_NO_THROTTLE") && !std::getenv("RR_STEER") && cosA < 0.9f) { std::fprintf(stderr, "[exp] FAIL: heading disagrees with travel\n"); g_result = 1; }
+            }
             std::fprintf(stderr, "[exp] car moved dx=%.3f dz=%.3f\n", m[16] - p0[0], m[18] - p0[2]);
             std::fprintf(stderr, "[exp] car stepped 120 frames: %s\n", finite ? "finite" : "NaN/inf");
         }
