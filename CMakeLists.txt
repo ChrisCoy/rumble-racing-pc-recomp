@@ -227,6 +227,7 @@ if(RR_BUILD_TESTS)
 
         # Experiment driver (not a test): real engine_init + game_mode_init.
         add_executable(rr_legacy_exp tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        add_test(NAME rr_legacy_track COMMAND rr_legacy_exp --test)
         target_link_libraries(rr_legacy_exp PRIVATE rr_game_legacy rr_engine rr_compat rr_platform)
         if(RR_LEGACY_TRACE)
             target_compile_definitions(rr_legacy_exp PRIVATE RR_LEGACY_TRACE_HOOKS=1)

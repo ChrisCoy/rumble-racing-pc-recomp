@@ -24,7 +24,7 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - [x] `rr_compat` identity-mapped arena at PS2 addresses + ELF data loader + snapshot/restore + `rr_fn` table + tests (2026-12-05); TODO: `D_XXXXXXXX`/`func_` symbol strategy, native heap_alloc, GP region helpers
 - [~] legacy build: `rr_game_legacy` = 466 decomp files compile natively; prep pipeline fixes host pointer-size hazards (typed `*(T**)(x)` loads/stores -> u32, `extern T *D_X` globals -> u32 slots with cast reads/assign rewrites, libc malloc/free -> arena heap, reg pins/asm); link support from `tools/gen_link_support.py` (262 absolute data symbols incl. readable names from `symbols/data_map.csv` and `D_0000XXXX` = gp+XXXX; 179 logging stubs). REAL `engine_init` runs end-to-end natively + the game's own heap_alloc/heap_free (test `rr_legacy_boot`) (2026-12-05). TODO: skipped files, more subsystems (stubs hit list), host-stack-address hazard (u32 casts of locals), track data, oracle compare
 - [ ] `--quick-race` flag
-- [ ] Oracle validation (`difftest.py`, PCSX2)
+- [~] Real SE1 track collision runs natively: `rr_legacy_track` ctest (boot + minimal race init + real res_dispatch_chunks on all SE1 chunks + 177 `track_query_ground` queries plausible) (2026-12-05); TODO: oracle compare (`difftest.py`/PCSX2), physics step, car, camera
 - [ ] Done criteria: drive a car on `SE1.TRK`
 
 ## M2 — Boot, media (FFmpeg), text, frontend

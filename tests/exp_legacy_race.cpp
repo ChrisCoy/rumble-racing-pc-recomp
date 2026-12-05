@@ -1,11 +1,14 @@
 // Experiment (not a ctest): boot the real decompiled engine, run a MINIMAL race init (logic subsystems only,
 // no GS/VU/render/audio), feed a .TRK file's chunks into the arena as legacy resource nodes and run the real
 // res_dispatch_chunks.
-// Usage: rr_legacy_exp [track path, default DATA/LOCSE/SE1.TRK]   (RR_DISC_DIR = extracted disc, absolute)
+// Usage: rr_legacy_exp [--test] [track path, default DATA/LOCSE/SE1.TRK]   (RR_DISC_DIR = extracted disc, absolute)
+// --test: used by ctest (rr_legacy_track): skips (exit 0) without a disc, exit 1 if the ground-query check fails.
 #include "rr/compat/rr_compat.h"
 #include "rr/engine/resource/chunk_file.h"
 #include "rr/platform/fs.h"
 
+#include <algorithm>
+#include <cmath>
 #include <csignal>
 #include <functional>
 #include <cstdio>
@@ -53,6 +56,7 @@ void prop_pool_init(void);
 void ai_cnet_sys_init(void);
 void cam_director_sys_init(void);
 int track_gmd_parse_chunks(unsigned char* buffer, unsigned total_size);
+float track_query_ground(uint32_t* last_poly, float* pos, float* out_normal);
 void render_init(void);
 void render_item_pool_sys_init(void);
 }
@@ -84,6 +88,8 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 #endif
+
+static int g_result = 0; // exit code of the checks (--test)
 
 namespace {
 constexpr uint32_t kGp = rr::compat::kGameGp;
@@ -146,15 +152,23 @@ int main(int argc, char** argv) {
 #ifdef RR_LEGACY_TRACE_HOOKS
     std::signal(SIGSEGV, on_crash);
 #endif
+    bool test_mode = false;
+    const char* track = "DATA/LOCSE/SE1.TRK";
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--test") test_mode = true;
+        else track = argv[i];
+    }
     const char* dir = std::getenv("RR_DISC_DIR");
-    if (!dir) { std::cerr << "set RR_DISC_DIR\n"; return 2; }
-    const char* track = argc > 1 ? argv[1] : "DATA/LOCSE/SE1.TRK";
+    if (!dir) {
+        std::cerr << (test_mode ? "rr_legacy_track: SKIP (set RR_DISC_DIR)\n" : "set RR_DISC_DIR\n");
+        return test_mode ? 0 : 2;
+    }
     std::string err;
     rr::platform::FileSystem fs;
     std::vector<uint8_t> elf, trk;
     if (!fs.mount_dir(dir) || !fs.read_all("SLUS_201.74", elf) || !fs.read_all(track, trk)) {
-        std::cerr << "cannot read ELF/track\n";
-        return 2;
+        std::cerr << (test_mode ? "rr_legacy_track: SKIP (cannot read disc files)\n" : "cannot read ELF/track\n");
+        return test_mode ? 0 : 2;
     }
     if (!rr::compat::arena_init(&err) || !rr::compat::arena_load_elf(elf.data(), elf.size(), nullptr, &err)) {
         std::cerr << err << "\n";
@@ -252,7 +266,48 @@ int main(int argc, char** argv) {
     std::cerr << "[exp] queued " << queued << "; res_dispatch_chunks\n";
     res_dispatch_chunks();
     std::cerr << "[exp] done; stubs hit: " << rr_stub_report(nullptr, 0) << "\n";
+
+    // ---- real ground query on the loaded track -------------------------------------------------------------
+    {
+        const uint32_t desc = *rr::compat::ptr<uint32_t>(0x001F1EBC);
+        const uint32_t world = *rr::compat::ptr<uint32_t>(desc + 0xC);
+        const uint32_t vertices = *rr::compat::ptr<uint32_t>(world + 0x40);
+        const uint32_t polys = *rr::compat::ptr<uint32_t>(world + 0x48);
+        const unsigned w = *rr::compat::ptr<uint16_t>(world + 0x10), h = *rr::compat::ptr<uint16_t>(world + 0x12);
+        const float minX = *rr::compat::ptr<float>(world + 0x20), minZ = *rr::compat::ptr<float>(world + 0x28);
+        std::fprintf(stderr, "[exp] track world=%08x grid %ux%u min=(%.1f, %.1f)\n", world, w, h, minX, minZ);
+        unsigned tested = 0, good = 0, bad = 0;
+        float worst = 0.0f;
+        for (unsigned cz = 0; cz < h && tested < 400; cz += 7) {
+            for (unsigned cx = 0; cx < w && tested < 400; cx += 7) {
+                const uint32_t cell = *rr::compat::ptr<uint32_t>(world + 0x50 + (cx + w * cz) * 4);
+                if (!cell) continue;
+                const unsigned count = *rr::compat::ptr<uint8_t>(cell);
+                if (count == 0) continue;
+                const uint16_t pi = *rr::compat::ptr<uint16_t>(cell + 2);
+                const uint16_t* poly = rr::compat::ptr<uint16_t>(polys + (uint32_t(pi) << 4));
+                if (poly[7] & 1) continue; // plain surfaces only (overpass polys are ambiguous)
+                float cxs = 0, czs = 0, ylo = 1e30f, yhi = -1e30f;
+                for (int k = 0; k < 4; ++k) {
+                    const float* v = rr::compat::ptr<float>(vertices + (uint32_t(poly[k]) << 4));
+                    cxs += v[0] * 0.25f; czs += v[2] * 0.25f;
+                    ylo = std::min(ylo, v[1]); yhi = std::max(yhi, v[1]);
+                }
+                float pos[4] = {cxs, yhi + 2.0f, czs, 0.0f}, nrm[4] = {0, 0, 0, 0};
+                uint32_t last = 0;
+                const float y = track_query_ground(&last, pos, nrm);
+                ++tested;
+                const float len = std::sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+                const bool ok = y > ylo - 0.5f && y < yhi + 0.5f && std::fabs(len - 1.0f) < 1e-3f && last != 0;
+                if (ok) ++good; else { ++bad; if (bad <= 3) std::fprintf(stderr, "[exp]   BAD at (%.1f,%.1f,%.1f): y=%.3f verts y in [%.3f,%.3f] |n|=%.4f last=%08x\n", cxs, yhi + 2, czs, y, ylo, yhi, len, last); }
+                worst = std::max(worst, std::fabs(y - 0.5f * (ylo + yhi)));
+            }
+        }
+        if (tested == 0 || bad != 0) g_result = 1;
+        std::fprintf(stderr, "[exp] track_query_ground: %u queries, %u plausible, %u not (max |y - mean vertex y| = %.3f)\n", tested, good, bad, worst);
+    }
     };
     rr::compat::run_on_arena_stack([](void* p) { (*static_cast<std::function<void()>*>(p))(); }, &body);
-    return 0;
+    if (test_mode) std::fprintf(stderr, "%s\n", g_result == 0 ? "rr_legacy_track: PASS" : "rr_legacy_track: FAIL");
+    return g_result;
 }
