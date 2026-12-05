@@ -378,6 +378,7 @@ int main(int argc, char** argv) {
             if (!*rr::compat::ptr<uint32_t>(0x001F2808)) *rr::compat::ptr<uint32_t>(0x001F2808) = 0x2000;
             // RR_STEER=<mask table address, e.g. 0x1F2804 or 0x1F2808>: hold that button for the whole run
             const uint32_t steerMask = std::getenv("RR_STEER") ? *rr::compat::ptr<uint32_t>((uint32_t)std::strtoul(std::getenv("RR_STEER"), nullptr, 0)) : 0u;
+            FILE* trajFile = std::getenv("RR_TRAJ") ? std::fopen(std::getenv("RR_TRAJ"), "w") : nullptr; // frame,x,y,z CSV for oracle compare
             for (int f = 1; f <= kRaceFrames; ++f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
                 // // analog-stick flags: zeroed stick bytes read as full-left + brake, so use the digital buttons
@@ -395,8 +396,10 @@ int main(int argc, char** argv) {
                         *rr::compat::ptr<uint32_t>(car + 0x10C), inp ? *rr::compat::ptr<uint32_t>(inp + 0xC) : 0u, *rr::compat::ptr<uint32_t>(kGp + 0xBC8));
                 }
                 if (f == 1) std::memcpy(r0, m, sizeof r0); // spawn matrix is not yet synced (non-orthonormal); compare from the first stepped frame
+                if (trajFile) std::fprintf(trajFile, "%d,%.6f,%.6f,%.6f\n", f, m[16], m[17], m[18]);
                 if (f % 100 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
             }
+            if (trajFile) std::fclose(trajFile);
             if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
                 const uint32_t ph = *rr::compat::ptr<uint32_t>(car + 0xA8);
                 for (uint32_t base : {car, ph}) for (uint32_t o = 0; o < 0x400 && rr::compat::in_arena(base + o, 4); o += 4) {
