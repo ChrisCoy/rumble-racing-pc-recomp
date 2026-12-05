@@ -26,6 +26,7 @@ struct Group {
     int32_t slot = -1;
     uint32_t key = 0;
     bool blend = false;
+    bool sky = false;
     std::vector<MeshVertex> verts;
     std::vector<uint32_t> idx;
     MeshHandle mesh;
@@ -55,7 +56,7 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
     }
 
     // Group all obf geometry by material.
-    std::map<std::tuple<int32_t, uint32_t, bool>, Group> groups;
+    std::map<std::tuple<bool, int32_t, uint32_t, bool>, Group> groups;
     size_t models = 0;
     for (const Chunk& c : cf.chunks) {
         if (c.tag != tag::OBF) continue;
@@ -66,11 +67,13 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
             continue;
         }
         ++models;
+        const bool is_sky = c.param == 2; // 'obf ' table 2 = sky / backdrop (drawn camera-relative, no depth)
         for (const ObfNode& n : m.nodes) {
             for (const ObfItem& it : n.items) {
                 const bool textured = (it.prmode & 0x10) != 0 && it.texture_ref >= 0;
                 const bool blend = (it.prmode & 0x40) != 0;
-                Group& g = groups[{textured ? it.texture_ref : -1, textured ? it.texture_key : 0u, blend}];
+                Group& g = groups[{is_sky, textured ? it.texture_ref : -1, textured ? it.texture_key : 0u, blend}];
+                g.sky = is_sky;
                 g.slot = textured ? it.texture_ref : -1;
                 g.key = textured ? it.texture_key : 0;
                 g.blend = blend;
@@ -112,10 +115,16 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
     std::map<std::pair<int32_t, uint32_t>, TextureHandle> tex_cache;
     float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
     size_t tris = 0, missing = 0;
+    float sky_lo[3] = {1e30f, 0, 1e30f}, sky_hi[3] = {-1e30f, 0, -1e30f};
     std::vector<std::array<float, 3>> samples;
     for (auto& [k, g] : groups) {
         for (size_t vi = 0; vi < g.verts.size(); ++vi) {
             const MeshVertex& v = g.verts[vi];
+            if (g.sky) {
+                sky_lo[0] = std::min(sky_lo[0], v.x); sky_hi[0] = std::max(sky_hi[0], v.x);
+                sky_lo[2] = std::min(sky_lo[2], v.z); sky_hi[2] = std::max(sky_hi[2], v.z);
+                continue;
+            }
             if (vi % 16 == 0) samples.push_back({v.x, v.y, v.z});
             lo[0] = std::min(lo[0], v.x); hi[0] = std::max(hi[0], v.x);
             lo[1] = std::min(lo[1], v.y); hi[1] = std::max(hi[1], v.y);
@@ -189,12 +198,17 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
 
         video.begin_frame({110, 150, 200, 255});
         video.begin_3d(cam);
-        for (int pass = 0; pass < 2; ++pass) { // opaque, then alpha-blended
+        // Sky first: follows the camera horizontally, no depth test/write. Then the world: opaque, then blended.
+        const float sky_off[3] = {pos[0] - (sky_lo[0] + sky_hi[0]) * 0.5f, 0.0f, pos[2] - (sky_lo[2] + sky_hi[2]) * 0.5f};
+        for (int pass = 0; pass < 3; ++pass) {
             for (auto& [k, g] : groups) {
-                if (g.blend != (pass == 1)) continue;
+                const bool sky = g.sky;
+                if (pass == 0 ? !sky : (sky || g.blend != (pass == 2))) continue;
                 rs.blend = g.blend ? rr::platform::BlendMode::Alpha : rr::platform::BlendMode::Opaque;
+                rs.depth_test = !sky;
+                rs.depth_write = !sky;
                 video.set_render_state(rs);
-                video.draw_mesh(g.mesh, g.tex);
+                video.draw_mesh(g.mesh, g.tex, sky ? sky_off : nullptr);
             }
         }
         video.end_3d();

@@ -46,6 +46,8 @@ struct RenderState {
     float     color_scale = 1.0f;          // 2.0 for PS2-authored vertex colours
     AlphaTest alpha_test  = AlphaTest::Always;
     float     alpha_ref   = 0.0f;          // 0..1
+    bool      depth_test  = true;
+    bool      depth_write = true;
     bool      fog         = false;
     Color8    fog_color   = {128, 128, 128, 255};
     float     fog_near    = 10.0f;         // view-space depth where fog starts
@@ -89,7 +91,7 @@ public:
     void       destroy_mesh(MeshHandle m);
     void       begin_3d(const Camera3& cam);
     void       end_3d();
-    void       draw_mesh(MeshHandle m, TextureHandle tex = {}); // tex.id == 0 -> untextured (white)
+    void       draw_mesh(MeshHandle m, TextureHandle tex = {}, const float* offset = nullptr); // tex.id == 0 -> white; offset = xyz translation
 
     // GS-style state (blend / alpha test / fog / colour scale) for subsequent 3D draws.
     void set_render_state(const RenderState& rs);

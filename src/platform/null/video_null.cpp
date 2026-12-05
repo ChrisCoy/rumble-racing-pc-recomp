@@ -45,7 +45,7 @@ void Video::destroy_mesh(MeshHandle) {}
 bool Video::save_screenshot(const char*) { return false; }
 void Video::begin_3d(const Camera3&) {}
 void Video::end_3d() {}
-void Video::draw_mesh(MeshHandle, TextureHandle) {}
+void Video::draw_mesh(MeshHandle, TextureHandle, const float*) {}
 void Video::draw_debug_cube(float) {}
 uint32_t Video::width() const { return impl_->w; }
 uint32_t Video::height() const { return impl_->h; }

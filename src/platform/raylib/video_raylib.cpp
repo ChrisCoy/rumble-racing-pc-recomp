@@ -286,7 +286,7 @@ void Video::end_3d() {
     rlSetClipPlanes(0.01, 1000.0);
 }
 
-void Video::draw_mesh(MeshHandle h, TextureHandle tex) {
+void Video::draw_mesh(MeshHandle h, TextureHandle tex, const float* offset) {
     auto it = impl_->meshes.find(h.id);
     if (it == impl_->meshes.end()) return;
     const RenderState& rs = impl_->rs;
@@ -316,7 +316,13 @@ void Video::draw_mesh(MeshHandle h, TextureHandle tex) {
         case BlendMode::Additive: BeginBlendMode(BLEND_ADDITIVE); break;
         case BlendMode::Multiply: BeginBlendMode(BLEND_MULTIPLIED); break;
     }
-    for (const Mesh& m : it->second) DrawMesh(m, impl_->mat, Matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1});
+    Matrix xf{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    if (offset) { xf.m12 = offset[0]; xf.m13 = offset[1]; xf.m14 = offset[2]; }
+    if (!rs.depth_write) rlDisableDepthMask();
+    if (!rs.depth_test) rlDisableDepthTest();
+    for (const Mesh& m : it->second) DrawMesh(m, impl_->mat, xf);
+    if (!rs.depth_test) rlEnableDepthTest();
+    if (!rs.depth_write) rlEnableDepthMask();
     if (rs.blend != BlendMode::Opaque) EndBlendMode();
 }
 
