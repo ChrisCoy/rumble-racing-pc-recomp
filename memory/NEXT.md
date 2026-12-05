@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 18)
+# NEXT (updated 2026-12-05, iter 19)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -19,5 +19,6 @@
 5. DONE: `--quick-race` (alias of --race in tests/exp_legacy_race.cpp: boots straight into SE1.TRK with spawned car + chase camera; 8/8 ctest).
 6. DONE: scripted rr::platform::ControllerState (Cross/Left/Right) mapped to the game's per-port button word via mask tables 0x1F2814/2804/2808 in --race (tests/exp_legacy_race.cpp); car accelerates, asserted; 8/8 ctest. Real pad->ControllerState live feed (Input::poll) NOT yet hooked.
 7. PARTIAL: `RR_VIEW_DUMP=<file>` in --race writes per-frame CSV (frame, cam xyz, car xyz) = headless renderer feed; 600 rows verified, 8/8 ctest.
-8. NEXT: a raylib viewer (needs window, human check) that reads that feed / draws car+camera; or hook Input::poll() into the button-word mapping (neutral fallback headless).
+8. DONE: `RR_LIVE_INPUT=1` in --race polls rr::platform::Input (steer/throttle -> Cross/Left/Right -> button word); headless = neutral, throttle assert skipped; 8/8 ctest.
+9. NEXT: a raylib viewer (needs window, human check) that reads the RR_VIEW_DUMP feed / draws car+camera and runs with RR_LIVE_INPUT=1.
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).

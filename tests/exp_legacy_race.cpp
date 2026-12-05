@@ -412,12 +412,20 @@ int main(int argc, char** argv) {
             // RR_STEER=<mask table address, e.g. 0x1F2804 or 0x1F2808>: hold that button for the whole run
             const uint32_t steerMask = std::getenv("RR_STEER") ? *rr::compat::ptr<uint32_t>((uint32_t)std::strtoul(std::getenv("RR_STEER"), nullptr, 0)) : 0u;
             FILE* trajFile = std::getenv("RR_TRAJ") ? std::fopen(std::getenv("RR_TRAJ"), "w") : nullptr; // frame,x,y,z CSV for oracle compare
+            const bool liveInput = std::getenv("RR_LIVE_INPUT") != nullptr;
+            rr::platform::Input liveIn; if (liveInput) liveIn.init();
             for (int f = 1; f <= kRaceFrames; ++f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
                 // // analog-stick flags: zeroed stick bytes read as full-left + brake, so use the digital buttons
                 if (inp && !std::getenv("RR_NO_THROTTLE")) {
                     // scripted portable input -> the game's per-port button word via its mask tables
                     rr::platform::ControllerState cs; cs.buttons = rr::platform::kPadCross; cs.throttle = 1.0f;
+                    if (liveInput) { // RR_LIVE_INPUT=1: real backend (neutral state when headless)
+                        cs = liveIn.poll(0);
+                        if (cs.throttle > 0.5f) cs.buttons |= rr::platform::kPadCross;
+                        if (cs.steer < -0.3f) cs.buttons |= rr::platform::kPadLeft;
+                        if (cs.steer > 0.3f) cs.buttons |= rr::platform::kPadRight;
+                    }
                     uint32_t w = (cs.buttons & rr::platform::kPadCross) ? accel : 0u;
                     w |= (cs.buttons & rr::platform::kPadLeft) ? *rr::compat::ptr<uint32_t>(0x1F2804) : 0u;
                     w |= (cs.buttons & rr::platform::kPadRight) ? *rr::compat::ptr<uint32_t>(0x1F2808) : 0u;
@@ -459,7 +467,7 @@ int main(int argc, char** argv) {
             }
             const bool finite = std::isfinite(m[16]) && std::isfinite(m[17]) && std::isfinite(m[18]);
             if (!finite) g_result = 1;
-            if (!std::getenv("RR_NO_THROTTLE") && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
+            if (!std::getenv("RR_NO_THROTTLE") && !liveInput && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
             for (int r = 0; r < 3; ++r) std::fprintf(stderr, "[exp] rot row%d start=(%.3f %.3f %.3f) end=(%.3f %.3f %.3f)\n", r, r0[r*4], r0[r*4+1], r0[r*4+2], m[r*4], m[r*4+1], m[r*4+2]);
             {   // row0 is the forward axis: travel direction must agree with it (no spurious yaw)
                 const float dx = m[16] - p0[0], dz = m[18] - p0[2], L = std::hypot(dx, dz), h = std::hypot(m[0], m[2]);
