@@ -84,3 +84,4 @@ engine/graphics/vu/vu0_upload_microcode.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_init_all.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_init_double_buffer.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_upload_microcode.c: excluded (legacy_exclude.txt)
+game/frontend/frontend_screen_car_select.c: unknown register name '$4' in asm

@@ -74,3 +74,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | N1 | DIRECTION CHANGE with user: run real game_main natively + high-level GS backend (GIF/VIF1/VU1 -> GPU); scaffolding frozen; docs/skill/rules/loop prompt/plan updated; old NEXT archived. | (this commit) | rr_game: call real game_main, rank stub hits, find first blocker
 - 2026-12-05 N1 slice 1: rr_game runs real game_main; spins in game_wait_load_and_enter_race (CD layer stubbed); 50 stubs; tools/resolve_addrs.py added.
 - 2026-12-05 N2 slice 1 (iter 44): host cdrom override (cdrom_host.c); real game leaves load spin, data streams, new first fault RR_HandleTxf2 (D_001F28FC NULL); 9/9 ctest.
+- 2026-12-05 N2 slice 2 (iter 45): compiled game/frontend,hud,ui,replay (+279 files); util_mem_set + intro-movies overrides; __divdi3 not stubbed; real game reaches frontend_show_loadscreen (new fault heap_free after ipu_decode_image stub); 9/9 ctest.

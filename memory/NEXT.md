@@ -38,10 +38,18 @@ The real game now LEAVES the spin: streamed chunks arrive and res_dispatch_chunk
 RR_HandleTxf2+0x2d writing 0x454 (D_001F28FC == gp+0x120C frontend-state ptr is NULL; only frontend_sys_init sets it,
 called from game_mode_init (one branch) / memcard_boot_screen_init). 45 stubs; per-frame: gs_ot_kick, pad_poll_all.
 
+## N2 slice 2 result (iter 45)
+Root cause of iter-44 fault: tools never compiled game/frontend, hud, ui, replay (probe list had only engine+game core dirs).
+Added 279 files (frontend 69, hud 158, ui 48, replay 5; frontend_screen_car_select.c skipped: `$4` asm) -> frontend_sys_init etc. are real.
+Also: util_mem_set override (memset; the sq/u128 version took seconds per heap_reset_ranges on i686), frontend_play_intro_movies
+override (no-op until IPU/MPEG boundary), __divdi3 family excluded from link stubs (stub returned 0 -> infinite loop in math_init_trig_tables).
+Result: real game now runs engine_init -> frontend screens -> game_mode_init(1) -> frontend_show_loadscreen; 53 distinct stubs.
+NEW first fault (rr_game 20 s): heap_free+0x29 called from frontend_show_loadscreen+0xb4 after stub ipu_decode_image (returns 0 -> garbage ptr freed).
+Re-probe command: RR_LEGACY_MODE32=1 RR_CC=<llvm-mingw>/bin/i686-w64-mingw32-clang.exe python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs>.
+Dirs still not compiled: engine/audio, engine/platform, engine/video (probe them next if a stub there blocks).
+
 ## Next
-1. The real game reaches res_dispatch_chunks past the first txf2 chunk: find why D_001F28FC (frontend_sys_init) is NULL
-   when a txf2 chunk is dispatched (which game_mode_init branch ran? is GP8(-0x667c)/mode byte wrong because
-   frontend_run_screen/memcard_init/pad_init are stubs? check what game_main does before game_wait_load_and_enter_race);
-   fix by real code or a boundary impl, re-run rr_game, record the next fault.
-2. Then: vsync/timing (gs_wait_vsync now also polls CD; add 60 Hz pacing), pad_init/pad_poll_all -> rr::platform input.
-3. N3 prep: gs_ot_kick / RR_GsSyncPathZero are the per-frame GS submit points -> read their decomp to define the GS hook.
+1. The real game reaches past frontend_show_loadscreen: implement ipu_decode_image boundary (or override frontend_show_loadscreen's image path:
+   read its decomp, decide whether decode can return a valid dummy buffer) and re-run rr_game; record next fault.
+2. Then: vsync/timing (gs_wait_vsync polls CD; add 60 Hz pacing), pad_init/pad_poll_all -> rr::platform input.
+3. N3 prep: gs_ot_kick / RR_GsSyncPathZero / render_flush_dirty_state are per-frame GS submit points -> define the GS hook.

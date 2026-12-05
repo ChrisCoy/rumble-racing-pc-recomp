@@ -17,3 +17,5 @@ engine/platform/cdrom/cdrom_set_callback.c
 engine/platform/cdrom/cdrom_alloc_slot.c
 engine/platform/cdrom/cdrom_ee_callback.c
 engine/platform/cdrom/cdrom_load_file.c
+engine/core/util_mem_set.c
+game/frontend/frontend_play_intro_movies.c
