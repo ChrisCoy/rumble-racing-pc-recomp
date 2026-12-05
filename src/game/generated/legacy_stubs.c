@@ -274,6 +274,5 @@ rr_u64 track_collide_obb_terrain(void) { rr_stub_hit("track_collide_obb_terrain"
 rr_u64 track_draw_node_list(void) { rr_stub_hit("track_draw_node_list"); return 0; }
 rr_u64 track_sample_node_height(void) { rr_stub_hit("track_sample_node_height"); return 0; }
 rr_u64 track_sys_shutdown(void) { rr_stub_hit("track_sys_shutdown"); return 0; }
-rr_u64 track_tri_height_normal(void) { rr_stub_hit("track_tri_height_normal"); return 0; }
 rr_u64 vu0_sys_init(void) { rr_stub_hit("vu0_sys_init"); return 0; }
 rr_u64 vu1_init_all(void) { rr_stub_hit("vu1_init_all"); return 0; }

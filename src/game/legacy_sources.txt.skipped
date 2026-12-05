@@ -18,9 +18,9 @@ engine/math/math_matrix_to_euler.c: output constraint 0 must specify a single re
 game/track/track_anim_props_update.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/track/track_collide_obb_terrain.c: ?
 game/track/track_draw_node_list.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+game/track/track_query_ground.c: excluded (legacy_exclude.txt)
 game/track/track_sample_node_height.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/track/track_sys_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/track/track_tri_height_normal.c: ?
 game/car/car_attach_mesh_init.c: subscripted value is neither array nor pointer nor vector
 game/car/car_collide_apply_impact_fx.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/car/car_collide_apply_impulse.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})

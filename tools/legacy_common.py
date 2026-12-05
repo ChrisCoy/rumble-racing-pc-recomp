@@ -15,6 +15,8 @@ _GLOBAL_REG = re.compile(r"^register\s+([\w\s\*]+?)\s+(\w+)\s*(__asm__\(\s*\"\$\
 _LOCAL_PIN = re.compile(r'\bregister\s+([\w\s\*]+?)\s+(\w+)\s*__asm__\(\s*"\$\w+"\s*\)')
 # R5900 interrupt/sync/cop0 instructions: no host equivalent (single-threaded game loop, no interrupts here).
 _RAW_WORD = re.compile(r'__asm__\s+volatile\s*\(\s*"\.word\s+0x[0-9A-Fa-f]+"\s*(?::\s*:\s*:\s*"memory")?\s*\)\s*;')
+# VU0 register-lane reads of never-written (stale) lanes: no host equivalent, deterministic 0 instead.
+_QMFC2 = re.compile(r'__asm__\s+volatile\s*\(\s*"qmfc2[^"]*"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
 _MFC0 = re.compile(r'__asm__\s+volatile\s*\(\s*"mfc0\s+%0,\s*\$\d+"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
 
 
@@ -575,6 +577,101 @@ def fix_ptrptr_locals(text):
 
 
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# Indexed access through a cast expression:  ((T **)EXPR)[i]
+#   read  -> RR_SLOT_RD(T, EXPR, i)          (4-byte slot load, widened to a pointer)
+#   write -> RR_SLOT_WR(EXPR, i, rhs)        (4-byte slot store)
+# (macros are defined by the generated host ps2types.h)
+# ---------------------------------------------------------------------------------------------------------------
+_CAST_PP = re.compile(r"\(\s*\(\s*((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)\s*\*\s*\*\s*\)\s*")
+
+
+def _parse_operand(text, k):
+    """Operand starting at k: '(...)', 'ident', 'ident(...)', or a number. Returns end index (exclusive) or -1."""
+    if k >= len(text):
+        return -1
+    if text[k] == "(":
+        r = _match_paren(text, k)
+        return r + 1 if r >= 0 else -1
+    mi = re.compile(r"[A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+").match(text, k)
+    if not mi:
+        return -1
+    e = mi.end()
+    if re.compile(r"[A-Za-z_]").match(text[k]):
+        k3 = e
+        while k3 < len(text) and text[k3] in " \t":
+            k3 += 1
+        if k3 < len(text) and text[k3] == "(":
+            r = _match_paren(text, k3)
+            return r + 1 if r >= 0 else -1
+    return e
+
+
+def fix_cast_slot_index(text):
+    out = []
+    pos = 0
+    while True:
+        m = _CAST_PP.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            break
+        oe = _parse_operand(text, m.end())
+        if oe < 0:
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        k = oe
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k >= len(text) or text[k] != ")":
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        k += 1
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k >= len(text) or text[k] != "[":
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        depth = 0
+        j = k
+        while j < len(text):
+            if text[j] == "[":
+                depth += 1
+            elif text[j] == "]":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        if j >= len(text):
+            out.append(text[pos:m.end()])
+            pos = m.end()
+            continue
+        ty = " ".join(m.group(1).split())
+        operand = text[m.end():oe]
+        idx = text[k + 1:j]
+        after = j + 1
+        q = after
+        while q < len(text) and text[q] in " \t":
+            q += 1
+        out.append(text[pos:m.start()])
+        if text[q:q + 1] == "=" and text[q + 1:q + 2] != "=":
+            e = _stmt_end(text, q + 1)
+            if e < 0:
+                out.append(text[m.start():after])
+                pos = after
+                continue
+            out.append("RR_SLOT_WR(%s, %s, %s)" % (operand, idx, text[q + 1:e].strip()))
+            pos = e
+        else:
+            out.append("RR_SLOT_RD(%s, %s, %s)" % (ty, operand, idx))
+            pos = after
+    return "".join(out)
+
+
+
 # libc heap -> arena-backed allocator (rr_compat): newlib's malloc/free would hand out 64-bit host pointers.
 _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
@@ -584,6 +681,7 @@ def prep(text):
     """Return the host-compilable version of one decomp source file."""
     text = text.replace("\r\n", "\n")
     text, _ = rewrite_struct_ptr_members(text)
+    text = fix_cast_slot_index(text)
     text, macro_decls = ptr_slot_macros(text)
     text = fix_ptr_loads_stores(text)
     text = fix_ptr_globals(text, macro_decls)
@@ -594,4 +692,5 @@ def prep(text):
     text = _LOCAL_PIN.sub(lambda m: "%s %s" % (m.group(1), m.group(2)), text)
     text = _RAW_WORD.sub(";", text)
     text = _MFC0.sub(lambda m: "%s = 0;" % m.group(1), text)
+    text = _QMFC2.sub(lambda m: "%s = 0;" % m.group(1), text)
     return _PIN.sub("", text)

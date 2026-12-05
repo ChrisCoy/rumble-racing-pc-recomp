@@ -94,7 +94,6 @@ game/track/track_init_light_ribbons.c
 game/track/track_light_grid_sample.c
 game/track/track_light_state_init.c
 game/track/track_point_in_quad.c
-game/track/track_query_ground.c
 game/track/track_query_ground_fallback.c
 game/track/track_query_wall_segment.c
 game/track/track_raycast_walls.c
@@ -104,6 +103,7 @@ game/track/track_resolve_env_textures.c
 game/track/track_set_lod_scale.c
 game/track/track_sun_light_init.c
 game/track/track_sys_init.c
+game/track/track_tri_height_normal.c
 game/track/track_update_env_phase.c
 game/track/track_visi_get_row.c
 game/track/track_wall_intersect_edge.c

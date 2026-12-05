@@ -19,6 +19,8 @@ namespace rr::compat {
 constexpr uint32_t kArenaBase = 0x00100000u;  // first reserved PS2 address (game image base)
 constexpr uint32_t kArenaEnd  = 0x02000000u;  // end of the 32 MB EE RAM
 constexpr uint32_t kGameGp    = 0x001F16F0u;  // $gp of the retail executable
+constexpr uint32_t kStackBase = 0x01F00000u;  // 1 MB game stack at the top of RAM (grows down from kStackTop)
+constexpr uint32_t kStackTop  = 0x01FFFFF0u;
 
 // Hardware windows backed by plain zeroed memory so legacy code that pokes PS2 MMIO (DMAC/GIF/VIF/GS regs,
 // VU memory, scratchpad) neither crashes nor needs emulation: writes stick, status reads return what was written (0).
@@ -38,6 +40,11 @@ bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry = nullptr, 
 // Whole-arena snapshot / restore (deterministic replay, rollback netcode, tests).
 std::vector<uint8_t> arena_snapshot();
 bool arena_restore(const std::vector<uint8_t>& snap);
+
+// Run `fn(arg)` on the arena-resident game stack: legacy code casts addresses of locals to u32 (`(u32)&buf`), which
+// only survives if the stack itself lives below 4 GB inside the arena. All entry points into legacy code that may
+// touch the stack must go through this. Returns false if unsupported on this platform (fn is then called directly).
+bool run_on_arena_stack(void (*fn)(void*), void* arg);
 
 inline bool in_arena(uint32_t addr, size_t len = 1) {
     return addr >= kArenaBase && size_t(addr) + len <= kArenaEnd;

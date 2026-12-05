@@ -9,6 +9,7 @@
 
 extern "C" {
 void engine_init(void);
+void heap_reset_ranges(void);
 unsigned heap_alloc(unsigned size, int mode, int alignment);
 void heap_free(void* p);
 extern unsigned D_001F21C0; // 4-byte slots at their PS2 addresses
@@ -50,9 +51,16 @@ int main() {
     for (unsigned a : p) RR_CHECK(rr::compat::in_arena(a, 16));
     RR_CHECK(p[0] != p[1] && p[1] != p[2] && p[2] != p[3]);
 
+    heap_reset_ranges(); // as game_mode_init does: carve the reserved block into the game heap's free ranges
+    {
+        auto g = [](int off) { return *rr::compat::ptr<unsigned>(rr::compat::kGameGp + off); };
+        std::cerr << "[boot] heap: arena_base=" << std::hex << g(-0x2764) << " size=" << g(-0x2768) << " ranges=" << g(-0x2750)
+                  << " count=" << std::dec << int(g(-0x2754)) << "\n";
+    }
     // The game's heap (arena modes) now serves requests out of the big block reserved by heap_reserve_arena.
     const unsigned a = heap_alloc(0x1000, 2, 0x10);
     const unsigned b = heap_alloc(0x2000, 1, 0x40);
+    std::cerr << "[boot] heap_alloc -> " << std::hex << a << " " << b << std::dec << "\n";
     RR_CHECK(rr::compat::in_arena(a, 0x1000) && rr::compat::in_arena(b, 0x2000));
     RR_CHECK(a != b && (b & 0x3F) == 0);
     std::memset(rr::compat::ptr<void>(a), 0xAB, 0x1000);

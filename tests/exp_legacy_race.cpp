@@ -7,6 +7,7 @@
 #include "rr/platform/fs.h"
 
 #include <csignal>
+#include <functional>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -45,6 +46,13 @@ void actor_sys_init(void);
 void script_vm_init(void);
 void res_dispatch_chunks(void);
 void gs_ot_init(void);
+void actor_grid_init(void);
+void script_events_init(void);
+void spawner_sys_init(void);
+void prop_pool_init(void);
+void ai_cnet_sys_init(void);
+void cam_director_sys_init(void);
+int track_gmd_parse_chunks(unsigned char* buffer, unsigned total_size);
 void render_init(void);
 void render_item_pool_sys_init(void);
 }
@@ -57,6 +65,21 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
     if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2)
         std::fprintf(stderr, " %s address=%p", r->ExceptionInformation[0] ? "writing" : "reading", reinterpret_cast<void*>(r->ExceptionInformation[1]));
     std::fprintf(stderr, "\n");
+    // Poor man's backtrace: stack words that point into this executable's code (resolve with nm + the anchor).
+    {
+        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
+        const auto* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Rsp);
+        unsigned shown = 0;
+        for (unsigned i = 0; i < 512 && shown < 24; ++i) {
+            const uintptr_t v = sp[i];
+            if (v > base + 0x1000 && v < end) {
+                std::fprintf(stderr, "[exp]   stack rip=%p\n", reinterpret_cast<void*>(v));
+                ++shown;
+            }
+        }
+    }
     std::fflush(stderr);
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -139,6 +162,8 @@ int main(int argc, char** argv) {
     }
     const auto step = [](const char* name) { std::cerr << "[exp] " << name << "\n"; };
 
+    // Everything below runs on the arena-resident game stack: legacy code casts addresses of locals to u32.
+    std::function<void()> body = [&]() {
     step("engine_init"); engine_init();
     step("heap_reset_ranges"); heap_reset_ranges();
     step("math_rand_sys_init"); math_rand_sys_init(0);
@@ -150,7 +175,13 @@ int main(int argc, char** argv) {
     step("track_sys_init"); track_sys_init();
     step("phys_pairs_init"); phys_pairs_init();
     step("actor_sys_init"); actor_sys_init();
+    step("actor_grid_init"); actor_grid_init();
+    step("script_events_init"); script_events_init();
+    step("spawner_sys_init"); spawner_sys_init();
+    step("prop_pool_init"); prop_pool_init();
     step("script_vm_init"); script_vm_init();
+    step("ai_cnet_sys_init"); ai_cnet_sys_init();
+    step("cam_director_sys_init"); cam_director_sys_init();
 
     unsigned queued = 0;
     {   // global resources first (the real game loads GLBLDATA.PS2 at boot): texture bank slot 0 used by sky/props
@@ -186,6 +217,28 @@ int main(int argc, char** argv) {
         if (!node) { std::cerr << "[exp] heap exhausted at resource " << queued << "\n"; break; }
         enqueue_pending(node);
         ++queued;
+        if (c.tag == rr::engine::tag::GMD) { // dispatch up to the track data chunk and dump the descriptor
+            std::fprintf(stderr, "[exp] gmd queued: dispatching so far\n");
+            res_dispatch_chunks();
+            const uint32_t desc = *rr::compat::ptr<uint32_t>(0x001F1EBC);
+            unsigned left = 0;
+            for (uint32_t n = gp32(-0x1d20); n && left < 1000; n = *rr::compat::ptr<uint32_t>(n + 0xC)) ++left;
+            std::fprintf(stderr, "[exp] pending nodes left: %u (gating gp+0xaf4=%u gp+0xace=%u)\n", left,
+                         *rr::compat::ptr<uint8_t>(kGp + 0xaf4), *rr::compat::ptr<uint8_t>(kGp + 0xace));
+            std::fprintf(stderr, "[exp] D_001F1EBC (track desc) = %08x\n", desc);
+            if (desc == 0) { // diagnostic: run the track parser directly on the gmd node
+                const uint32_t tail = gp32(-0x1d24);
+                std::fprintf(stderr, "[exp] direct track_gmd_parse_chunks(node data=%08x size=%u)\n",
+                             *rr::compat::ptr<uint32_t>(node), c.size);
+                track_gmd_parse_chunks(rr::compat::ptr<unsigned char>(*rr::compat::ptr<uint32_t>(node)), c.size);
+                std::fprintf(stderr, "[exp] after direct parse: D_001F1EBC = %08x (pending tail %08x)\n",
+                             *rr::compat::ptr<uint32_t>(0x001F1EBC), tail);
+            }
+            if (rr::compat::in_arena(desc, 0x40)) {
+                for (int i = 0; i < 16; ++i)
+                    std::fprintf(stderr, "[exp]   desc+%02x = %08x\n", i * 4, *rr::compat::ptr<uint32_t>(desc + i * 4));
+            }
+        }
     }
     {   // tex table state before dispatch
         const uint32_t tt = *rr::compat::ptr<uint32_t>(0x001EAC04);
@@ -199,5 +252,7 @@ int main(int argc, char** argv) {
     std::cerr << "[exp] queued " << queued << "; res_dispatch_chunks\n";
     res_dispatch_chunks();
     std::cerr << "[exp] done; stubs hit: " << rr_stub_report(nullptr, 0) << "\n";
+    };
+    rr::compat::run_on_arena_stack([](void* p) { (*static_cast<std::function<void()>*>(p))(); }, &body);
     return 0;
 }

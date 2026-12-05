@@ -130,6 +130,49 @@ void arena_shutdown() {
 
 bool arena_ready() { return g_ready; }
 
+bool run_on_arena_stack(void (*fn)(void*), void* arg) {
+#if defined(__x86_64__) && (defined(_WIN32) || defined(__linux__))
+    if (!g_ready) { fn(arg); return false; }
+    void* top = reinterpret_cast<void*>(uintptr_t(kStackTop));
+#if defined(_WIN32)
+    NT_TIB* tib = reinterpret_cast<NT_TIB*>(NtCurrentTeb());
+    void* old_base = tib->StackBase;
+    void* old_limit = tib->StackLimit;
+    tib->StackBase = reinterpret_cast<void*>(uintptr_t(kStackTop + 0x10));
+    tib->StackLimit = reinterpret_cast<void*>(uintptr_t(kStackBase));
+#endif
+    void (*f)(void*) = fn;
+    void* a = arg;
+#if defined(_WIN32)
+    // Microsoft x64 ABI: first argument in rcx, 32 bytes of shadow space.
+    __asm__ volatile(
+        "mov %%rsp, %%rbx\n\t"
+        "mov %0, %%rsp\n\t"
+        "sub $32, %%rsp\n\t"
+        "mov %2, %%rcx\n\t"
+        "call *%1\n\t"
+        "mov %%rbx, %%rsp\n\t"
+        : : "r"(top), "r"(f), "r"(a)
+        : "rbx", "rcx", "rdx", "r8", "r9", "r10", "r11", "rax", "memory", "cc");
+    tib->StackBase = old_base;
+    tib->StackLimit = old_limit;
+#else
+    __asm__ volatile(
+        "mov %%rsp, %%rbx\n\t"
+        "mov %0, %%rsp\n\t"
+        "mov %2, %%rdi\n\t"
+        "call *%1\n\t"
+        "mov %%rbx, %%rsp\n\t"
+        : : "r"(top), "r"(f), "r"(a)
+        : "rbx", "rdi", "rsi", "rcx", "rdx", "r8", "r9", "r10", "r11", "rax", "memory", "cc");
+#endif
+    return true;
+#else
+    fn(arg);
+    return false;
+#endif
+}
+
 bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry, std::string* err) {
     auto fail = [&](const char* m) {
         if (err) *err = m;
@@ -234,7 +277,7 @@ void rr_stub_reset(void) { stub_hits().clear(); }
 // ---------------------------------------------------------------------------------------------
 namespace {
 constexpr uint32_t kHeapBase = 0x00250000u;
-constexpr uint32_t kHeapEnd = 0x01FF0000u;
+constexpr uint32_t kHeapEnd = rr::compat::kStackBase; // heap ends where the game stack begins
 struct ArenaHeap {
     std::map<uint32_t, uint32_t> free_ranges{{kHeapBase, kHeapEnd - kHeapBase}}; // start -> size
     std::map<uint32_t, uint32_t> used;                                           // start -> size

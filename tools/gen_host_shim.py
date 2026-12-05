@@ -33,7 +33,9 @@ sub("typedef u32                size_t;", "typedef unsigned long long size_t;")
 sub("typedef s32                ssize_t;", "typedef long long          ssize_t;")
 sub("typedef s32                bool;\n#define true  1\n#define false 0\n", "")
 i = s.index("/* One 128-bit transfer")
-s = s[:i] + """#define ps2_copy_qword(dst, src) __builtin_memcpy((void *)(unsigned long)(dst), (const void *)(unsigned long)(src), 16)
+s = s[:i] + """#define RR_SLOT_RD(T, base, idx) ((T *)(uintptr_t)((u32 *)(uintptr_t)(base))[(idx)])
+#define RR_SLOT_WR(base, idx, v) (((u32 *)(uintptr_t)(base))[(idx)] = (u32)(uintptr_t)(v))
+#define ps2_copy_qword(dst, src) __builtin_memcpy((void *)(unsigned long)(dst), (const void *)(unsigned long)(src), 16)
 static inline u32 ps2_mfc0_count(void) { return 0; }
 static inline u32 ps2_mfc0_status(void) { return 0; }
 static inline void ps2_di(void) {}
