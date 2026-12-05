@@ -8,3 +8,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M0 | Base GLSL shader + RenderState API; static MinGW runtime link to fix DLL entry-point error; ctest + demo green. | (this commit) | user visual check, then M1
 2026-12-05 | M0 | Fog made visible (grid inside shader, range 3-8); user confirmed demo visually. M0 complete. | (this commit) | M1 chunk dispatcher + txf
 2026-12-05 | M1 | EA chunk-stream parser + faithful LZ port, --dump-chunks, unit test; all 16 .TRK parse (4.4k resources). | (this commit) | txf decoder
+2026-12-05 | M1 | txf decoder (T4/T8/CT32/CT16/CT24, CLUT swizzle, TEXA) + PNG writer + --dump-txf; all 16 TRK decode, visually verified. | (this commit) | obf/o3d parsers

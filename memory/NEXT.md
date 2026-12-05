@@ -7,13 +7,12 @@
 **M1 — Asset pipeline & 3D viewer** — chunk container parser done; texture decoder next.
 
 ## Last step
-- `include/rr/engine/resource/chunk_file.h` + `src/engine/resource/chunk_file.cpp` (lib `rr_engine`): EA stream container (0x6000 blocks, SHOC SHDR/SDAT/Rdat, LZ port), `rumble_racing_pc --disc-dir ps2gamefiles/extracted --dump-chunks DATA/LOCSE/SE1.TRK`. Test `tests/test_chunk_file.cpp` (set `RR_DISC_DIR` for the real-file check). All 16 TRK complete, 0 warnings.
-- Disc is already extracted at `ps2gamefiles/extracted` (use as `--disc-dir`).
+- `txf` decoder done: `include/rr/engine/graphics/txf.h`, `src/engine/graphics/texture/txf.cpp`, PNG writer `src/engine/util/png_writer.cpp`, `--dump-txf <game path> --out <dir>`, `tests/test_txf.cpp`. Verified visually (signs/text crisp). Facts: 8-bit CLUT needs bit3/bit4 index swap; CT16 alpha via TEXA (TA0=0x80, TA1=0x40, AEM=1); CT32 alpha x2; clut index = u8 @ record+0x44.
 
 ## Next step
-1. `txf` decoder: read `ps2-decomp/src/engine/graphics/texture/{RR_HandleTxf.c,tex_bank_load.c}` for the bank layout in the 1.2 MB `txf ` chunk of SE1.TRK; implement PSMT4/8/4HL/4HH/CT32 deswizzle + CLUT -> RGBA8 + mips in `src/engine/graphics/texture/`; dump to PNG to eyeball.
-2. Then `obf`/`o3d`/`o3da` parsers, `--viewer`.
-3. Later: evaluate chunk load-condition scripts (`has_condition`, ~25 per track) via native `script_eval`.
+1. `obf` / `o3d` / `o3da` parsers: read `ps2-decomp/src/engine/graphics/{obf,o3d}/` (obf_parse_node, o3d_expf_build_packets, RR_HandleObf/O3d) and `include/engine/graphics/{obf,o3d}.h`; define native mesh structs (positions, UVs, colours, texture id -> `tex_bank_find_by_id`, strips/tris); explore real `obf ` chunks of SE1.TRK (7.4 MB, 1.3 MB, `gmd ` 1.2 MB) with a throwaway python script first.
+2. Raylib mesh upload + `--viewer <file>` free-fly camera using the txf textures.
+3. Later: `txf2`, chunk load-condition scripts (`has_condition`).
 
 ## Open questions / blockers
 - None.

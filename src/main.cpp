@@ -1,4 +1,6 @@
+#include "rr/engine/graphics/txf.h"
 #include "rr/engine/resource/chunk_file.h"
+#include "rr/engine/util/png_writer.h"
 #include "rr/platform/audio.h"
 #include "rr/platform/fs.h"
 #include "rr/platform/input.h"
@@ -37,7 +39,7 @@ int main(int argc, char** argv) {
     bool demo = false;
     int demo_frames = -1; // unlimited
     bool hidden = false;
-    std::string dump_chunks;
+    std::string dump_chunks, dump_txf, dump_out = "txf_out";
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
         if (arg == "--disc-dir" && i + 1 < argc) {
@@ -48,6 +50,10 @@ int main(int argc, char** argv) {
             demo_frames = std::atoi(argv[++i]);
         } else if (arg == "--dump-chunks" && i + 1 < argc) {
             dump_chunks = argv[++i];
+        } else if (arg == "--dump-txf" && i + 1 < argc) {
+            dump_txf = argv[++i];
+        } else if (arg == "--out" && i + 1 < argc) {
+            dump_out = argv[++i];
         } else if (arg == "--hidden") {
             hidden = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -93,6 +99,44 @@ int main(int argc, char** argv) {
             std::cout << "  other '" << rr::engine::fourcc_str(t) << "' x" << n << "\n";
         }
         for (const auto& w : cf.warnings) std::cout << "  WARN " << w << "\n";
+        return 0;
+    }
+
+    if (!dump_txf.empty()) {
+        std::vector<uint8_t> bytes;
+        if (!fs.read_all(dump_txf.c_str(), bytes)) {
+            std::cerr << "[rr] cannot read " << dump_txf << " (need --disc-dir)\n";
+            return 1;
+        }
+        const auto cf = rr::engine::parse_chunk_file(bytes.data(), bytes.size());
+        std::filesystem::create_directories(dump_out);
+        int banks = 0, ok = 0, bad = 0;
+        for (const auto& c : cf.chunks) {
+            if (c.tag != rr::engine::tag::TXF) continue;
+            rr::engine::TxfBank bank;
+            std::string err;
+            if (!rr::engine::txf_parse(c.data.data(), c.data.size(), bank, &err)) {
+                std::cerr << "[rr] txf bank " << c.param << ": " << err << "\n";
+                continue;
+            }
+            for (size_t i = 0; i < bank.textures.size(); ++i) {
+                const auto& t = bank.textures[i];
+                std::vector<uint8_t> rgba;
+                if (rr::engine::txf_decode_rgba8(bank, t, 0, rgba)) {
+                    ++ok;
+                    const auto path = std::filesystem::path(dump_out) /
+                                      ("b" + std::to_string(banks) + "_t" + std::to_string(i) + ".png");
+                    rr::engine::write_png_rgba8(path, t.mips[0].width, t.mips[0].height, rgba.data());
+                } else {
+                    ++bad;
+                    std::cerr << "[rr]   bank " << banks << " tex " << i << " psm=0x" << std::hex
+                              << int(t.psm) << std::dec << " undecodable" << "\n";
+                }
+            }
+            ++banks;
+        }
+        std::cout << "[rr] txf: " << banks << " banks, " << ok << " textures decoded, " << bad
+                  << " failed -> " << dump_out << "\n";
         return 0;
     }
 
