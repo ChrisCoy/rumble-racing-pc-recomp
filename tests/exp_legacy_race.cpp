@@ -56,7 +56,7 @@ void prop_pool_init(void);
 void ai_cnet_sys_init(void);
 void cam_director_sys_init(void);
 int track_gmd_parse_chunks(unsigned char* buffer, unsigned total_size);
-float track_query_ground(uint32_t* last_poly, float* pos, float* out_normal);
+float track_query_ground(uint32_t last_poly_slot, float* pos, float* out_normal);
 void render_init(void);
 void render_item_pool_sys_init(void);
 }
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
                 }
                 float pos[4] = {cxs, yhi + 2.0f, czs, 0.0f}, nrm[4] = {0, 0, 0, 0};
                 uint32_t last = 0;
-                const float y = track_query_ground(&last, pos, nrm);
+                const float y = track_query_ground(rr::compat::addr_of(&last), pos, nrm);
                 ++tested;
                 const float len = std::sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
                 const bool ok = y > ylo - 0.5f && y < yhi + 0.5f && std::fabs(len - 1.0f) < 1e-3f && last != 0;

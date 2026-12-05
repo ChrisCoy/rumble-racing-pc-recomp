@@ -10,7 +10,7 @@
  *   +0x50 u32 grid[width*height]: each cell = pointer to {u8 count; u16 poly_index[count] at +2}, or 0.
  *
  * Returns the ground height under `pos` (x, y, z) or -65536.0f; fills `outNormal` (unit, w = 0) and stores the
- * polygon in *pLastPoly (a 4-byte slot) so the next query can try it first. Polygons with flags bit 0 set are
+ * polygon in the 4-byte slot at address `last_poly_slot` (0 = none) so the next query can try it first. Polygons with flags bit 0 set are
  * "ambiguous" (overpasses / stacked surfaces): the closest one below `pos[1]` wins unless one above is close.
  */
 #include "ps2types.h"
@@ -43,7 +43,10 @@ static void copy4(f32 *dst, const f32 *src) {
     dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2]; dst[3] = src[3];
 }
 
-f32 track_query_ground(u32 *pLastPoly, f32 *pos, f32 *outNormal) {
+f32 track_query_ground(u32 last_poly_slot, f32 *pos, f32 *outNormal) {
+    /* callers declare the first argument as a u32 (address of a 4-byte slot, or 0): keep that signature so the upper
+       half of the argument register is never read */
+    u32 *pLastPoly = (u32 *)(uintptr_t)last_poly_slot;
     u8 *desc = (u8 *)(uintptr_t) * (u32 *)(uintptr_t)TRACK_DESC_SLOT;
     u8 *world = (u8 *)(uintptr_t) * (u32 *)(desc + 0xC);
     u8 *vertices = (u8 *)(uintptr_t) * (u32 *)(world + 0x40);
