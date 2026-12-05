@@ -28,7 +28,6 @@ rr_u64 audio_get_music_enabled(void) { rr_stub_hit("audio_get_music_enabled"); r
 rr_u64 audio_get_output_mode(void) { rr_stub_hit("audio_get_output_mode"); return 0; }
 rr_u64 audio_get_speech_enabled(void) { rr_stub_hit("audio_get_speech_enabled"); return 0; }
 rr_u64 audio_init(void) { rr_stub_hit("audio_init"); return 0; }
-rr_u64 audio_iop_is_idle(void) { rr_stub_hit("audio_iop_is_idle"); return 0; }
 rr_u64 audio_mute_save_volumes(void) { rr_stub_hit("audio_mute_save_volumes"); return 0; }
 rr_u64 audio_play_3d_sfx(void) { rr_stub_hit("audio_play_3d_sfx"); return 0; }
 rr_u64 audio_play_ui_sfx(void) { rr_stub_hit("audio_play_ui_sfx"); return 0; }
@@ -101,7 +100,6 @@ rr_u64 gs_vram_init(void) { rr_stub_hit("gs_vram_init"); return 0; }
 rr_u64 gs_vram_shutdown_noop(void) { rr_stub_hit("gs_vram_shutdown_noop"); return 0; }
 rr_u64 iop_reboot_and_load_modules(void) { rr_stub_hit("iop_reboot_and_load_modules"); return 0; }
 rr_u64 iop_sif_exit(void) { rr_stub_hit("iop_sif_exit"); return 0; }
-rr_u64 ipu_decode_image(void) { rr_stub_hit("ipu_decode_image"); return 0; }
 rr_u64 ipu_image_free(void) { rr_stub_hit("ipu_image_free"); return 0; }
 rr_u64 ipu_img_init(void) { rr_stub_hit("ipu_img_init"); return 0; }
 rr_u64 ipu_img_shutdown(void) { rr_stub_hit("ipu_img_shutdown"); return 0; }

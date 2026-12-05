@@ -81,11 +81,13 @@ s32 cdrom_read_async(s32 slot, u32 dst, u32 size, u32 offset) {
 
 void cdrom_ee_callback(u32 mode) { (void)mode; }
 
+extern void *heap_alloc(u32 size, u32 type, u32 align);
 void *cdrom_load_file(const char *path, s32 *out_size) {
     s32 h = cdrom_open(path);
     if (h < 0) return NULL;
     u32 sz = cdrom_file_size(h);
-    void *mem = malloc((sz + 0x7FF) & ~0x7FFu);
+    void *mem = heap_alloc((sz + 0x7FF) & ~0x7FFu, 1, 0x40); /* game heap: callers heap_free() it */
+    if (!mem) { cdrom_close(h); return NULL; }
     fseek(g_files[h], 0, SEEK_SET);
     fread(mem, 1, sz, g_files[h]);
     cdrom_close(h);

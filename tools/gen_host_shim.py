@@ -42,7 +42,8 @@ extern u32 rr_fn_encode(void *fn);      /* rr_compat: host function -> value to 
 #define RR_SLOT_RD(T, base, idx) ((T *)(uintptr_t)((u32 *)(uintptr_t)(base))[(idx)])
 #define RR_SLOT_WR(base, idx, v) (((u32 *)(uintptr_t)(base))[(idx)] = (u32)(uintptr_t)(v))
 #define ps2_copy_qword(dst, src) __builtin_memcpy((void *)(unsigned long)(dst), (const void *)(unsigned long)(src), 16)
-static inline u32 ps2_mfc0_count(void) { return 0; }
+extern u32 rr_cop0_count(void); /* host clock at 294.912 MHz (src/game/overrides/host_clock.c) */
+static inline u32 ps2_mfc0_count(void) { return rr_cop0_count(); }
 static inline u32 ps2_mfc0_status(void) { return 0; }
 static inline void ps2_di(void) {}
 static inline void ps2_ei(void) {}

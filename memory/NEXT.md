@@ -48,8 +48,15 @@ NEW first fault (rr_game 20 s): heap_free+0x29 called from frontend_show_loadscr
 Re-probe command: RR_LEGACY_MODE32=1 RR_CC=<llvm-mingw>/bin/i686-w64-mingw32-clang.exe python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs>.
 Dirs still not compiled: engine/audio, engine/platform, engine/video (probe them next if a stub there blocks).
 
+## N2 slice 3 result (iter 46)
+Fixes: cdrom_load_file now allocs from the game heap (callers heap_free it; malloc ptr crashed heap_free); ipu_decode_image override
+(builds TextureInfo from header, pixels NULL); audio_iop_is_idle override (returns 1; stub's 0 spun game_wait_load_and_enter_race forever);
+host_clock.c: COP0 Count = QPC @294.912MHz (shim ps2_mfc0_count was 0 -> race_wait_frame_budget spun).
+Result: real game passes loadscreen + game_wait_load_and_enter_race, runs game_main_loop -> game_run_frontend_mode -> frontend_update_frame.
+NEW first fault (20 s): FAULT 0xc0000094 (int divide by zero) at frontend_build_race_roster+0x561, from frontend_dispatch_screen+0x6bb; last_stub=pad_get_type. 41 stubs. 9/9 ctest.
+Workflow note: after adding an override run gen_link_support.py (RR_NM=<llvm-mingw>/bin/llvm-nm.exe RR_SYM_PREFIX=_ python tools/gen_link_support.py build-32/librr_game_legacy.a src/game/generated32) then rebuild.
+
 ## Next
-1. The real game reaches past frontend_show_loadscreen: implement ipu_decode_image boundary (or override frontend_show_loadscreen's image path:
-   read its decomp, decide whether decode can return a valid dummy buffer) and re-run rr_game; record next fault.
-2. Then: vsync/timing (gs_wait_vsync polls CD; add 60 Hz pacing), pad_init/pad_poll_all -> rr::platform input.
+1. The real game reaches past frontend_build_race_roster: find the zero divisor at +0x561 (likely pad_get_type/pad count stub returning 0 -> pad_init/pad_poll boundary: implement pad_get_type etc. returning a connected pad), re-run rr_game, record next fault.
+2. Then: vsync pacing (gs_wait_vsync 60 Hz), pad -> rr::platform input.
 3. N3 prep: gs_ot_kick / RR_GsSyncPathZero / render_flush_dirty_state are per-frame GS submit points -> define the GS hook.

@@ -75,3 +75,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-05 N1 slice 1: rr_game runs real game_main; spins in game_wait_load_and_enter_race (CD layer stubbed); 50 stubs; tools/resolve_addrs.py added.
 - 2026-12-05 N2 slice 1 (iter 44): host cdrom override (cdrom_host.c); real game leaves load spin, data streams, new first fault RR_HandleTxf2 (D_001F28FC NULL); 9/9 ctest.
 - 2026-12-05 N2 slice 2 (iter 45): compiled game/frontend,hud,ui,replay (+279 files); util_mem_set + intro-movies overrides; __divdi3 not stubbed; real game reaches frontend_show_loadscreen (new fault heap_free after ipu_decode_image stub); 9/9 ctest.
+- 2026-12-05 N2 slice 3 (iter 46): cdrom_load_file uses game heap; ipu_decode_image/audio_iop_is_idle overrides; host COP0 clock; real game now runs frontend_update_frame, new fault div0 in frontend_build_race_roster (pad_get_type stub); 9/9 ctest.
