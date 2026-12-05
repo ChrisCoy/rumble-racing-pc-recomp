@@ -12,8 +12,7 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. DONE: steering verified (RR_STEER=0x1F2804 -> f38=-1, 0x1F2808 -> f38=+1, heading rotates ~+19deg vs unsteered, travel follows heading cos>=0.98); --race asserts |f38|>=0.5 when RR_STEER set. Full-lock steer slows car heavily (1.6u vs 23u in 600f) - plausible, unverified vs oracle. Next: oracle compare (difftest) of the --race car trajectory, or the VU0 lqc2/sqc2 C equivalents (item 3).
-2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
-3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
-4. Camera, oracle compare (difftest), --quick-race.
-Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Loop was paused by user request.
+1. DONE: VU0 lqc2/sqc2 asm hand-offs stripped in 32-bit prep (_VU_QW_ASM in tools/legacy_common.py); 7 files now compile (994 sources). Their stale-vf stores are NOT emulated (only matters for oracle-exactness).
+2. Oracle compare (difftest) of the --race car trajectory (vs ps2tr), or at least run the newly-enabled physics (phys_solve_wall_contacts) in --race and check no crash.
+3. Camera, --quick-race.
+Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).

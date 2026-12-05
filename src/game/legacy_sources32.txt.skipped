@@ -1,6 +1,3 @@
-game/physics/phys_solve_wall_contacts.c: invalid instruction mnemonic 'sqc2'
-engine/math/math_euler_to_matrix.c: invalid instruction mnemonic 'lqc2'
-game/track/track_collide_obb_terrain.c: invalid instruction mnemonic 'lqc2'
 game/track/track_query_ground.c: excluded (legacy_exclude.txt)
 game/camera/cam_queue_gif_clear_tag.c: invalid instruction mnemonic 'pcpyud'
 engine/core/timer_init.c: invalid instruction mnemonic 'mfc0'
@@ -87,7 +84,3 @@ engine/graphics/vu/vu0_upload_microcode.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_init_all.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_init_double_buffer.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_upload_microcode.c: excluded (legacy_exclude.txt)
-engine/graphics/shadow/dyn_shadow_collect_quads.c: invalid instruction mnemonic 'sqc2'
-engine/graphics/shadow/shadow_collect_terrain_quads.c: invalid instruction mnemonic 'sqc2'
-engine/graphics/fx/emitter/fx_emitter_render_billboards.c: invalid instruction mnemonic 'lqc2'
-engine/graphics/fx/trails/fx_tube_render.c: invalid instruction mnemonic 'lqc2'

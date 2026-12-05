@@ -1208,6 +1208,14 @@ def fix_float_arg_order(text):
     return text
 
 
+_VU_QW_ASM = re.compile(r'__asm__\s+volatile\s*\(\s*(?:"[^"]*"\s*)+(?::[^;]*)?\)\s*;')
+
+
+def _vu_qw_filter(m):
+    t = m.group(0)
+    return ";" if ("lqc2" in t or "sqc2" in t) else t
+
+
 def prep(text, mode32=False):
     """Return the host-compilable version of one decomp source file.
 
@@ -1227,6 +1235,8 @@ def prep(text, mode32=False):
         # VU0 vf8 register emulated by a host global (only its stale w lane is ever observed)
         text = _VF8_READ.sub("    extern f32 rr_vu_vf8_w;\n    return rr_vu_vf8_w;", text)
         text = _VF8_WRITE.sub("    extern f32 rr_vu_vf8_w;\n    rr_vu_vf8_w = w; (void)x; (void)y; (void)z;", text)
+        # VU0 quadword hand-offs (lqc2/sqc2): no VU0 state on the host, keep only the memory ordering
+        text = _VU_QW_ASM.sub(_vu_qw_filter, text)
         text = strip_empty_asm(text)
         text = _MFC0.sub(lambda m: "%s = 0;" % m.group(1), text)
         text = _QMFC2.sub(lambda m: "%s = 0;" % m.group(1), text)

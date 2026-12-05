@@ -52,3 +52,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Editing C source from python heredocs via Bash mangles backslash-n in strings; use chr(92)+'n' or the Edit tool.
 
 - Actor matrix at t=0 after spawn is not orthonormal (unsynced); snapshot orientation after the first stepped frame. Don't write C string escapes via Python in CRLF files; use Edit.
+
+- probe_legacy.py: pass a repo-relative output path; python on Windows resolves /tmp differently from msys. VU0 lqc2/sqc2 inline asm is dropped in mode32 (no VU state on host).
