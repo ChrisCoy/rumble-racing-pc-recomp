@@ -822,6 +822,94 @@ def fix_fn_member_calls(text):
 
 
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# Typed access through rewritten pointer members:   recv->next->tag,  recv->items[i],  recv->owner->x
+# The member is a u32 now, so dereferencing it needs a cast to its original pointee type:
+#     recv->member->f   ->   ((T *)(uintptr_t)(recv->member))->f
+# The pointee type comes from the member declaration (`T *member;` in a struct body). Only members whose
+# pointee type is the same in every struct declaring that name are rewritten (no type inference of `recv`).
+# ---------------------------------------------------------------------------------------------------------------
+_PTR_MEMBER_DECL = re.compile(r"^\s*((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)\s*(\*+)\s*(\w+)\s*(?:\[[^\]]*\])*\s*;")
+_ptr_member_cache = None
+
+
+def _collect_ptr_members(text):
+    """{member name: set of 'T *'-style pointee types} for single-star pointer members of struct/union bodies."""
+    found = {}
+    stack = []
+    prefix = ""
+    for ln in text.split("\n"):
+        stripped = ln.strip()
+        if stack and stack[-1] == "S" and not stripped.startswith(("typedef", "extern", "static", "#", "//", "/*", "*")):
+            m = _PTR_MEMBER_DECL.match(ln)
+            if m and "(" not in ln.split("//")[0].split("/*")[0]:
+                ty = " ".join(m.group(1).split()) + " " + m.group(2)
+                found.setdefault(m.group(3), set()).add(ty)
+        code = re.sub(r"/\*.*?\*/", "", ln)
+        code = re.sub(r"//.*", "", code)
+        for ch in code:
+            if ch == "{":
+                stack.append("S" if _STRUCT_OPEN.search(prefix) else "O")
+                prefix = ""
+            elif ch == "}":
+                if stack:
+                    stack.pop()
+                prefix = ""
+            elif ch == ";":
+                prefix = ""
+            else:
+                prefix += ch
+        prefix += " "
+    return found
+
+
+def ptr_member_types():
+    global _ptr_member_cache
+    if _ptr_member_cache is None:
+        members = {}
+        inc = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "ps2-decomp", "include")
+        for dp, _, fs in _os.walk(inc):
+            for f in fs:
+                if f.endswith(".h"):
+                    try:
+                        t = open(_os.path.join(dp, f), newline="").read().replace("\r\n", "\n")
+                    except OSError:
+                        continue
+                    for k, v in _collect_ptr_members(t).items():
+                        members.setdefault(k, set()).update(v)
+        _ptr_member_cache = members
+    return _ptr_member_cache
+
+
+def fix_ptr_member_chains(text):
+    members = {k: set(v) for k, v in ptr_member_types().items()}
+    for k, v in _collect_ptr_members(text).items():
+        members.setdefault(k, set()).update(v)
+    uniq = {k: next(iter(v)) for k, v in members.items() if len(v) == 1}
+    if not uniq:
+        return text
+    pat = re.compile(r"(->|\.)\s*(%s)\s*(?=->|\[|\.[A-Za-z_])" % "|".join(re.escape(n) for n in sorted(uniq, key=len, reverse=True)))
+    out = []
+    pos = 0
+    for m in pat.finditer(text):
+        if m.start() < pos:
+            continue
+        rs = _receiver_start(text, m.start())
+        if rs < 0 or rs < pos:
+            continue
+        recv = text[rs:m.start()].strip()
+        if not recv:
+            continue
+        name = m.group(2)
+        out.append(text[pos:rs])
+        out.append("((%s)(uintptr_t)(%s%s%s))" % (uniq[name], recv, m.group(1), name))
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+
 # libc heap -> arena-backed allocator (rr_compat): newlib's malloc/free would hand out 64-bit host pointers.
 _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
@@ -831,6 +919,7 @@ def prep(text):
     """Return the host-compilable version of one decomp source file."""
     text = text.replace("\r\n", "\n")
     text = fix_fn_member_calls(text)
+    text = fix_ptr_member_chains(text)
     text, _ = rewrite_struct_ptr_members(text)
     text = fix_cast_slot_index(text)
     text, macro_decls = ptr_slot_macros(text)

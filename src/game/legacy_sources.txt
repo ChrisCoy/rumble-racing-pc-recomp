@@ -8,12 +8,14 @@ game/physics/phys_body_add_force_scaled_torque.c
 game/physics/phys_body_create_box.c
 game/physics/phys_body_create_cylinder.c
 game/physics/phys_body_create_sphere.c
+game/physics/phys_body_destroy.c
 game/physics/phys_body_init.c
 game/physics/phys_body_init_box.c
 game/physics/phys_body_init_cylinder.c
 game/physics/phys_body_init_sphere.c
 game/physics/phys_body_init_surface_state.c
 game/physics/phys_body_integrate.c
+game/physics/phys_body_integrate_forces.c
 game/physics/phys_body_reset_pose.c
 game/physics/phys_body_step_box.c
 game/physics/phys_body_step_cylinder.c
@@ -26,8 +28,10 @@ game/physics/phys_box_resolve_contacts.c
 game/physics/phys_box_sample_ground.c
 game/physics/phys_box_test_walls.c
 game/physics/phys_box_transform_corners.c
+game/physics/phys_broadphase_check_body.c
 game/physics/phys_collide_box_box.c
 game/physics/phys_collide_box_sphere.c
+game/physics/phys_collide_sphere_sphere.c
 game/physics/phys_collider_base_init.c
 game/physics/phys_collider_destroy.c
 game/physics/phys_collider_query_ground.c
@@ -45,11 +49,13 @@ game/physics/phys_pair_resolve.c
 game/physics/phys_pairs_init.c
 game/physics/phys_pairs_push.c
 game/physics/phys_pairs_shutdown.c
+game/physics/phys_pairs_solve_all.c
 game/physics/phys_prop_get_preset.c
 game/physics/phys_prop_get_preset_for_obj.c
 game/physics/phys_prop_spawn.c
 game/physics/phys_prop_spawn_cluster.c
 game/physics/phys_ray_intersect_box.c
+game/physics/phys_resolve_body_pair_impulse.c
 game/physics/phys_sphere_calc_contact_point.c
 game/physics/phys_sphere_collider_create.c
 game/physics/phys_sphere_collider_init.c
@@ -62,6 +68,7 @@ game/physics/phys_world_noop.c
 game/physics/phys_world_reset.c
 game/physics/phys_world_shutdown.c
 game/physics/phys_world_step.c
+engine/math/frustum_test_sphere_world.c
 engine/math/math_angle_diff.c
 engine/math/math_atanf.c
 engine/math/math_build_perspective_mtx.c
@@ -79,6 +86,7 @@ engine/math/math_rand_seed.c
 engine/math/math_rand_sys_init.c
 engine/math/math_rand_sys_shutdown.c
 game/track/track_alloc_render_items.c
+game/track/track_anim_props_update.c
 game/track/track_anim_props_update_audio.c
 game/track/track_collect_visible_lights.c
 game/track/track_curve_find_nearest.c
@@ -105,6 +113,7 @@ game/track/track_raycast_walls.c
 game/track/track_render_env_passes.c
 game/track/track_render_world.c
 game/track/track_resolve_env_textures.c
+game/track/track_sample_node_height.c
 game/track/track_set_lod_scale.c
 game/track/track_sun_light_init.c
 game/track/track_sys_init.c
@@ -114,8 +123,8 @@ game/track/track_visi_get_row.c
 game/track/track_wall_intersect_edge.c
 game/car/car_actor_init.c
 game/car/car_apply_boost_impulse.c
-game/car/car_apply_powerup_status.c
 game/car/car_attach_mesh_create.c
+game/car/car_attach_mesh_init.c
 game/car/car_attach_mesh_submit.c
 game/car/car_build_attach_desc.c
 game/car/car_build_body_and_physics.c
@@ -123,6 +132,8 @@ game/car/car_build_body_desc_a.c
 game/car/car_build_body_desc_b.c
 game/car/car_build_chassis_desc.c
 game/car/car_calc_tire_grip_limits.c
+game/car/car_collide_apply_impact_fx.c
+game/car/car_collide_apply_impulse.c
 game/car/car_collide_apply_spinout.c
 game/car/car_collide_resolve.c
 game/car/car_destroy_noop.c
@@ -140,6 +151,7 @@ game/car/car_init_engine.c
 game/car/car_init_phys_body.c
 game/car/car_init_suspension.c
 game/car/car_mesh_anim_create.c
+game/car/car_mesh_anim_init.c
 game/car/car_mesh_anim_submit.c
 game/car/car_mesh_anim_update.c
 game/car/car_mesh_apply_wheel_offset.c
@@ -148,21 +160,24 @@ game/car/car_mesh_ext_create.c
 game/car/car_mesh_ext_init.c
 game/car/car_mesh_init.c
 game/car/car_mesh_submit_base.c
+game/car/car_mesh_submit_parts.c
 game/car/car_mesh_update_anim.c
 game/car/car_mesh_update_base.c
+game/car/car_on_stunt_land.c
 game/car/car_powerup_activate.c
 game/car/car_powerup_clear_effect.c
 game/car/car_powerup_clear_effects.c
 game/car/car_powerup_dispatch_effect.c
 game/car/car_powerup_find_target.c
+game/car/car_powerup_launch_object.c
 game/car/car_powerup_reset_all.c
 game/car/car_powerup_roll_random.c
 game/car/car_powerup_spawn_hazard.c
-game/car/car_powerup_spawn_projectile.c
 game/car/car_powerup_update.c
 game/car/car_predict_air_time.c
 game/car/car_process_player_input.c
 game/car/car_sample_wheel_ground.c
+game/car/car_set_meshes_flag_24.c
 game/car/car_spawn_preview.c
 game/car/car_stunt_calc_score.c
 game/car/car_stunt_compress_moves.c
@@ -179,6 +194,7 @@ game/car/car_update_drivetrain.c
 game/car/car_update_fx.c
 game/car/car_update_physics_tick.c
 game/car/car_update_surface_fx_and_rumble.c
+game/car/car_update_wheel_offset_ramp.c
 game/car/car_update_wheel_transforms.c
 game/camera/cam_bind_target_car.c
 game/camera/cam_chase_eval_matrix.c
@@ -186,6 +202,7 @@ game/camera/cam_chase_get_offset.c
 game/camera/cam_chase_on_reset.c
 game/camera/cam_chase_rig_create.c
 game/camera/cam_chase_update.c
+game/camera/cam_collide_sphere_obb.c
 game/camera/cam_ctrl_update.c
 game/camera/cam_director_activate_zone.c
 game/camera/cam_director_find_best_zone.c
@@ -220,6 +237,7 @@ game/camera/cam_race_push_override_slot.c
 game/camera/cam_race_slots_add.c
 game/camera/cam_race_slots_clear.c
 game/camera/cam_race_update_slot.c
+game/camera/cam_resolve_world_collision.c
 game/camera/cam_rig_bind_target.c
 game/camera/cam_rig_copy_params.c
 game/camera/cam_rig_fixed_create.c
@@ -227,6 +245,7 @@ game/camera/cam_rig_fixed_update.c
 game/camera/cam_rig_free_create.c
 game/camera/cam_rig_mount_create.c
 game/camera/cam_rig_mount_pick_slot.c
+game/camera/cam_rig_reset.c
 game/camera/cam_rig_set_camera.c
 game/camera/cam_rig_update_free.c
 game/camera/cam_rig_update_lookat.c
@@ -309,7 +328,9 @@ engine/core/util_mem_copy.c
 engine/core/util_mem_move.c
 engine/core/util_mem_set.c
 game/actor/actor_ai_car_dispatch.c
+game/actor/actor_align_to_ground.c
 game/actor/actor_apply_damage.c
+game/actor/actor_base_dispatch.c
 game/actor/actor_base_init.c
 game/actor/actor_broadcast_by_group_a.c
 game/actor/actor_broadcast_by_group_b.c
@@ -323,6 +344,7 @@ game/actor/actor_create_id.c
 game/actor/actor_destroy.c
 game/actor/actor_dispatch_all.c
 game/actor/actor_dispatch_damaged.c
+game/actor/actor_get_property.c
 game/actor/actor_grid_alloc.c
 game/actor/actor_grid_clear.c
 game/actor/actor_grid_collide_all.c
@@ -331,6 +353,7 @@ game/actor/actor_grid_collide_lists.c
 game/actor/actor_grid_init.c
 game/actor/actor_grid_shutdown.c
 game/actor/actor_hazard_dispatch.c
+game/actor/actor_hazard_init.c
 game/actor/actor_hazard_pick_next_node.c
 game/actor/actor_hazard_update.c
 game/actor/actor_inbox_remove.c
@@ -345,6 +368,7 @@ game/actor/actor_pickup_dispatch.c
 game/actor/actor_pickup_init.c
 game/actor/actor_pickup_on_collect.c
 game/actor/actor_pickup_update.c
+game/actor/actor_player_car_init.c
 game/actor/actor_pool_alloc.c
 game/actor/actor_pool_free.c
 game/actor/actor_process_inboxes.c
@@ -391,14 +415,17 @@ game/actor/prop_queue_sector.c
 game/actor/prop_spawn.c
 game/actor/spawner_handle_cmd.c
 game/actor/spawner_on_actor_destroyed.c
+game/actor/spawner_send_cmd_by_id.c
 game/actor/spawner_send_cmd_by_type.c
 game/actor/spawner_sys_init.c
 game/actor/spawner_sys_shutdown.c
 game/actor/spawner_trigger_spawn.c
 game/actor/spawner_update_all.c
 game/race/race_calc_gap_dist_time.c
+game/race/race_calc_progress_delta.c
 game/race/race_car_handle_inbox.c
 game/race/race_check_car_respawn.c
+game/race/race_check_pause_and_finish.c
 game/race/race_create_mirror_cam.c
 game/race/race_dist_to_nearest_player.c
 game/race/race_finalize_standings.c
@@ -417,8 +444,10 @@ game/race/race_start_marker_sys_init.c
 game/race/race_sync_car_timers.c
 game/race/race_sync_player_status_bytes.c
 game/race/race_units_to_feet.c
+game/race/race_update_car_progress.c
 game/race/race_update_cars.c
 game/race/race_update_mirror_cam.c
+game/race/race_update_player_car.c
 game/race/race_update_standings.c
 game/race/race_voice_queue_init.c
 game/race/race_voice_step_queue.c
@@ -446,7 +475,10 @@ game/ai/ai_pick_next_track_branch.c
 game/ai/ai_query_ground_height.c
 game/ai/ai_scan_nearby_hazards.c
 game/ai/ai_update_car_steering.c
+game/ai/ai_update_car_throttle_steer.c
+game/ai/ai_update_path_lookahead.c
 game/ai/ai_update_stunt_timers.c
+game/ai/ai_vehicle_follow_path.c
 game/ai/ai_vehicle_integrate_angles.c
 game/ai/ai_vehicle_step_height.c
 game/ai/ai_vehicle_update_pose.c
@@ -519,6 +551,8 @@ engine/graphics/scene/o3d_release.c
 engine/graphics/scene/obf_cache_init.c
 engine/graphics/scene/obf_free_tree.c
 engine/graphics/scene/obf_load_tree.c
+engine/graphics/scene/obf_node_set_flags.c
+engine/graphics/scene/obf_node_set_texturing.c
 engine/graphics/scene/obf_parse_node.c
 engine/graphics/scene/obf_parse_noop.c
 engine/graphics/scene/scene_clear_draw_lists.c
@@ -526,7 +560,6 @@ engine/graphics/scene/scene_clear_draw_lists_from.c
 engine/graphics/scene/scene_init.c
 engine/graphics/scene/scene_queue_object.c
 engine/graphics/scene/scene_render_draw_list.c
-engine/graphics/scene/scene_render_vis_actors.c
 engine/graphics/scene/scene_select_view.c
 engine/graphics/scene/scene_set_camera_and_lod.c
 engine/graphics/scene/scene_set_view_count.c
@@ -631,6 +664,7 @@ engine/stream/stream_open_av.c
 engine/stream/stream_process_chunks.c
 engine/stream/stream_process_packet.c
 engine/stream/stream_pump_queues.c
+engine/stream/stream_reopen.c
 engine/stream/stream_request_music_restart.c
 engine/stream/stream_slot_close.c
 engine/stream/stream_slot_is_ready.c
@@ -684,6 +718,7 @@ engine/graphics/decal/skidmark_create.c
 engine/graphics/decal/skidmark_destroy.c
 engine/graphics/decal/skidmark_evict_oldest.c
 engine/graphics/decal/skidmark_extrude_vertex.c
+engine/graphics/decal/skidmark_flush_strip.c
 engine/graphics/decal/skidmark_init.c
 engine/graphics/decal/skidmark_mark_reset.c
 engine/graphics/decal/skidmark_point_in_bounds.c
@@ -698,6 +733,7 @@ engine/graphics/shadow/dyn_shadow_clear_rt.c
 engine/graphics/shadow/dyn_shadow_flush_and_draw.c
 engine/graphics/shadow/dyn_shadow_render_obj.c
 engine/graphics/shadow/dyn_shadow_reset_count.c
+engine/graphics/shadow/dyn_shadow_select_lod.c
 engine/graphics/shadow/dyn_shadow_set_cam_res.c
 engine/graphics/shadow/dyn_shadow_sys_init.c
 engine/graphics/shadow/dyn_shadow_sys_shutdown.c

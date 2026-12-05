@@ -1,64 +1,32 @@
-game/physics/phys_body_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_body_integrate_forces.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_box_average_ground_contacts.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_broadphase_check_body.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_collide_sphere_sphere.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_pairs_solve_all.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_resolve_body_pair_impulse.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/physics/phys_box_average_ground_contacts.c: subscripted value is neither array nor pointer nor vector
 game/physics/phys_solve_wall_contacts.c: ?
 engine/math/frustum_test_sphere.c: output constraint 0 must specify a single register
-engine/math/frustum_test_sphere_world.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/math/math_euler_to_matrix.c: ?
 engine/math/math_matrix_to_euler.c: output constraint 0 must specify a single register
-game/track/track_anim_props_update.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/track/track_collide_obb_terrain.c: ?
 game/track/track_draw_node_list.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 game/track/track_query_ground.c: excluded (legacy_exclude.txt)
-game/track/track_sample_node_height.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/track/track_sys_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_attach_mesh_init.c: subscripted value is neither array nor pointer nor vector
-game/car/car_collide_apply_impact_fx.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_collide_apply_impulse.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_apply_powerup_status.c: request for member 'type' in something not a structure or union
 game/car/car_create.c: output constraint 0 must specify a single register
-game/car/car_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_destroy.c: void value not ignored as it ought to be
 game/car/car_fx_emit_glow_burst.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
-game/car/car_mesh_anim_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_mesh_submit_parts.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_on_stunt_land.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_powerup_launch_object.c: subscripted value is neither array nor pointer nor vector
+game/car/car_powerup_spawn_projectile.c: invalid use of void expression
 game/car/car_powerup_trigger_fx.c: lvalue required as unary '&' operand
-game/car/car_respawn_at_node.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_set_meshes_flag_24.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/car/car_respawn_at_node.c: void value not ignored as it ought to be
 game/car/car_update_chassis_physics.c: output constraint 0 must specify a single register
-game/car/car_update_wheel_offset_ramp.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/camera/cam_collide_sphere_obb.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/camera/cam_hover_reset_pose.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/camera/cam_hover_reset_pose.c: request for member 'unkPtr' in something not a structure or union
 game/camera/cam_queue_gif_clear_tag.c: ?
-game/camera/cam_resolve_world_collision.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/camera/cam_rig_reset.c: subscripted value is neither array nor pointer nor vector
-game/camera/cam_target_rig_update.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/camera/cam_target_rig_update.c: expected expression before '[' token
 engine/core/timer_init.c: ?
-game/actor/actor_align_to_ground.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_base_dispatch.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_get_property.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_hazard_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_player_car_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_projectile_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_prop_apply_launch_impulse.c: static assertion failed: "f8"
 game/actor/actor_prop_on_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_prop_trigger_explosion.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/spawner_send_cmd_by_id.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/race/race_calc_progress_delta.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/race/race_check_pause_and_finish.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/race_clear_globals.c: register name not specified for 'game_gp'
-game/race/race_update_car_progress.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/race/race_update_player_car.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/race_update_timing_and_pause.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/team_marker_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/ai/ai_cnet_set_node_blocked.c: subscripted value is neither array nor pointer nor vector
-game/ai/ai_update_car_throttle_steer.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/ai/ai_update_path_lookahead.c: subscripted value is neither array nor pointer nor vector
-game/ai/ai_vehicle_follow_path.c: subscripted value is neither array nor pointer nor vector
 game/ai/ai_vehicle_update_path.c: subscripted value is neither array nor pointer nor vector
 engine/resource/RR_HandleTxtR.c: subscripted value is neither array nor pointer nor vector
 engine/resource/res_remove.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
@@ -66,12 +34,11 @@ engine/graphics/texture/tex_bank_load.c: excluded (legacy_exclude.txt)
 engine/graphics/scene/env_rt_sys_init.c: lvalue required as unary '&' operand
 engine/graphics/scene/o3d_part_link_trees.c: excluded (legacy_exclude.txt)
 engine/graphics/scene/obf_load_current_table.c: 'with' undeclared (first use in this function)
-engine/graphics/scene/obf_node_set_flags.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-engine/graphics/scene/obf_node_set_texturing.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/graphics/scene/scene_cull_views.c: lvalue required as unary '&' operand
+engine/graphics/scene/scene_render_vis_actors.c: invalid use of void expression
 engine/graphics/scene/scene_vis_cull_sectors.c: subscripted value is neither array nor pointer nor vector
 engine/graphics/scene/scene_vis_draw_sectors.c: register name not specified for 'r_s0'
-engine/graphics/scene/scene_vis_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/scene/scene_vis_shutdown.c: invalid type argument of '->' (have 'SceneVisSlot')
 engine/graphics/renderer/gfx_clear_screen.c: lvalue required as unary '&' operand
 engine/graphics/renderer/gfx_draw_quad_textured.c: lvalue required as unary '&' operand
 engine/graphics/renderer/gfx_submit_prim_stream.c: excluded (legacy_exclude.txt)
@@ -155,16 +122,13 @@ engine/graphics/vu/vu0_upload_microcode.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_init_all.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_init_double_buffer.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_upload_microcode.c: excluded (legacy_exclude.txt)
-engine/stream/stream_reopen.c: subscripted value is neither array nor pointer nor vector
-engine/stream/stream_voice_update.c: subscripted value is neither array nor pointer nor vector
+engine/stream/stream_voice_update.c: request for member 'param2' in something not a structure or union
 game/script/script_eval.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 engine/graphics/decal/decal_pool_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/graphics/decal/decal_pool_evict_oldest.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 engine/graphics/decal/decal_strip_link_sector.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/graphics/decal/skidmark_begin_strip.c: subscripted value is neither array nor pointer nor vector
-engine/graphics/decal/skidmark_flush_strip.c: subscripted value is neither array nor pointer nor vector
-engine/graphics/decal/skidmark_update_wheel.c: subscripted value is neither array nor pointer nor vector
+engine/graphics/decal/skidmark_update_wheel.c: 'GsOtLayer' undeclared (first use in this function)
 engine/graphics/shadow/dyn_shadow_collect_quads.c: ?
-engine/graphics/shadow/dyn_shadow_render_pass.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-engine/graphics/shadow/dyn_shadow_select_lod.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-engine/graphics/shadow/shadow_collect_terrain_quads.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/shadow/dyn_shadow_render_pass.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+engine/graphics/shadow/shadow_collect_terrain_quads.c: incompatible types when initializing type 'QuadList *' using type 'QuadList'
