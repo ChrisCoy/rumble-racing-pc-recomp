@@ -61,3 +61,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - 2026-12-05: 994 legacy sources in 32-bit build (VU0 lqc2/sqc2 asm stripped).
 - 2026-12-05: chase camera runs in --race and follows the car (asserted).
 - 2026-12-05 (iter 23): --race RR_AUTO_STEER=1 follows AI waypoint graph (road) automatically.
+- 2026-12-05 (iter 44): N2 slice 1: host CD layer; real game streams data past the load spin, faults in RR_HandleTxf2 (frontend state NULL).

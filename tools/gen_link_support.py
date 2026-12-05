@@ -20,6 +20,7 @@ LIBC = {
     "memcpy", "memset", "memmove", "memcmp", "strlen", "strcmp", "strcpy", "strncpy", "strcat", "sprintf",
     "printf", "abs", "atanf", "fmodf", "logf", "malloc", "free", "calloc", "realloc", "sinf", "cosf", "sqrtf",
     "tanf", "atan2f", "expf", "powf", "floorf", "ceilf", "fabsf", "sqrt", "_alloca", "__alloca", "___chkstk_ms", "__chkstk",
+    "__acrt_iob_func", "fopen", "fseek", "ftell", "fread", "fclose", "fprintf", "snprintf", "getenv",
 }
 
 GAME_GP = 0x001F16F0
@@ -52,7 +53,7 @@ for line in text.splitlines():
         defined.add(clean(parts[2]))
         if parts[1] == "T":
             text_defined.add(clean(parts[2]))
-missing = sorted(n for n in undefined - defined - LIBC if not n.startswith("rr_"))  # rr_* live in rr_compat
+missing = sorted(n for n in undefined - defined - LIBC if not n.startswith("rr_") and not n.startswith("_imp_"))  # rr_* live in rr_compat
 
 # Readable global names (g_heap_arena_base, ...) -> PS2 address, from the decomp's data symbol map.
 readable = {}

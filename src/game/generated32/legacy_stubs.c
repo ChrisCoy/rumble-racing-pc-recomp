@@ -40,12 +40,6 @@ rr_u64 audio_submit_vagb_chunk(void) { rr_stub_hit("audio_submit_vagb_chunk"); r
 rr_u64 audio_unmute_restore_volumes(void) { rr_stub_hit("audio_unmute_restore_volumes"); return 0; }
 rr_u64 audio_update(void) { rr_stub_hit("audio_update"); return 0; }
 rr_u64 audio_update_listeners(void) { rr_stub_hit("audio_update_listeners"); return 0; }
-rr_u64 cdrom_close(void) { rr_stub_hit("cdrom_close"); return 0; }
-rr_u64 cdrom_file_size(void) { rr_stub_hit("cdrom_file_size"); return 0; }
-rr_u64 cdrom_init(void) { rr_stub_hit("cdrom_init"); return 0; }
-rr_u64 cdrom_open(void) { rr_stub_hit("cdrom_open"); return 0; }
-rr_u64 cdrom_read_async(void) { rr_stub_hit("cdrom_read_async"); return 0; }
-rr_u64 cdrom_set_callback(void) { rr_stub_hit("cdrom_set_callback"); return 0; }
 rr_u64 ctos_get_bucket_first(void) { rr_stub_hit("ctos_get_bucket_first"); return 0; }
 rr_u64 ctos_pick_cue(void) { rr_stub_hit("ctos_pick_cue"); return 0; }
 rr_u64 fptoui(void) { rr_stub_hit("fptoui"); return 0; }
@@ -102,7 +96,6 @@ rr_u64 gs_vram_alloc_texture(void) { rr_stub_hit("gs_vram_alloc_texture"); retur
 rr_u64 gs_vram_free(void) { rr_stub_hit("gs_vram_free"); return 0; }
 rr_u64 gs_vram_init(void) { rr_stub_hit("gs_vram_init"); return 0; }
 rr_u64 gs_vram_shutdown_noop(void) { rr_stub_hit("gs_vram_shutdown_noop"); return 0; }
-rr_u64 gs_wait_vsync(void) { rr_stub_hit("gs_wait_vsync"); return 0; }
 rr_u64 hud_add_score(void) { rr_stub_hit("hud_add_score"); return 0; }
 rr_u64 hud_draw_race_status_overlay(void) { rr_stub_hit("hud_draw_race_status_overlay"); return 0; }
 rr_u64 hud_draw_splitscreen_divider(void) { rr_stub_hit("hud_draw_splitscreen_divider"); return 0; }
@@ -397,9 +390,6 @@ rr_u64 audio_update_car_engines(void) { rr_stub_hit("audio_update_car_engines");
 rr_u64 audio_update_car_telemetry(void) { rr_stub_hit("audio_update_car_telemetry"); return 0; }
 rr_u64 cam_queue_gif_clear_tag(void) { rr_stub_hit("cam_queue_gif_clear_tag"); return 0; }
 rr_u64 cd_callback(void) { rr_stub_hit("cd_callback"); return 0; }
-rr_u64 cdrom_alloc_slot(void) { rr_stub_hit("cdrom_alloc_slot"); return 0; }
-rr_u64 cdrom_ee_callback(void) { rr_stub_hit("cdrom_ee_callback"); return 0; }
-rr_u64 cdrom_load_file(void) { rr_stub_hit("cdrom_load_file"); return 0; }
 rr_u64 cdvd_exit(void) { rr_stub_hit("cdvd_exit"); return 0; }
 rr_u64 cmd_sem_init(void) { rr_stub_hit("cmd_sem_init"); return 0; }
 rr_u64 deci2Putchar(void) { rr_stub_hit("deci2Putchar"); return 0; }

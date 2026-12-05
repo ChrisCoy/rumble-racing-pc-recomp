@@ -1,0 +1,105 @@
+/* Host implementation of the CD layer (ps2-decomp/src/engine/platform/cdrom/*): files are read from the extracted
+ * disc directory (RR_DISC_DIR) instead of through libcdvd. Slot table D_001EEFB0 keeps the original layout
+ * (0x24 bytes: +0 lsn, +4 size, +0x20 in_use) so cdrom_file_size users still work; the host FILE* lives in a
+ * side table. A read completes synchronously into memory, but the completion callback (registered through
+ * cdrom_set_callback at gp-0x26AC, a PS2 function address) is delivered later from rr_cd_poll() (called by
+ * the per-frame gs_wait_vsync below), because callers finish bookkeeping after cdrom_read_async returns. */
+#include "ps2types.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern void *rr_fn_resolve(u32 value);
+
+extern s32 D_001EEFA4;   /* read-in-progress flag */
+extern u8 D_001EEFB0[];  /* 4 x 0x24 slots */
+extern u32 D_001EF044;   /* user callback (PS2 fn address) */
+extern s32 D_001EF040;
+
+static FILE *g_files[4];
+static int g_pending;
+static s32 g_pending_size;
+
+s32 cdrom_alloc_slot(void) {
+    for (int i = 0; i < 4; i++)
+        if (D_001EEFB0[i * 0x24 + 0x20] == 0) return i;
+    return -1;
+}
+
+s32 cdrom_init(void) {
+    D_001EEFA4 = 0;
+    D_001EF044 = 0;
+    g_pending = 0;
+    for (int i = 0; i < 4; i++) D_001EEFB0[i * 0x24 + 0x20] = 0;
+    return 0;
+}
+
+void cdrom_set_callback(u32 fn) { D_001EF044 = fn; }
+
+s32 cdrom_open(const char *path) {
+    char full[512];
+    const char *dir = getenv("RR_DISC_DIR");
+    s32 slot = cdrom_alloc_slot();
+    if (slot < 0) return -2;
+    while (*path == 0x5C || *path == '/') path++;
+    snprintf(full, sizeof full, "%s/%s", dir ? dir : ".", path);
+    for (char *p = full; *p; p++) if (*p == 0x5C) *p = '/';
+    FILE *f = fopen(full, "rb");
+    if (!f) {
+        fprintf(stderr, "[cd] open failed: %s\n", full);
+        return -1;
+    }
+    fseek(f, 0, SEEK_END);
+    u8 *e = &D_001EEFB0[slot * 0x24];
+    *(u32 *)(e + 0) = 0;
+    *(u32 *)(e + 4) = (u32)ftell(f);
+    e[0x20] = 1;
+    g_files[slot] = f;
+    return slot;
+}
+
+s32 cdrom_close(s32 h) {
+    if (h >= 0 && h < 4 && g_files[h]) { fclose(g_files[h]); g_files[h] = 0; }
+    D_001EEFB0[h * 0x24 + 0x20] = 0;
+    return 0;
+}
+
+u32 cdrom_file_size(s32 h) { return *(u32 *)&D_001EEFB0[h * 0x24 + 4]; }
+
+s32 cdrom_read_async(s32 slot, u32 dst, u32 size, u32 offset) {
+    if (D_001EEFA4 != 0) return -1;
+    if (slot < 0 || slot > 3 || !g_files[slot]) return -1;
+    memset((void *)(uintptr_t)dst, 0, size);
+    fseek(g_files[slot], (long)offset, SEEK_SET);
+    fread((void *)(uintptr_t)dst, 1, size, g_files[slot]);
+    D_001EEFA4 = 1;
+    D_001EF040 = (s32)size;
+    g_pending = 1;
+    g_pending_size = (s32)size;
+    return 0;
+}
+
+void cdrom_ee_callback(u32 mode) { (void)mode; }
+
+void *cdrom_load_file(const char *path, s32 *out_size) {
+    s32 h = cdrom_open(path);
+    if (h < 0) return NULL;
+    u32 sz = cdrom_file_size(h);
+    void *mem = malloc((sz + 0x7FF) & ~0x7FFu);
+    fseek(g_files[h], 0, SEEK_SET);
+    fread(mem, 1, sz, g_files[h]);
+    cdrom_close(h);
+    if (out_size) *out_size = (s32)sz;
+    return mem;
+}
+
+/* Deliver a finished read to the game's callback (as cdrom_ee_callback would). */
+void rr_cd_poll(void) {
+    if (!g_pending) return;
+    g_pending = 0;
+    D_001EEFA4 = 0;
+    if (D_001EF044) ((void (*)(s32, s32))rr_fn_resolve(D_001EF044))(g_pending_size, 0);
+}
+
+/* gs_wait_vsync: the host frame boundary; also where CD completions are delivered. */
+void gs_wait_vsync(void) { rr_cd_poll(); }

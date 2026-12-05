@@ -31,12 +31,17 @@ Run: `RR_DISC_DIR=<abs>/ps2gamefiles/extracted RR_GAME_SECONDS=15 RR_STUB_QUIET=
 - 50 distinct stubs; per-frame ones: RR_GsSyncPathZero, gs_wait_vsync, gs_ot_reset_frame, gs_ot_kick,
   pad_poll_all, frontend_draw_load_progress (gs_ot_kick = the GS backend hook candidate for N3).
 
+## N2 slice 1 result (iter 44): CD boundary done
+src/game/overrides/cdrom_host.c = host cdrom_* (reads RR_DISC_DIR files synchronously; completion callback delivered
+from gs_wait_vsync -> rr_cd_poll, because stream_start_read finishes bookkeeping after cdrom_read_async returns).
+The real game now LEAVES the spin: streamed chunks arrive and res_dispatch_chunks runs. NEW first fault:
+RR_HandleTxf2+0x2d writing 0x454 (D_001F28FC == gp+0x120C frontend-state ptr is NULL; only frontend_sys_init sets it,
+called from game_mode_init (one branch) / memcard_boot_screen_init). 45 stubs; per-frame: gs_ot_kick, pad_poll_all.
+
 ## Next
-1. N2 slice 1 (CD boundary): replace ps2-decomp/src/engine/platform/cdrom/* (cdrom_init/open/file_size/
-   read_async/load_file/ee_callback + set_callback) with a host implementation over rr::platform::FileSystem:
-   open-by-name -> slot (D_001EEFB0, 0x24 stride), read_async = synchronous host read into the arena + invoke the
-   registered callback (or set the done flag D_001EEFA4=0 the way cdrom_ee_callback does). Done = the real game
-   leaves game_wait_load_and_enter_race (GP8(0xaf4)==4) -> next blocker recorded here.
-2. Then: vsync/timing (gs_wait_vsync -> 60 Hz host pacing), pad_init/pad_poll_all -> rr::platform input.
-3. N3 prep: gs_ot_kick / RR_GsSyncPathZero are the per-frame GS submit points -> read their decomp to define the
-   GS backend hook.
+1. The real game reaches res_dispatch_chunks past the first txf2 chunk: find why D_001F28FC (frontend_sys_init) is NULL
+   when a txf2 chunk is dispatched (which game_mode_init branch ran? is GP8(-0x667c)/mode byte wrong because
+   frontend_run_screen/memcard_init/pad_init are stubs? check what game_main does before game_wait_load_and_enter_race);
+   fix by real code or a boundary impl, re-run rr_game, record the next fault.
+2. Then: vsync/timing (gs_wait_vsync now also polls CD; add 60 Hz pacing), pad_init/pad_poll_all -> rr::platform input.
+3. N3 prep: gs_ot_kick / RR_GsSyncPathZero are the per-frame GS submit points -> read their decomp to define the GS hook.

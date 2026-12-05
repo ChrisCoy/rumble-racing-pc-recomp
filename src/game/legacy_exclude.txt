@@ -8,3 +8,12 @@ engine/graphics/prim/prim_draw.c
 engine/graphics/scene/o3d_part_link_trees.c
 engine/graphics/texture/tex_bank_load.c
 game/track/track_query_ground.c
+engine/platform/cdrom/cdrom_init.c
+engine/platform/cdrom/cdrom_open.c
+engine/platform/cdrom/cdrom_close.c
+engine/platform/cdrom/cdrom_file_size.c
+engine/platform/cdrom/cdrom_read_async.c
+engine/platform/cdrom/cdrom_set_callback.c
+engine/platform/cdrom/cdrom_alloc_slot.c
+engine/platform/cdrom/cdrom_ee_callback.c
+engine/platform/cdrom/cdrom_load_file.c
