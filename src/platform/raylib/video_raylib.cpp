@@ -6,6 +6,8 @@
 #include "rlgl.h"
 
 #include <cmath>
+#include <cstring>
+#include <vector>
 #include <unordered_map>
 
 namespace rr::platform {
@@ -66,6 +68,8 @@ struct Video::Impl {
     Camera3D cam{};
     std::unordered_map<uint32_t, Texture2D> textures;
     std::unordered_map<uint32_t, RenderTexture2D> targets;
+    std::unordered_map<uint32_t, std::vector<Mesh>> meshes;
+    Material mat{};
 };
 
 namespace {
@@ -107,6 +111,8 @@ bool Video::init(const VideoConfig& cfg) {
     impl_->loc_fogon = GetShaderLocation(impl_->base, "fogOn");
     impl_->loc_fogcol = GetShaderLocation(impl_->base, "fogColor");
     impl_->loc_fogrange = GetShaderLocation(impl_->base, "fogRange");
+    impl_->mat = LoadMaterialDefault();
+    impl_->mat.shader = impl_->base;
     impl_->ready = true;
     return true;
 }
@@ -117,6 +123,8 @@ void Video::shutdown() {
     }
     for (auto& [id, t] : impl_->textures) UnloadTexture(t);
     for (auto& [id, r] : impl_->targets) UnloadRenderTexture(r);
+    for (auto& [id, ms] : impl_->meshes) for (auto& m : ms) UnloadMesh(m);
+    impl_->meshes.clear();
     impl_->textures.clear();
     impl_->targets.clear();
     UnloadShader(impl_->base);
@@ -194,6 +202,123 @@ void Video::draw_texture_2d(TextureHandle t, float x, float y, float w, float h,
 
 void Video::set_render_state(const RenderState& rs) { impl_->rs = rs; }
 const RenderState& Video::render_state() const { return impl_->rs; }
+
+MeshHandle Video::create_mesh(const MeshVertex* v, size_t nv, const uint32_t* idx, size_t ni) {
+    // raylib meshes use 16-bit indices: split the triangle list into chunks of <= 65535 unique vertices.
+    std::vector<Mesh> parts;
+    std::vector<uint32_t> remap(nv, 0xFFFFFFFFu);
+    std::vector<uint32_t> used;
+    std::vector<unsigned short> tri;
+    auto flush = [&]() {
+        if (tri.empty()) return;
+        Mesh m{};
+        m.vertexCount = static_cast<int>(used.size());
+        m.triangleCount = static_cast<int>(tri.size() / 3);
+        m.vertices = static_cast<float*>(MemAlloc(static_cast<unsigned>(used.size() * 3 * sizeof(float))));
+        m.texcoords = static_cast<float*>(MemAlloc(static_cast<unsigned>(used.size() * 2 * sizeof(float))));
+        m.colors = static_cast<unsigned char*>(MemAlloc(static_cast<unsigned>(used.size() * 4)));
+        m.indices = static_cast<unsigned short*>(MemAlloc(static_cast<unsigned>(tri.size() * sizeof(unsigned short))));
+        for (size_t i = 0; i < used.size(); ++i) {
+            const MeshVertex& s = v[used[i]];
+            m.vertices[i * 3 + 0] = s.x; m.vertices[i * 3 + 1] = s.y; m.vertices[i * 3 + 2] = s.z;
+            m.texcoords[i * 2 + 0] = s.u; m.texcoords[i * 2 + 1] = s.v;
+            m.colors[i * 4 + 0] = s.r; m.colors[i * 4 + 1] = s.g; m.colors[i * 4 + 2] = s.b; m.colors[i * 4 + 3] = s.a;
+        }
+        std::memcpy(m.indices, tri.data(), tri.size() * sizeof(unsigned short));
+        UploadMesh(&m, false);
+        parts.push_back(m);
+        for (uint32_t u : used) remap[u] = 0xFFFFFFFFu;
+        used.clear();
+        tri.clear();
+    };
+    for (size_t i = 0; i + 2 < ni; i += 3) {
+        if (used.size() + 3 > 65535) flush();
+        for (size_t k = 0; k < 3; ++k) {
+            const uint32_t src = idx[i + k];
+            if (src >= nv) continue;
+            if (remap[src] == 0xFFFFFFFFu) {
+                remap[src] = static_cast<uint32_t>(used.size());
+                used.push_back(src);
+            }
+            tri.push_back(static_cast<unsigned short>(remap[src]));
+        }
+    }
+    flush();
+    const uint32_t id = impl_->next_id++;
+    impl_->meshes[id] = std::move(parts);
+    return {id};
+}
+
+void Video::destroy_mesh(MeshHandle h) {
+    if (auto it = impl_->meshes.find(h.id); it != impl_->meshes.end()) {
+        for (auto& m : it->second) UnloadMesh(m);
+        impl_->meshes.erase(it);
+    }
+}
+
+bool Video::save_screenshot(const char* path) {
+    Image img = LoadImageFromScreen();
+    // High-DPI / hidden windows can give a larger framebuffer than the logical window: keep the drawn part.
+    if (img.width > GetScreenWidth() && img.height > GetScreenHeight()) {
+        ImageCrop(&img, Rectangle{0, static_cast<float>(img.height - GetScreenHeight()),
+                                  static_cast<float>(GetScreenWidth()), static_cast<float>(GetScreenHeight())});
+    }
+    const bool ok = ExportImage(img, path);
+    UnloadImage(img);
+    return ok;
+}
+
+void Video::begin_3d(const Camera3& c) {
+    Camera3D cam{};
+    cam.position = {c.pos[0], c.pos[1], c.pos[2]};
+    cam.target = {c.target[0], c.target[1], c.target[2]};
+    cam.up = {0.0f, 1.0f, 0.0f};
+    cam.fovy = c.fov_deg;
+    cam.projection = CAMERA_PERSPECTIVE;
+    rlSetClipPlanes(c.near_plane, c.far_plane);
+    BeginMode3D(cam);
+    rlDisableBackfaceCulling(); // the GS draws both sides; strips alternate winding
+}
+
+void Video::end_3d() {
+    EndMode3D();
+    rlEnableBackfaceCulling();
+    rlSetClipPlanes(0.01, 1000.0);
+}
+
+void Video::draw_mesh(MeshHandle h, TextureHandle tex) {
+    auto it = impl_->meshes.find(h.id);
+    if (it == impl_->meshes.end()) return;
+    const RenderState& rs = impl_->rs;
+    Texture2D t{};
+    if (auto ti = impl_->textures.find(tex.id); ti != impl_->textures.end()) {
+        t = ti->second;
+    } else {
+        t.id = rlGetTextureIdDefault();
+        t.width = t.height = 1;
+        t.mipmaps = 1;
+        t.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+    }
+    impl_->mat.maps[MATERIAL_MAP_DIFFUSE].texture = t;
+    const int amode = static_cast<int>(rs.alpha_test);
+    const int fogon = rs.fog ? 1 : 0;
+    const float fc[4] = {rs.fog_color.r / 255.f, rs.fog_color.g / 255.f, rs.fog_color.b / 255.f, 1.f};
+    const float fr[2] = {rs.fog_near, rs.fog_far};
+    SetShaderValue(impl_->base, impl_->loc_scale, &rs.color_scale, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(impl_->base, impl_->loc_amode, &amode, SHADER_UNIFORM_INT);
+    SetShaderValue(impl_->base, impl_->loc_aref, &rs.alpha_ref, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(impl_->base, impl_->loc_fogon, &fogon, SHADER_UNIFORM_INT);
+    SetShaderValue(impl_->base, impl_->loc_fogcol, fc, SHADER_UNIFORM_VEC4);
+    SetShaderValue(impl_->base, impl_->loc_fogrange, fr, SHADER_UNIFORM_VEC2);
+    switch (rs.blend) {
+        case BlendMode::Opaque:   break;
+        case BlendMode::Alpha:    BeginBlendMode(BLEND_ALPHA); break;
+        case BlendMode::Additive: BeginBlendMode(BLEND_ADDITIVE); break;
+        case BlendMode::Multiply: BeginBlendMode(BLEND_MULTIPLIED); break;
+    }
+    for (const Mesh& m : it->second) DrawMesh(m, impl_->mat, Matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1});
+    if (rs.blend != BlendMode::Opaque) EndBlendMode();
+}
 
 void Video::draw_debug_cube(float angle_rad) {
     const float a = angle_rad;

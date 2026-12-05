@@ -1,4 +1,5 @@
 #include "rr/engine/graphics/txf.h"
+#include "rr/engine/graphics/viewer.h"
 #include "rr/engine/resource/chunk_file.h"
 #include "rr/engine/util/png_writer.h"
 #include "rr/platform/audio.h"
@@ -39,7 +40,7 @@ int main(int argc, char** argv) {
     bool demo = false;
     int demo_frames = -1; // unlimited
     bool hidden = false;
-    std::string dump_chunks, dump_txf, dump_out = "txf_out";
+    std::string screenshot, viewer_path, dump_chunks, dump_txf, dump_out = "txf_out";
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
         if (arg == "--disc-dir" && i + 1 < argc) {
@@ -54,6 +55,10 @@ int main(int argc, char** argv) {
             dump_txf = argv[++i];
         } else if (arg == "--out" && i + 1 < argc) {
             dump_out = argv[++i];
+        } else if (arg == "--screenshot" && i + 1 < argc) {
+            screenshot = argv[++i];
+        } else if (arg == "--viewer" && i + 1 < argc) {
+            viewer_path = argv[++i];
         } else if (arg == "--hidden") {
             hidden = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -100,6 +105,14 @@ int main(int argc, char** argv) {
         }
         for (const auto& w : cf.warnings) std::cout << "  WARN " << w << "\n";
         return 0;
+    }
+
+    if (!viewer_path.empty()) {
+        rr::engine::ViewerOptions vo;
+        vo.hidden = hidden;
+        vo.max_frames = demo_frames;
+        vo.screenshot = screenshot.empty() ? nullptr : screenshot.c_str();
+        return rr::engine::run_viewer(fs, viewer_path.c_str(), vo);
     }
 
     if (!dump_txf.empty()) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace rr::platform {
@@ -16,6 +17,22 @@ struct VideoConfig {
 // Opaque handles: no third-party (Raylib) types ever cross this boundary.
 struct TextureHandle      { uint32_t id = 0; };
 struct RenderTargetHandle { uint32_t id = 0; };
+
+struct MeshHandle { uint32_t id = 0; };
+
+struct MeshVertex {
+    float   x = 0, y = 0, z = 0;
+    float   u = 0, v = 0;
+    uint8_t r = 255, g = 255, b = 255, a = 255; // already in 0..255 display scale
+};
+
+struct Camera3 {
+    float pos[3]    = {0, 5, 10};
+    float target[3] = {0, 0, 0};
+    float fov_deg   = 60.0f;
+    float near_plane = 0.1f;
+    float far_plane  = 3000.0f;
+};
 
 struct Color8 { uint8_t r = 255, g = 255, b = 255, a = 255; };
 
@@ -67,12 +84,22 @@ public:
     void draw_quad_2d(float x, float y, float w, float h, Color8 c);
     void draw_texture_2d(TextureHandle t, float x, float y, float w, float h, Color8 tint = {});
 
+    // Static triangle-list meshes (any vertex count) + 3D pass. Drawing uses the current RenderState.
+    MeshHandle create_mesh(const MeshVertex* v, size_t vertex_count, const uint32_t* indices, size_t index_count);
+    void       destroy_mesh(MeshHandle m);
+    void       begin_3d(const Camera3& cam);
+    void       end_3d();
+    void       draw_mesh(MeshHandle m, TextureHandle tex = {}); // tex.id == 0 -> untextured (white)
+
     // GS-style state (blend / alpha test / fog / colour scale) for subsequent 3D draws.
     void set_render_state(const RenderState& rs);
     const RenderState& render_state() const;
 
     // 3D debug (M0 test scene). Real mesh API arrives in M1.
     void draw_debug_cube(float angle_rad);
+
+    // Save the current backbuffer as a PNG (call before end_frame()). Returns false if unsupported.
+    bool save_screenshot(const char* path);
 
     uint32_t width() const;
     uint32_t height() const;

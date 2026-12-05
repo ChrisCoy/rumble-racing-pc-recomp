@@ -57,4 +57,21 @@ ControllerState Input::poll(uint32_t player_index) const {
     return s;
 }
 
+DebugFly Input::poll_debug_fly() const {
+    DebugFly f;
+    if (!IsWindowReady()) {
+        return f;
+    }
+    f.move_forward = (IsKeyDown(KEY_W) ? 1.0f : 0.0f) - (IsKeyDown(KEY_S) ? 1.0f : 0.0f);
+    f.move_right = (IsKeyDown(KEY_D) ? 1.0f : 0.0f) - (IsKeyDown(KEY_A) ? 1.0f : 0.0f);
+    f.move_up = (IsKeyDown(KEY_E) ? 1.0f : 0.0f) - (IsKeyDown(KEY_Q) ? 1.0f : 0.0f);
+    f.boost = IsKeyDown(KEY_LEFT_SHIFT);
+    if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+        const Vector2 d = GetMouseDelta();
+        f.look_dx = d.x;
+        f.look_dy = d.y;
+    }
+    return f;
+}
+
 } // namespace rr::platform

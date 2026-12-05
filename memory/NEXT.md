@@ -7,13 +7,13 @@
 **M1 — Asset pipeline & 3D viewer** — chunk container parser done; texture decoder next.
 
 ## Last step
-- `obf` parser done: `include/rr/engine/graphics/obf.h`, `src/engine/graphics/scene/obf.cpp`, `tests/test_obf.cpp` (SE1 obf param 1 = 738 nodes, 249,025 verts). Geometry = VIF stream in each node's item block: per batch STMASK+UNPACK V3-32 (xyz), STMASK+UNPACK V2-32 (st), UNPACK V4-8 (rgba, 0x80=1.0); each batch = ONE TRIANGLE STRIP. Items = 0x40-byte material (key@0, texture_ref@0x10 (slot offset), prmode@0x20 0x10 TME/0x40 ABE) followed by its geometry up to the next item.
-- Prototype scripts live in the session scratchpad (rr_ex.py, obf_try.py) — not in repo.
+- Viewer works: `build-ninjaumble_racing_pc.exe --disc-dir ps2gamefiles\extracted --viewer DATA/LOCSE/SE1.TRK` (add `--hidden --demo-frames 10 --screenshot out.png` for a headless capture I can read). New platform API: `Video::create_mesh/draw_mesh/begin_3d/end_3d/save_screenshot`, `Input::poll_debug_fly`. `src/engine/graphics/viewer.cpp` groups obf items by (texture slot, key, ABE), strips -> tri lists, colours x2.
+- Screenshot shows textured track (roads/fields/terrain). Artifacts: a big translucent grey band across the view + brown haze at the top.
 
 ## Next step
-1. Viewer: extend `rr::platform::Video` with a mesh API (create/destroy mesh from interleaved verts + per-strip index ranges, draw with TextureHandle + RenderState, camera set) in `video.h` + raylib/null backends; write `src/engine/graphics/model_view.cpp` mapping ObfItem(texture_ref, key) -> txf texture (slot: `txf ` chunk `param` + base; bank texture id == key) and a free-fly camera; CLI `--viewer <game path>` (TRK: load txf + obf param 1/2 + o3d). Colours x2 (0x80 == 1.0). Alpha blend from prmode&0x40; alpha test likely needed for foliage.
-2. `o3d`/`o3da` container walker (Gmd/Obf/Part/ExpF; tree at chunk+0x10 'OBF ' magic).
-3. Later: `txf2`, chunk load-condition scripts (`has_condition`), `gmd ` track data (M3).
+1. Investigate the grey band / haze: dump which material group / node it is (likely sky dome / horizon / fog sheets; maybe needs alpha blend ordering, depth-write off, or its texture key is unresolved: 2 of 83 textures unresolved). Add a `--cam x y z yaw pitch` flag to the viewer for reproducible shots; check sign text is not mirrored (x-flip?).
+2. `o3d`/`o3da` container walker (Gmd/Obf/Part/ExpF) so props/cars show in the viewer (o3d nodes may carry transforms).
+3. Then M1 done criteria (car + SE1.TRK textured, transparency) -> M3 (rr_compat arena + physics) per fast path. Later: `txf2`, chunk load-condition scripts, `gmd ` track data.
 
 ## Open questions / blockers
 - None.

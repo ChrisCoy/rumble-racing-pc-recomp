@@ -10,3 +10,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M1 | EA chunk-stream parser + faithful LZ port, --dump-chunks, unit test; all 16 .TRK parse (4.4k resources). | (this commit) | txf decoder
 2026-12-05 | M1 | txf decoder (T4/T8/CT32/CT16/CT24, CLUT swizzle, TEXA) + PNG writer + --dump-txf; all 16 TRK decode, visually verified. | (this commit) | obf/o3d parsers
 2026-12-05 | M1 | obf tree parser with VIF-strip geometry (738 nodes/249k verts SE1), test; top-down plot confirmed track shape. | (this commit) | viewer (mesh API + --viewer)
+2026-12-05 | M1 | mesh API + --viewer + --screenshot; SE1.TRK renders textured natively (screenshot verified). Artifact: grey band/haze. | (this commit) | investigate artifact, o3d walker
