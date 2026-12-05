@@ -303,22 +303,36 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
     rs.alpha_ref = 0.02f;
 
     // Replay feed (RR_VIEW_DUMP): rows of frame,cam xyz,car xyz.
+    // The file is tailed every frame, so a still-running `rr_legacy_exp --race` (RR_VIEW_DUMP) feeds it live.
     std::vector<std::array<float, 6>> replay;
-    if (opt.replay) {
-        std::ifstream rf(opt.replay);
-        std::string line;
-        while (std::getline(rf, line)) {
+    std::ifstream rf;
+    std::string rpartial;
+    auto pump_replay = [&]() {
+        if (!rf.is_open()) return;
+        rf.clear();
+        std::string chunk;
+        char buf[4096];
+        while (rf.read(buf, sizeof buf), rf.gcount() > 0) chunk.append(buf, size_t(rf.gcount()));
+        rpartial += chunk;
+        size_t nl;
+        while ((nl = rpartial.find('\n')) != std::string::npos) {
+            const std::string line = rpartial.substr(0, nl);
+            rpartial.erase(0, nl + 1);
             float fr, a[6];
             if (std::sscanf(line.c_str(), "%f,%f,%f,%f,%f,%f,%f", &fr, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 7)
                 replay.push_back({a[0], a[1], a[2], a[3], a[4], a[5]});
         }
+    };
+    if (opt.replay) {
+        rf.open(opt.replay, std::ios::binary);
+        pump_replay();
         std::cout << "[viewer] replay " << replay.size() << " frames from " << opt.replay << "\n";
     }
     rr::platform::MeshHandle car_mesh{};
     std::vector<rr::platform::MeshVertex> car_base_v;
     std::vector<uint32_t> car_idx;
     float car_heading = 0.0f;
-    if (!replay.empty()) {
+    if (rf.is_open()) {
         const float hx = 0.9f, hy = 0.5f, hz = 2.0f;
         std::vector<rr::platform::MeshVertex> bv;
         std::vector<uint32_t> bi;
@@ -350,6 +364,7 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
         const double now = rr::platform::time_now_seconds();
         const float dt = float(std::min(0.1, now - last));
         last = now;
+        pump_replay();
         const auto f = input.poll_debug_fly();
         yaw += f.look_dx * 0.003f;
         pitch = std::clamp(pitch - f.look_dy * 0.003f, -1.55f, 1.55f);

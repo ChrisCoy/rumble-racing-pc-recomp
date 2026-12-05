@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 29)
+# NEXT (updated 2026-12-05, iter 30)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -30,5 +30,6 @@
 16. DONE (iter 26): with RR_AUTO_STEER, --race logs `[exp] roaddist f=N node=i dist=d` every 100f (XZ dist car -> track_ai_find_nearest_node). 2500f: dist 0.5-4.6 (never diverges), so the car stays near the AI line; the 'off-road' screenshot look is likely road-width/marker scale, not a drift. Road half-width unknown.
 17. DONE (iter 27): --race with RR_AUTO_STEER asserts max roaddist <= RR_ROAD_MAX (default 10); RR_FRAMES=2500 max=4.60 passes; 8/8 ctest (ctest itself does not run auto-steer).
 18. DONE (iter 29): ctest `rr_legacy_autosteer` (--race, RR_AUTO_STEER=1, RR_FRAMES=2500; registered only if ps2gamefiles/extracted/SLUS_201.74 exists at configure); 9/9 ctest.
-NEXT: live-sim-in-viewer (32-bit link of exp into viewer), or real oracle compare of car trajectory (item 3).
+19. PARTIAL (iter 30): viewer --replay now TAILS the CSV every frame (pump_replay in viewer.cpp), so `rr_legacy_exp --race` with RR_VIEW_DUMP can feed a viewer running concurrently (poor-man's live sim). Static replay re-verified (1500 rows); true concurrent run NOT verified (sim finished before the viewer loaded; try RR_FRAMES=20000 + non-hidden viewer, human look).
+NEXT: true in-process live sim (32-bit link of exp into viewer) or concurrent-tail visual check, (32-bit link of exp into viewer), or real oracle compare of car trajectory (item 3).
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).
