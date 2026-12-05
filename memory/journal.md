@@ -37,3 +37,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | --race runs 600 frames (RR_FRAMES), RR_STEER hook; throttle-only stable; seeded 1F2804/08 masks stall car (not steer?). | (this commit) | identify steer mask slots
 2026-12-05 | M3 | steer masks 1F2804/08 confirmed from source; --race prints rot rows; car yaws ~180deg even w/o steer (open). | (this commit) | explain unsteered yaw / oracle compare
 2026-12-05 | M3 | unsteered 'yaw' was spawn-matrix artifact; --race asserts heading matches travel (cos 0.999). | (this commit) | steering test / oracle compare
+2026-12-05 | M3 | steering verified: RR_STEER masks set f38=-+1, heading rotates, assert added; full-lock slows car (plausible). | (this commit) | oracle compare / VU0 lqc2 C equivalents

@@ -414,6 +414,10 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "[exp] heading vs travel cos=%.3f\n", cosA);
                 if (!std::getenv("RR_NO_THROTTLE") && !std::getenv("RR_STEER") && cosA < 0.9f) { std::fprintf(stderr, "[exp] FAIL: heading disagrees with travel\n"); g_result = 1; }
             }
+            if (std::getenv("RR_STEER")) { // held steer button must drive the steer scalar to +-1
+                const uint32_t se = *rr::compat::ptr<uint32_t>(car + 0xEC);
+                if (!se || std::fabs(*rr::compat::ptr<float>(se + 0x38)) < 0.5f) { std::fprintf(stderr, "[exp] FAIL: steer mask did not set f38\n"); g_result = 1; }
+            }
             std::fprintf(stderr, "[exp] car moved dx=%.3f dz=%.3f\n", m[16] - p0[0], m[18] - p0[2]);
             std::fprintf(stderr, "[exp] car stepped 120 frames: %s\n", finite ? "finite" : "NaN/inf");
         }
