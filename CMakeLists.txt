@@ -162,7 +162,8 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         # absolute D_XXXXXXXX data symbols + stubs for not-yet-ported functions.
         add_library(rr_legacy_support OBJECT
             src/game/generated/legacy_absyms.s
-            src/game/generated/legacy_stubs.c)
+            src/game/generated/legacy_stubs.c
+            src/game/generated/legacy_fntable.c)
         target_compile_options(rr_legacy_support PRIVATE -w)
         # Executables that link the legacy code must sit below 2 GB at a fixed address (0x40000000, clear of the arena and hardware windows) so RIP-relative
         # references to the identity-mapped PS2 addresses (0x00100000..) reach them. HEVA keeps Windows

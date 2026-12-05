@@ -73,6 +73,12 @@ void rr_fn_clear(void); // tests
 void* rr_arena_malloc(unsigned size);
 void rr_arena_free(void* p);
 
+// Function-pointer values stored in legacy memory are 32-bit: host function addresses (the legacy exe sits below
+// 4 GB) pass through unchanged; PS2 code addresses (0x00100000..0x0024B000, e.g. from retail .data tables) are mapped
+// through a table registered by the generated legacy_fntable.c (address from symbols/function_map.csv).
+void rr_fn_register_ps2(unsigned addr, void* fn);
+void* rr_fn_resolve(uint32_t value);
+
 // Called by generated stubs of legacy functions that are not ported yet (see tools/gen_link_support.py).
 void rr_stub_hit(const char* name);
 // Number of distinct stubs hit so far; `names` (optional) receives up to `max` names.

@@ -353,6 +353,10 @@
 .set D_001F08DC, 0x001F08DC
 .globl D_001F0F10
 .set D_001F0F10, 0x001F0F10
+.globl D_001F0FF8
+.set D_001F0FF8, 0x001F0FF8
+.globl D_001F0FFC
+.set D_001F0FFC, 0x001F0FFC
 .globl D_001F1000
 .set D_001F1000, 0x001F1000
 .globl D_001F1010
@@ -361,6 +365,8 @@
 .set D_001F1B84, 0x001F1B84
 .globl D_001F1B88
 .set D_001F1B88, 0x001F1B88
+.globl D_001F1B90
+.set D_001F1B90, 0x001F1B90
 .globl D_001F1B98
 .set D_001F1B98, 0x001F1B98
 .globl D_001F1BA0
@@ -719,8 +725,12 @@
 .set D_FFFFEA9C, 0x001F018C
 .globl D_FFFFEAA0
 .set D_FFFFEAA0, 0x001F0190
+.globl D_FFFFF908
+.set D_FFFFF908, 0x001F0FF8
 .globl D_ffffeaa0
 .set D_ffffeaa0, 0x001F0190
+.globl D_fffff908
+.set D_fffff908, 0x001F0FF8
 .globl g_camera
 .set g_camera, 0x001F1AA0
 .globl g_gs_vram_texture_allocs

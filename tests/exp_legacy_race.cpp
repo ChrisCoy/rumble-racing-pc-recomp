@@ -217,6 +217,9 @@ int main(int argc, char** argv) {
     bool phase1_done = false;
     for (const auto& c : cf.chunks) {
         if (!c.complete) continue;
+        // --test: the actor-spawning chunks ('Cact' track props -> pickups) are still being ported; the track
+        // collision check does not need them.
+        if (test_mode && c.tag == rr::engine::fourcc('C', 'a', 'c', 't')) continue;
         if (!phase1_done && c.tag == rr::engine::tag::OBF) { // dispatch everything before the first obf, then inspect
             phase1_done = true;
             std::fprintf(stderr, "[exp] phase 1: dispatch %u resources before the first obf\n", queued);

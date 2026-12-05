@@ -9,17 +9,11 @@ rr_u64 RR_HandleSfn(void) { rr_stub_hit("RR_HandleSfn"); return 0; }
 rr_u64 RR_HandleTxtR(void) { rr_stub_hit("RR_HandleTxtR"); return 0; }
 rr_u64 actor_align_to_ground(void) { rr_stub_hit("actor_align_to_ground"); return 0; }
 rr_u64 actor_base_dispatch(void) { rr_stub_hit("actor_base_dispatch"); return 0; }
-rr_u64 actor_create(void) { rr_stub_hit("actor_create"); return 0; }
-rr_u64 actor_dispatch_damaged(void) { rr_stub_hit("actor_dispatch_damaged"); return 0; }
-rr_u64 actor_grid_collide_bucket(void) { rr_stub_hit("actor_grid_collide_bucket"); return 0; }
-rr_u64 actor_grid_collide_lists(void) { rr_stub_hit("actor_grid_collide_lists"); return 0; }
 rr_u64 actor_hazard_init(void) { rr_stub_hit("actor_hazard_init"); return 0; }
 rr_u64 actor_player_car_init(void) { rr_stub_hit("actor_player_car_init"); return 0; }
-rr_u64 actor_process_inboxes(void) { rr_stub_hit("actor_process_inboxes"); return 0; }
 rr_u64 actor_projectile_init(void) { rr_stub_hit("actor_projectile_init"); return 0; }
 rr_u64 actor_prop_apply_launch_impulse(void) { rr_stub_hit("actor_prop_apply_launch_impulse"); return 0; }
 rr_u64 actor_prop_on_destroy(void) { rr_stub_hit("actor_prop_on_destroy"); return 0; }
-rr_u64 actor_sweep_destroyed(void) { rr_stub_hit("actor_sweep_destroyed"); return 0; }
 rr_u64 ai_update_car_throttle_steer(void) { rr_stub_hit("ai_update_car_throttle_steer"); return 0; }
 rr_u64 ai_update_path_lookahead(void) { rr_stub_hit("ai_update_path_lookahead"); return 0; }
 rr_u64 ai_vehicle_update_path(void) { rr_stub_hit("ai_vehicle_update_path"); return 0; }
@@ -52,7 +46,6 @@ rr_u64 audio_unmute_restore_volumes(void) { rr_stub_hit("audio_unmute_restore_vo
 rr_u64 audio_update(void) { rr_stub_hit("audio_update"); return 0; }
 rr_u64 audio_update_listeners(void) { rr_stub_hit("audio_update_listeners"); return 0; }
 rr_u64 cam_collide_sphere_obb(void) { rr_stub_hit("cam_collide_sphere_obb"); return 0; }
-rr_u64 cam_director_update_slot(void) { rr_stub_hit("cam_director_update_slot"); return 0; }
 rr_u64 cam_hover_reset_pose(void) { rr_stub_hit("cam_hover_reset_pose"); return 0; }
 rr_u64 cam_resolve_world_collision(void) { rr_stub_hit("cam_resolve_world_collision"); return 0; }
 rr_u64 cam_rig_reset(void) { rr_stub_hit("cam_rig_reset"); return 0; }
@@ -68,7 +61,6 @@ rr_u64 car_on_stunt_land(void) { rr_stub_hit("car_on_stunt_land"); return 0; }
 rr_u64 car_powerup_launch_object(void) { rr_stub_hit("car_powerup_launch_object"); return 0; }
 rr_u64 car_powerup_trigger_fx(void) { rr_stub_hit("car_powerup_trigger_fx"); return 0; }
 rr_u64 car_respawn_at_node(void) { rr_stub_hit("car_respawn_at_node"); return 0; }
-rr_u64 car_submit_visual_mesh(void) { rr_stub_hit("car_submit_visual_mesh"); return 0; }
 rr_u64 car_update_chassis_physics(void) { rr_stub_hit("car_update_chassis_physics"); return 0; }
 rr_u64 car_update_wheel_offset_ramp(void) { rr_stub_hit("car_update_wheel_offset_ramp"); return 0; }
 rr_u64 cdrom_close(void) { rr_stub_hit("cdrom_close"); return 0; }
@@ -107,6 +99,7 @@ rr_u64 func_001817D0(void) { rr_stub_hit("func_001817D0"); return 0; }
 rr_u64 func_001CB780(void) { rr_stub_hit("func_001CB780"); return 0; }
 rr_u64 fx_bind_default_tex_bank(void) { rr_stub_hit("fx_bind_default_tex_bank"); return 0; }
 rr_u64 fx_burst_spawn(void) { rr_stub_hit("fx_burst_spawn"); return 0; }
+rr_u64 fx_emit_collision_sparks(void) { rr_stub_hit("fx_emit_collision_sparks"); return 0; }
 rr_u64 fx_emitter_desc_init_burst(void) { rr_stub_hit("fx_emitter_desc_init_burst"); return 0; }
 rr_u64 fx_emitter_desc_init_tire(void) { rr_stub_hit("fx_emitter_desc_init_tire"); return 0; }
 rr_u64 fx_emitter_desc_init_trail(void) { rr_stub_hit("fx_emitter_desc_init_trail"); return 0; }
@@ -226,10 +219,9 @@ rr_u64 particle_sys_render(void) { rr_stub_hit("particle_sys_render"); return 0;
 rr_u64 particle_sys_shutdown(void) { rr_stub_hit("particle_sys_shutdown"); return 0; }
 rr_u64 phys_body_destroy(void) { rr_stub_hit("phys_body_destroy"); return 0; }
 rr_u64 phys_body_integrate_forces(void) { rr_stub_hit("phys_body_integrate_forces"); return 0; }
-rr_u64 phys_body_reset_pose(void) { rr_stub_hit("phys_body_reset_pose"); return 0; }
 rr_u64 phys_box_average_ground_contacts(void) { rr_stub_hit("phys_box_average_ground_contacts"); return 0; }
+rr_u64 phys_broadphase_check_body(void) { rr_stub_hit("phys_broadphase_check_body"); return 0; }
 rr_u64 phys_collide_sphere_sphere(void) { rr_stub_hit("phys_collide_sphere_sphere"); return 0; }
-rr_u64 phys_collider_step(void) { rr_stub_hit("phys_collider_step"); return 0; }
 rr_u64 phys_pairs_solve_all(void) { rr_stub_hit("phys_pairs_solve_all"); return 0; }
 rr_u64 phys_resolve_body_pair_impulse(void) { rr_stub_hit("phys_resolve_body_pair_impulse"); return 0; }
 rr_u64 phys_solve_wall_contacts(void) { rr_stub_hit("phys_solve_wall_contacts"); return 0; }

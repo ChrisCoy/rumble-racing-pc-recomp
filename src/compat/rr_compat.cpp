@@ -325,3 +325,26 @@ void rr_arena_free(void* p) {
 }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Function-pointer resolution
+// ---------------------------------------------------------------------------------------------
+namespace {
+std::unordered_map<unsigned, void*>& ps2_fn_table() {
+    static std::unordered_map<unsigned, void*> t;
+    return t;
+}
+} // namespace
+
+extern "C" {
+void rr_fn_register_ps2(unsigned addr, void* fn) { ps2_fn_table()[addr] = fn; }
+
+void* rr_fn_resolve(uint32_t v) {
+    if (v >= 0x00100000u && v < 0x0024B000u) { // a PS2 code address
+        auto it = ps2_fn_table().find(v);
+        if (it != ps2_fn_table().end()) return it->second;
+        std::fprintf(stderr, "[rr] unresolved PS2 function pointer 0x%08x\n", v);
+        return nullptr;
+    }
+    return reinterpret_cast<void*>(uintptr_t(v)); // host function address (fits in 32 bits by construction)
+}
+}

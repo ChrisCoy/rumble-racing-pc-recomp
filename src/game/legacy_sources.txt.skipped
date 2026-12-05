@@ -1,16 +1,11 @@
 game/physics/phys_body_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/physics/phys_body_integrate_forces.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_body_reset_pose.c: called object is not a function or function pointer
 game/physics/phys_box_average_ground_contacts.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/physics/phys_broadphase_check_body.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/physics/phys_collide_sphere_sphere.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/physics/phys_collider_step.c: called object is not a function or function pointer
 game/physics/phys_pairs_solve_all.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/physics/phys_resolve_body_pair_impulse.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/physics/phys_solve_wall_contacts.c: ?
-game/physics/phys_world_reset.c: called object is not a function or function pointer
-game/physics/phys_world_shutdown.c: called object is not a function or function pointer
-game/physics/phys_world_step.c: called object is not a function or function pointer
 engine/math/frustum_test_sphere.c: output constraint 0 must specify a single register
 engine/math/frustum_test_sphere_world.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/math/math_euler_to_matrix.c: ?
@@ -34,11 +29,9 @@ game/car/car_powerup_launch_object.c: subscripted value is neither array nor poi
 game/car/car_powerup_trigger_fx.c: lvalue required as unary '&' operand
 game/car/car_respawn_at_node.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/car/car_set_meshes_flag_24.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/car/car_submit_visual_mesh.c: called object is not a function or function pointer
 game/car/car_update_chassis_physics.c: output constraint 0 must specify a single register
 game/car/car_update_wheel_offset_ramp.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/camera/cam_collide_sphere_obb.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/camera/cam_director_update_slot.c: called object is not a function or function pointer
 game/camera/cam_hover_reset_pose.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/camera/cam_queue_gif_clear_tag.c: ?
 game/camera/cam_resolve_world_collision.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
@@ -47,20 +40,13 @@ game/camera/cam_target_rig_update.c: invalid type argument of '->' (have 'u32' {
 engine/core/timer_init.c: ?
 game/actor/actor_align_to_ground.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_base_dispatch.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_create.c: called object is not a function or function pointer
-game/actor/actor_dispatch_damaged.c: called object is not a function or function pointer
 game/actor/actor_get_property.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_grid_collide_bucket.c: called object is not a function or function pointer
-game/actor/actor_grid_collide_lists.c: called object is not a function or function pointer
 game/actor/actor_hazard_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_player_car_init.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_process_inboxes.c: called object is not a function or function pointer
 game/actor/actor_projectile_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_prop_apply_launch_impulse.c: static assertion failed: "f8"
 game/actor/actor_prop_on_destroy.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/actor/actor_prop_trigger_explosion.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
-game/actor/actor_query_by_tag.c: called object is not a function or function pointer
-game/actor/actor_sweep_destroyed.c: called object is not a function or function pointer
 game/actor/spawner_send_cmd_by_id.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/race_calc_progress_delta.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/race/race_check_pause_and_finish.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
@@ -75,7 +61,7 @@ game/ai/ai_update_path_lookahead.c: subscripted value is neither array nor point
 game/ai/ai_vehicle_follow_path.c: subscripted value is neither array nor pointer nor vector
 game/ai/ai_vehicle_update_path.c: subscripted value is neither array nor pointer nor vector
 engine/resource/RR_HandleTxtR.c: subscripted value is neither array nor pointer nor vector
-engine/resource/res_remove.c: called object is not a function or function pointer
+engine/resource/res_remove.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 engine/graphics/texture/tex_bank_load.c: excluded (legacy_exclude.txt)
 engine/graphics/scene/env_rt_sys_init.c: lvalue required as unary '&' operand
 engine/graphics/scene/o3d_part_link_trees.c: excluded (legacy_exclude.txt)

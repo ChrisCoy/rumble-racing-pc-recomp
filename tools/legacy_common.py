@@ -444,7 +444,7 @@ def _match_brace(s, i):
     return -1
 
 
-def _rewrite_slot_accesses(text, name, pointee):
+def _rewrite_slot_accesses(text, name, pointee, is_fn=False):
     """text uses `name` as a pointer to 4-byte slots: rewrite name[i] and *name accesses."""
     pat = re.compile(r"(?<![\w.>])" + re.escape(name) + r"\s*\[|(?<![\w.>])\*\s*" + re.escape(name) + r"\b(?!\s*\[)|(?<![\w.>])\*\s*" + re.escape(name) + r"\s*(?=\[)")
     out = []
@@ -483,7 +483,7 @@ def _rewrite_slot_accesses(text, name, pointee):
         if k >= 0 and text[k] == "&" and _is_unary_prefix(text, k):
             continue
         slot = "%s[%s]" % (name, idx_expr)
-        rd = "((%s)(uintptr_t)%s)" % (pointee, slot)
+        rd = ("((%s)rr_fn_resolve(%s))" % (pointee, slot)) if is_fn else ("((%s)(uintptr_t)%s)" % (pointee, slot))
         j = acc_end
         while j < len(text) and text[j] in " \t":
             j += 1
@@ -528,6 +528,19 @@ def _fix_one_function(fn):
     fn = decl2.sub(sub2, fn)
     for name, pointee in names2.items():
         fn = _rewrite_slot_accesses(fn, name, pointee)
+    # (a') `FnTypedef *name`: pointer to a function-pointer slot (4 bytes on the PS2)
+    tds = fn_typedef_names()
+    if tds:
+        decl_fn = re.compile(r"(?<![\w*])(%s)\s*\*\s*(\w+)\b(?=\s*[=;,)\[])" % "|".join(sorted(tds)))
+        names_fn = {}
+
+        def sub_fn(m):
+            names_fn[m.group(2)] = m.group(1)
+            return "u32 *%s" % m.group(2)
+
+        fn = decl_fn.sub(sub_fn, fn)
+        for name, td in names_fn.items():
+            fn = _rewrite_slot_accesses(fn, name, td, is_fn=True)
     # (b) single-star locals whose address is taken: `T *q ...; ... &q ...`
     body_start = fn.find("{")
     if body_start > 0:
@@ -672,6 +685,143 @@ def fix_cast_slot_index(text):
 
 
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# Calls through function-pointer struct members. The members were rewritten to u32 (4-byte layout), so
+#     recv->member(args)   ->   ((FnType)rr_fn_resolve(recv->member))(args)
+# FnType is the member's original function-pointer type (inline `R (*name)(args)` or a function-pointer typedef).
+# rr_fn_resolve (rr_compat) maps PS2 code addresses to host functions and passes host addresses (< 4 GB) through.
+# ---------------------------------------------------------------------------------------------------------------
+_FNPTR_DECL = re.compile(r"^\s*(.*?)\(\s*\*\s*(\w+)\s*\)\s*\((.*)\)\s*;")
+_fn_member_cache = None
+
+
+def _collect_fn_members(text, fn_typedefs):
+    """{member_name: cast type} for function-pointer members of struct/union bodies in `text`."""
+    found = {}
+    td_field = re.compile(r"^\s*(%s)\s+(\w+)\s*;" % "|".join(sorted(fn_typedefs))) if fn_typedefs else None
+    stack = []
+    prefix = ""
+    for ln in text.split("\n"):
+        stripped = ln.strip()
+        if stack and stack[-1] == "S" and not stripped.startswith(("typedef", "extern", "static", "#", "//", "/*", "*")):
+            m = _FNPTR_DECL.match(ln)
+            if m and "(" not in m.group(1):
+                found[m.group(2)] = "%s(*)(%s)" % (m.group(1).strip(), m.group(3).strip())
+            elif td_field is not None:
+                m = td_field.match(ln)
+                if m:
+                    found[m.group(2)] = m.group(1)
+        code = re.sub(r"/\*.*?\*/", "", ln)
+        code = re.sub(r"//.*", "", code)
+        for ch in code:
+            if ch == "{":
+                stack.append("S" if _STRUCT_OPEN.search(prefix) else "O")
+                prefix = ""
+            elif ch == "}":
+                if stack:
+                    stack.pop()
+                prefix = ""
+            elif ch == ";":
+                prefix = ""
+            else:
+                prefix += ch
+        prefix += " "
+    return found
+
+
+def fn_member_types():
+    """Function-pointer member names of the PS2 headers (cached)."""
+    global _fn_member_cache
+    if _fn_member_cache is None:
+        members = {}
+        tds = fn_typedef_names()
+        inc = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "ps2-decomp", "include")
+        for dp, _, fs in _os.walk(inc):
+            for f in fs:
+                if f.endswith(".h"):
+                    try:
+                        members.update(_collect_fn_members(open(_os.path.join(dp, f), newline="").read().replace("\r\n", "\n"), tds))
+                    except OSError:
+                        pass
+        _fn_member_cache = members
+    return _fn_member_cache
+
+
+def _receiver_start(text, arrow_idx):
+    """Index where the receiver expression ending right before text[arrow_idx] begins (or -1)."""
+    k = arrow_idx - 1
+    while k >= 0 and text[k] in " \t":
+        k -= 1
+    if k < 0:
+        return -1
+    start = k + 1
+    while k >= 0:
+        c = text[k]
+        if c in ")]":
+            close, open_ = c, "(" if c == ")" else "["
+            depth = 0
+            while k >= 0:
+                if text[k] == close:
+                    depth += 1
+                elif text[k] == open_:
+                    depth -= 1
+                    if depth == 0:
+                        break
+                k -= 1
+            if k < 0:
+                return -1
+            start = k
+            k -= 1
+        elif c.isalnum() or c == "_":
+            while k >= 0 and (text[k].isalnum() or text[k] == "_"):
+                k -= 1
+            start = k + 1
+        else:
+            break
+        # continue the chain over '->' or '.'
+        j = k
+        while j >= 0 and text[j] in " \t":
+            j -= 1
+        if j >= 1 and text[j - 1:j + 1] == "->":
+            k = j - 2
+            while k >= 0 and text[k] in " \t":
+                k -= 1
+        elif j >= 0 and text[j] == "." and not (j >= 1 and text[j - 1] == "."):
+            k = j - 1
+            while k >= 0 and text[k] in " \t":
+                k -= 1
+        else:
+            break
+    return start
+
+
+def fix_fn_member_calls(text):
+    members = dict(fn_member_types())
+    members.update(_collect_fn_members(text, fn_typedef_names() | set(m.group(1) for m in _FN_TYPEDEF_DECL.finditer(text))))
+    if not members:
+        return text
+    pat = re.compile(r"(->|\.)\s*(%s)\s*\(" % "|".join(re.escape(n) for n in sorted(members, key=len, reverse=True)))
+    out = []
+    pos = 0
+    for m in pat.finditer(text):
+        if m.start() < pos:
+            continue
+        rs = _receiver_start(text, m.start())
+        if rs < 0 or rs < pos:
+            continue
+        recv = text[rs:m.start()].strip()
+        if not recv:
+            continue
+        name = m.group(2)
+        out.append(text[pos:rs])
+        out.append("((%s)rr_fn_resolve(%s%s%s))(" % (members[name], recv, m.group(1), name))
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+
 # libc heap -> arena-backed allocator (rr_compat): newlib's malloc/free would hand out 64-bit host pointers.
 _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
@@ -680,6 +830,7 @@ _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
 def prep(text):
     """Return the host-compilable version of one decomp source file."""
     text = text.replace("\r\n", "\n")
+    text = fix_fn_member_calls(text)
     text, _ = rewrite_struct_ptr_members(text)
     text = fix_cast_slot_index(text)
     text, macro_decls = ptr_slot_macros(text)

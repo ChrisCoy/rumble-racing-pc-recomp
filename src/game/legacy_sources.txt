@@ -14,6 +14,7 @@ game/physics/phys_body_init_cylinder.c
 game/physics/phys_body_init_sphere.c
 game/physics/phys_body_init_surface_state.c
 game/physics/phys_body_integrate.c
+game/physics/phys_body_reset_pose.c
 game/physics/phys_body_step_box.c
 game/physics/phys_body_step_cylinder.c
 game/physics/phys_body_step_sphere.c
@@ -30,6 +31,7 @@ game/physics/phys_collide_box_sphere.c
 game/physics/phys_collider_base_init.c
 game/physics/phys_collider_destroy.c
 game/physics/phys_collider_query_ground.c
+game/physics/phys_collider_step.c
 game/physics/phys_cyl_collider_create.c
 game/physics/phys_cyl_collider_init.c
 game/physics/phys_cyl_resolve_contacts.c
@@ -57,6 +59,9 @@ game/physics/phys_sphere_test_ground.c
 game/physics/phys_update_surface_height.c
 game/physics/phys_world_clear_flag.c
 game/physics/phys_world_noop.c
+game/physics/phys_world_reset.c
+game/physics/phys_world_shutdown.c
+game/physics/phys_world_step.c
 engine/math/math_angle_diff.c
 engine/math/math_atanf.c
 engine/math/math_build_perspective_mtx.c
@@ -163,6 +168,7 @@ game/car/car_stunt_calc_score.c
 game/car/car_stunt_compress_moves.c
 game/car/car_stunt_push_move.c
 game/car/car_stunt_track_rotations.c
+game/car/car_submit_visual_mesh.c
 game/car/car_suspension_copy_params.c
 game/car/car_suspension_init_springs.c
 game/car/car_suspension_init_wheels.c
@@ -200,6 +206,7 @@ game/camera/cam_director_sys_shutdown.c
 game/camera/cam_director_trigger_finish.c
 game/camera/cam_director_update_all.c
 game/camera/cam_director_update_fx.c
+game/camera/cam_director_update_slot.c
 game/camera/cam_hover_rig_create.c
 game/camera/cam_hover_update.c
 game/camera/cam_orbit_rig_create.c
@@ -310,13 +317,17 @@ game/actor/actor_broadcast_msg.c
 game/actor/actor_car_dispatch.c
 game/actor/actor_class_handler.c
 game/actor/actor_collide_pair.c
+game/actor/actor_create.c
 game/actor/actor_create_flagged.c
 game/actor/actor_create_id.c
 game/actor/actor_destroy.c
 game/actor/actor_dispatch_all.c
+game/actor/actor_dispatch_damaged.c
 game/actor/actor_grid_alloc.c
 game/actor/actor_grid_clear.c
 game/actor/actor_grid_collide_all.c
+game/actor/actor_grid_collide_bucket.c
+game/actor/actor_grid_collide_lists.c
 game/actor/actor_grid_init.c
 game/actor/actor_grid_shutdown.c
 game/actor/actor_hazard_dispatch.c
@@ -336,6 +347,7 @@ game/actor/actor_pickup_on_collect.c
 game/actor/actor_pickup_update.c
 game/actor/actor_pool_alloc.c
 game/actor/actor_pool_free.c
+game/actor/actor_process_inboxes.c
 game/actor/actor_projectile_aim_target.c
 game/actor/actor_projectile_dispatch.c
 game/actor/actor_projectile_setup_phys.c
@@ -344,11 +356,13 @@ game/actor/actor_prop_dispatch.c
 game/actor/actor_prop_init.c
 game/actor/actor_prop_on_broadcast.c
 game/actor/actor_prop_trigger_by_id.c
+game/actor/actor_query_by_tag.c
 game/actor/actor_sector_get_head.c
 game/actor/actor_send_msg.c
 game/actor/actor_snap_to_track.c
 game/actor/actor_static_dispatch.c
 game/actor/actor_static_init.c
+game/actor/actor_sweep_destroyed.c
 game/actor/actor_sys_init.c
 game/actor/actor_sys_shutdown.c
 game/actor/actor_test_bounds_overlap.c
