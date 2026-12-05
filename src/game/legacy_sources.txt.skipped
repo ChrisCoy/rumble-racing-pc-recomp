@@ -28,6 +28,7 @@ game/camera/cam_rig_fixed_update.c: static assertion failed: "Table5B0 size"
 game/camera/cam_rig_update_lookat.c: static assertion failed: "C0"
 game/camera/cam_target_rig_update.c: static assertion failed: "state"
 game/camera/camera_create_actor.c: assignment to 'void (*)(void)' from incompatible pointer type 's32 (*)(u32,  void *, void *, s32)' {aka 'int (*)(unsigned int,  void *, void *, int)'} [-Wincompatible-pointer-types]
+engine/core/heap_free.c: subscripted value is neither array nor pointer nor vector
 engine/core/timer_init.c: ?
 game/actor/actor_apply_damage.c: passing argument 1 of 'phys_pairs_push' makes pointer from integer without a cast [-Wint-conversion]
 game/actor/actor_broadcast_by_group_a.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
@@ -49,3 +50,55 @@ game/race/race_spawn_starting_grid.c: static assertion failed: "pObj"
 game/race/race_update_timing_and_pause.c: initialization of 'struct Entity *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
 game/race/team_marker_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
 game/ai/ai_cnet_set_node_blocked.c: subscripted value is neither array nor pointer nor vector
+engine/resource/RR_HandleCact.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
+engine/resource/RR_HandleCnet.c: static assertion failed: "CnetResNode.handler"
+engine/resource/RR_HandleCsac.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
+engine/resource/res_exists.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/resource/res_find.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/resource/res_find_node.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/resource/res_free_after_find.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/resource/res_list_shutdown.c: assignment to 'ResNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/resource/res_remove.c: called object is not a function or function pointer
+engine/graphics/texture/tex_bank_load.c: static assertion failed: "TexBank"
+engine/graphics/scene/obf_free_tree.c: initialization of 'void *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/scene/obf_node_set_flags.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+engine/graphics/scene/obf_node_set_texturing.c: assignment to 's32 *' {aka 'int *'} from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/scene/scene_cull_views.c: lvalue required as unary '&' operand
+engine/graphics/scene/scene_render_vis_actors.c: assignment to 'SceneView *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/scene/scene_select_view.c: assignment to 'u32' {aka 'unsigned int'} from 'SceneView *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/scene/scene_set_camera_and_lod.c: initialization of 'SceneView *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/scene/scene_views_init.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/scene/scene_vis_draw_sectors.c: register name not specified for 'r_s0'
+engine/graphics/renderer/render_item_alloc.c: initialization of 'u8 *' {aka 'unsigned char *'} from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/renderer/render_item_pool_reset.c: assignment to 'u8 *' {aka 'unsigned char *'} from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/renderer/render_item_pool_sys_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+engine/graphics/renderer/render_obj_init.c: static assertion failed: "8a"
+engine/graphics/prim/prim_alloc_dma_pool.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/prim/prim_draw.c: subscripted value is neither array nor pointer nor vector
+engine/graphics/prim/prim_init.c: assignment to 'u32' {aka 'unsigned int'} from 'void *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_ot_init_layer_tags.c: assignment to 'u32' {aka 'unsigned int'} from 'u32 *' {aka 'unsigned int *'} makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_ot_kick.c: ?
+engine/graphics/gs/gs_ot_select_bin.c: initialization of 'GsOtLayer *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_ot_select_layer.c: assignment to 'u32' {aka 'unsigned int'} from 'GsOtLayer *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_payload_commit.c: passing argument 1 of 'gs_ot_add_ref' makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_alloc.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_free.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_init.c: assignment to 'u32' {aka 'unsigned int'} from 'GsVramNode *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_largest_free.c: assignment to 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_list_insert_after.c: assignment to 'u32' {aka 'unsigned int'} from 'GsVramNode *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_list_insert_before.c: assignment to 'u32' {aka 'unsigned int'} from 'GsVramNode *' makes integer from pointer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_list_insert_sorted.c: assignment to 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_list_remove.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_merge_free.c: assignment to 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_node_get.c: initialization of 'GsVramNode *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+engine/graphics/gs/gs_vram_node_put.c: passing argument 1 of 'gs_vram_list_insert_after' makes pointer from integer without a cast [-Wint-conversion]
+engine/stream/stream_process_chunks.c: static assertion failed: "ShocResNode.param2"
+engine/stream/stream_reopen.c: static assertion failed: "StreamSlot size"
+engine/stream/stream_voice_update.c: static assertion failed: "Channel size"
+game/script/script_eval.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
+engine/graphics/decal/decal_render_all.c: static assertion failed: "value"
+engine/graphics/decal/decal_strip_link_sector.c: subscripted value is neither array nor pointer nor vector
+engine/graphics/decal/skidmark_destroy.c: lvalue required as left operand of assignment
+engine/graphics/decal/skidmark_flush_strip.c: static assertion failed: "layout"
+engine/graphics/shadow/dyn_shadow_collect_quads.c: ?
+engine/graphics/shadow/shadow_collect_terrain_quads.c: static assertion failed: "vf4"

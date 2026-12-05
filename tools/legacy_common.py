@@ -122,7 +122,7 @@ def fix_ptr_loads_stores(text):
 #   inc/dec  D_X++ / --D_X  -> same as compound with 1
 # ---------------------------------------------------------------------------------------------------------------
 _EXTERN_PTR_GLOBAL = re.compile(
-    r"^extern\s+((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)\s*(\*+)\s*(D_[0-9A-Fa-f]{8})\s*(\[[^\]]*\])?\s*;",
+    r"^extern\s+((?:const\s+|volatile\s+|struct\s+|union\s+|unsigned\s+|signed\s+)*[A-Za-z_]\w*)\s*(\*+)\s*([A-Za-z_]\w*)\s*(\[[^\]]*\])?\s*;",
     re.M)
 
 

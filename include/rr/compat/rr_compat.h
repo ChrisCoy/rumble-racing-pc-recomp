@@ -20,6 +20,12 @@ constexpr uint32_t kArenaBase = 0x00100000u;  // first reserved PS2 address (gam
 constexpr uint32_t kArenaEnd  = 0x02000000u;  // end of the 32 MB EE RAM
 constexpr uint32_t kGameGp    = 0x001F16F0u;  // $gp of the retail executable
 
+// Hardware windows backed by plain zeroed memory so legacy code that pokes PS2 MMIO (DMAC/GIF/VIF/GS regs,
+// VU memory, scratchpad) neither crashes nor needs emulation: writes stick, status reads return what was written (0).
+struct MmioWindow { uint32_t base, size; };
+extern const MmioWindow kMmioWindows[];
+extern const unsigned kMmioWindowCount;
+
 // Reserve + commit the arena at its fixed address (zero-filled). Fails (with `err`) if the address range is taken.
 bool arena_init(std::string* err = nullptr);
 void arena_shutdown();

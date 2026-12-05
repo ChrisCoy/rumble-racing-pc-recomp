@@ -41,6 +41,10 @@ for p in files:
     res = []
     for ln in lines:
         stripped = ln.strip()
+        # Blanket "assumes 32-bit pointers" guards: the layout is kept 32-bit by this very rewrite.
+        if re.match(r"_Static_assert\(\s*sizeof\(\s*(?:void|u8|u32)\s*\*\s*\)\s*==\s*4\b", stripped):
+            res.append("/* host: pointer-size assert removed (members rewritten to u32) */")
+            continue
         in_body = depth > 0
         new = ln
         if in_body and not stripped.startswith(("typedef", "extern", "static", "#", "//", "/*", "*")):

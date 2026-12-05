@@ -23,6 +23,16 @@ LIBC = {
 }
 
 GAME_GP = 0x001F16F0
+
+
+def resolve_addr(a):
+    """Legacy symbol value -> real address. D_0000XXXX are gp+XXXX, D_FFFFXXXX are gp-(0x10000-XXXX) ($gp aliases)."""
+    if a >= 0xFFFF0000:
+        return (GAME_GP + a - 0x100000000) & 0xFFFFFFFF
+    if a < 0x100000:
+        return GAME_GP + a
+    return a
+
 lib, out = sys.argv[1], sys.argv[2]
 text = subprocess.run(["nm", "-g", lib], capture_output=True, text=True).stdout
 undefined, defined = set(), set()
@@ -49,12 +59,10 @@ asm, stubs = [], []
 for name in missing:
     m = re.fullmatch(r"D_([0-9A-Fa-f]{8})", name)
     if m:
-        addr = int(m.group(1), 16)
-        if addr < 0x100000:  # D_0000XXXX = $gp-relative alias (gp + 0xXXXX); gp = 0x001F16F0
-            addr += GAME_GP
+        addr = resolve_addr(int(m.group(1), 16))
         asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, addr))
     elif name in readable:
-        asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, readable[name]))
+        asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, resolve_addr(readable[name])))
     else:
         stubs.append(name)
 

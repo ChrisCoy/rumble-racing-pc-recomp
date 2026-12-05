@@ -116,6 +116,7 @@ endif()
 # A host ps2types.h is generated at configure time (tools/gen_host_shim.py); the list of files that
 # compile cleanly lives in src/game/legacy_sources.cmake (regenerate with tools/probe_legacy.py).
 # -----------------------------------------------------------------------------
+option(RR_LEGACY_TRACE "Instrument legacy functions (-finstrument-functions) for crash tracing in rr_legacy_exp" OFF)
 option(RR_BUILD_LEGACY "Compile decompiled legacy game code (needs Python 3 and the ps2-decomp submodule)" ON)
 if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h")
     find_package(Python3 COMPONENTS Interpreter)
@@ -148,6 +149,9 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
         target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)
         target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off)
+        if(RR_LEGACY_TRACE)
+            target_compile_options(rr_game_legacy PRIVATE -finstrument-functions)
+        endif()
         target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}")
         target_link_libraries(rr_game_legacy PUBLIC rr_compat)
         # Link support generated from the library's unresolved symbols (tools/gen_link_support.py):
@@ -156,13 +160,13 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
             src/game/generated/legacy_absyms.s
             src/game/generated/legacy_stubs.c)
         target_compile_options(rr_legacy_support PRIVATE -w)
-        # Executables that link the legacy code must sit below 2 GB at a fixed address so RIP-relative
+        # Executables that link the legacy code must sit below 2 GB at a fixed address (0x40000000, clear of the arena and hardware windows) so RIP-relative
         # references to the identity-mapped PS2 addresses (0x00100000..) reach them. HEVA keeps Windows
         # from filling the low address range the arena needs.
         if(WIN32)
-            set(RR_LEGACY_LINK_OPTIONS -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--high-entropy-va)
+            set(RR_LEGACY_LINK_OPTIONS -Wl,--image-base=0x40000000 -Wl,--disable-dynamicbase -Wl,--high-entropy-va)
         else()
-            set(RR_LEGACY_LINK_OPTIONS -no-pie -Wl,-Ttext-segment=0x10000000)
+            set(RR_LEGACY_LINK_OPTIONS -no-pie -Wl,-Ttext-segment=0x40000000)
         endif()
         set(RR_LEGACY_ENABLED ON)
     else()
@@ -216,5 +220,13 @@ if(RR_BUILD_TESTS)
         target_link_libraries(rr_legacy_boot_tests PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_legacy_boot_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_legacy_boot COMMAND rr_legacy_boot_tests)
+
+        # Experiment driver (not a test): real engine_init + game_mode_init.
+        add_executable(rr_legacy_exp tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        target_link_libraries(rr_legacy_exp PRIVATE rr_game_legacy rr_compat rr_platform)
+        if(RR_LEGACY_TRACE)
+            target_compile_definitions(rr_legacy_exp PRIVATE RR_LEGACY_TRACE_HOOKS=1)
+        endif()
+        target_link_options(rr_legacy_exp PRIVATE ${RR_LEGACY_LINK_OPTIONS})
     endif()
 endif()

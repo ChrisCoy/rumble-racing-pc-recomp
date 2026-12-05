@@ -26,6 +26,29 @@ template <class T> T rd(const uint8_t* p) {
 }
 } // namespace
 
+const MmioWindow kMmioWindows[] = {
+    {0x10000000u, 0x00010000u}, // timers, IPU, GIF, VIF0/1, FIFOs, DMAC (0x1000xxxx)
+    {0x11000000u, 0x00010000u}, // VU0/VU1 micro/data memory
+    {0x12000000u, 0x00004000u}, // GS privileged registers
+    {0x70000000u, 0x00004000u}, // scratchpad RAM (16 KB)
+};
+const unsigned kMmioWindowCount = sizeof(kMmioWindows) / sizeof(kMmioWindows[0]);
+
+static void* map_fixed(uint32_t base, size_t size) {
+    void* want = reinterpret_cast<void*>(uintptr_t(base));
+#if defined(_WIN32)
+    return VirtualAlloc(want, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == want ? want : nullptr;
+#else
+#ifdef MAP_FIXED_NOREPLACE
+    void* got = mmap(want, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+#else
+    void* got = mmap(want, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#endif
+    if (got != want) { if (got != MAP_FAILED) munmap(got, size); return nullptr; }
+    return got;
+#endif
+}
+
 bool arena_init(std::string* err) {
     if (g_ready) return true;
     void* want = reinterpret_cast<void*>(uintptr_t(kArenaBase));
@@ -47,6 +70,12 @@ bool arena_init(std::string* err) {
 #endif
         return false;
     }
+    for (unsigned i = 0; i < kMmioWindowCount; ++i) {
+        if (!map_fixed(kMmioWindows[i].base, kMmioWindows[i].size)) {
+            if (err) *err = "rr_compat: cannot map hardware window at 0x" + std::to_string(kMmioWindows[i].base);
+            return false;
+        }
+    }
     g_ready = true;
     return true;
 }
@@ -59,6 +88,14 @@ void arena_shutdown() {
 #else
     munmap(base, kArenaSize);
 #endif
+    for (unsigned i = 0; i < kMmioWindowCount; ++i) {
+        void* b = reinterpret_cast<void*>(uintptr_t(kMmioWindows[i].base));
+#if defined(_WIN32)
+        VirtualFree(b, 0, MEM_RELEASE);
+#else
+        munmap(b, kMmioWindows[i].size);
+#endif
+    }
     g_ready = false;
 }
 
