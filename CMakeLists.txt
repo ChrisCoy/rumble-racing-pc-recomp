@@ -261,6 +261,10 @@ if(RR_BUILD_TESTS)
         target_link_libraries(rr_legacy_boot_tests PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_legacy_boot_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_legacy_boot COMMAND rr_legacy_boot_tests)
+        # N1: the real game entry point (not a ctest; see tests/rr_game.cpp)
+        add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        target_link_libraries(rr_game PRIVATE rr_game_legacy rr_compat rr_platform)
+        target_link_options(rr_game PRIVATE ${RR_LEGACY_LINK_OPTIONS})
 
         # Experiment driver (not a test): real engine_init + game_mode_init.
         add_executable(rr_legacy_exp ${RR_ARENA_OBJECTS} tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)

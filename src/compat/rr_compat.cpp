@@ -1,6 +1,8 @@
 #include "rr/compat/rr_compat.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <map>
@@ -279,24 +281,36 @@ void rr_fn_clear(void) {
     index().clear();
 }
 
-static std::set<std::string>& stub_hits() {
-    static std::set<std::string> s;
+static std::map<std::string, uint64_t>& stub_hits() {
+    static std::map<std::string, uint64_t> s;
     return s;
 }
+static const char* g_last_stub = nullptr;
 // Host stand-in for VU0 register vf8's stale w lane (see tools/legacy_common.py, car_update_chassis_physics).
 extern "C" float rr_vu_vf8_w = 0.0f;
 void rr_stub_hit(const char* name) {
-    if (stub_hits().insert(name).second) std::fprintf(stderr, "[rr] stub called: %s\n", name);
+    g_last_stub = name;
+    if (++stub_hits()[name] == 1 && !std::getenv("RR_STUB_QUIET")) std::fprintf(stderr, "[rr] stub called: %s\n", name);
 }
 unsigned rr_stub_report(const char** names, unsigned max) {
     unsigned n = 0;
     for (const auto& s : stub_hits()) {
-        if (names && n < max) names[n] = s.c_str();
+        if (names && n < max) names[n] = s.first.c_str();
         ++n;
     }
     return n;
 }
-void rr_stub_reset(void) { stub_hits().clear(); }
+void rr_stub_reset(void) { stub_hits().clear(); g_last_stub = nullptr; }
+const char* rr_stub_last(void) { return g_last_stub ? g_last_stub : ""; }
+void rr_stub_dump_ranked(FILE* out, unsigned top) {
+    std::vector<std::pair<uint64_t, const std::string*>> v;
+    for (const auto& s : stub_hits()) v.push_back({s.second, &s.first});
+    std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::fprintf(out, "[rr] %zu distinct stubs hit (top %u by count):\n", v.size(), top);
+    for (unsigned i = 0; i < v.size() && i < top; ++i)
+        std::fprintf(out, "[rr]   %10llu  %s\n", static_cast<unsigned long long>(v[i].first), v[i].second->c_str());
+    std::fflush(out);
+}
 }
 
 // ---------------------------------------------------------------------------------------------

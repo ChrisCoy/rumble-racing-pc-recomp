@@ -10,6 +10,7 @@
 //
 // Boundary: only src/game/ (and legacy-layout glue) may include this. src/platform and src/engine stay native.
 #include <cstddef>
+#include <cstdio>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -96,4 +97,7 @@ void rr_stub_hit(const char* name);
 // Number of distinct stubs hit so far; `names` (optional) receives up to `max` names.
 unsigned rr_stub_report(const char** names, unsigned max);
 void rr_stub_reset(void);
+// Name of the most recently hit stub ("" if none); ranked hit counts (descending) to `out`.
+const char* rr_stub_last(void);
+void rr_stub_dump_ranked(FILE* out, unsigned top);
 }

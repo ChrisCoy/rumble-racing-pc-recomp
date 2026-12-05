@@ -3,7 +3,7 @@
 Mark `[x]` when done and validated; add the date/commit in parentheses. Details of each phase: `docs/MIGRATION_PLAN.md` Section 4.
 
 ## Revised roadmap (2026-12-05): real game + GS backend — see docs/MIGRATION_PLAN.md Section 4a
-- [ ] N1 — Real boot: `game_main` runs natively (rr_game, build-32); ranked stub-hit list + first blocker recorded
+- [~] N1 — Real boot: `game_main` runs natively (rr_game, build-32); ranked stub-hit list + first blocker recorded (slice 1 done 2026-12-05: blocker = stubbed CD layer, spins in game_wait_load_and_enter_race)
 - [ ] N2 — SDK boundary: CD/file I/O, sceSif/IOP RPC, pad, vsync/timers, threads -> game reaches frontend loop
 - [ ] N3 — GS backend v1: DMA-kick hook, GIF + GS regs + GS local memory -> 2D frontend/loading screens drawn by the game
 - [ ] N4 — VIF1 + native VU1 interpreter -> 3D menus and SE1 race render through the game's own path
