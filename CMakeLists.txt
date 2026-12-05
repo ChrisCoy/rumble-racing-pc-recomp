@@ -265,6 +265,11 @@ if(RR_BUILD_TESTS)
         # Experiment driver (not a test): real engine_init + game_mode_init.
         add_executable(rr_legacy_exp ${RR_ARENA_OBJECTS} tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)
         add_test(NAME rr_legacy_track COMMAND rr_legacy_exp --test)
+        if(EXISTS "${CMAKE_SOURCE_DIR}/ps2gamefiles/extracted/SLUS_201.74")
+            add_test(NAME rr_legacy_autosteer COMMAND rr_legacy_exp --race)
+            set_tests_properties(rr_legacy_autosteer PROPERTIES ENVIRONMENT
+                "RR_DISC_DIR=${CMAKE_SOURCE_DIR}/ps2gamefiles/extracted;RR_AUTO_STEER=1;RR_FRAMES=2500")
+        endif()
         target_link_libraries(rr_legacy_exp PRIVATE rr_game_legacy rr_engine rr_compat rr_platform)
         if(RR_LEGACY_TRACE)
             target_compile_definitions(rr_legacy_exp PRIVATE RR_LEGACY_TRACE_HOOKS=1)
