@@ -70,3 +70,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - 32-bit: run_on_arena_stack is a no-op; native stack lives at ~0x254xxxx (above arena 0x100000-0x2000000). Don't blame an 'arena stack' for --view clobber; use RR_STACKPROBE=1 to print addresses.
 - Editing C strings with 
  via python heredocs corrupts them; use the Edit tool.
+- (2026-12-05) Resolve a 32-bit exp fault rip: `$(grep CMAKE_NM build-32/CMakeCache.txt)` llvm-nm -n build-32/rr_legacy_exp.exe (~20s) then awk on address; --view fault is in libc++ std::string::substr, so suspect native heap vs arena malloc redirect. Python/sed edits of strings with 
+ escapes via heredoc mangled the source on this box; use the Edit tool.
