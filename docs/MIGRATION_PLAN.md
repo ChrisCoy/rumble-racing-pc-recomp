@@ -145,6 +145,7 @@ To avoid weeks of blind manual refactoring across ~772 files in `src/game/` befo
    - `GP32(off)` and `D_XXXXXXXX` globals resolve to named regions inside this same contiguous block (no hardcoded PS2 addresses).
 2. **Callback Table (`rr_fn_id`):**
    - Because function pointers are 8 bytes on 64-bit targets, callback fields inside legacy structs (`Actor.class_fn`, `PhysBody.step_fn`, `ResNode.handler`) store a `uint32_t` index into a static table of native function pointers.
+   - **Implementation (2026-12-05): identity-mapped arena.** Instead of translating offsets, `rr_compat` reserves the EE RAM range at the *same* virtual addresses the game used (`[0x00100000, 0x02000000)`; `arena_init`, `arena_load_elf` for the retail `.data`/`.bss`). A legacy `u32` pointer, `GP32(off)` (gp = `0x001F16F0`) and `D_XXXXXXXX` are therefore valid host pointers after zero-extension, and the decomp's raw `*(u32 *)(base + off)` code compiles unchanged (54 of 72 `game/physics` files compile as-is with the generated host `ps2types.h`, see `tools/gen_host_shim.py`). Remaining work: struct headers with pointer/function-pointer fields (layout changes on 64-bit) are hand-ported or overridden, `extern D_XXXXXXXX` symbols become fixed-address accessors, callbacks go through `rr_fn_register/rr_fn_get`. Verified on Windows x64 (VirtualAlloc at `0x00100000`).
 3. **Strict Boundary Discipline:**
    - `src/platform/` and the new `src/engine/` (`video`, `audio`, `input`, `media`, `txf`/`o3d`/`obf`, `SceneMgr`, `TextManager`) **start 100% native C++20** and never touch the legacy arena.
    - Once the game is running and playable, each `src/game/` subsystem is incrementally converted to clean native C++ structs and verified live against the oracle.
@@ -164,6 +165,7 @@ The roadmap is **vertical and incremental**: reach visual and playable milestone
   - Integrate **Raylib** (via CMake `FetchContent` or `third_party/`, behind `RR_VIDEO_BACKEND=RAYLIB`) and **`miniaudio.h`** (header-only).
   - Expand `include/rr/platform/{video.h, audio.h, input.h, fs.h, media.h, time.h}` with the opaque-handle API from Section 2.3.
   - Implement `src/platform/raylib/{video_raylib.cpp, input_raylib.cpp}`, `src/platform/miniaudio/audio_miniaudio.cpp`, and `src/platform/common/{fs_native.cpp, time_native.cpp}`.
+  - **Addressing adaptation layer (`include/rr/compat/rr_compat.h` + `src/compat/`):** contiguous native arena, `rr_read_*/rr_write_*/rr_ptr<T>`, `GP*()`/`D_XXXXXXXX` region mapping, `rr_fn_id` callback table, arena-backed `heap_alloc` replacement, snapshot/restore, plus unit tests. Built here so every later `src/game/` port builds on it (see Section 3.1).
   - Base GLSL 330/300es shader supporting PS2 vertex color scaling (`0..128`), alpha test, fog, and blend modes.
   - PS2 disc path normalization in `FileSystem` (`\DATA\LOCSE\SE1.TRK;1` → `<disc_dir>/DATA/LOCSE/SE1.TRK`, case-insensitive).
 - **Done Criteria:** Executable opens a 1280×720 60 FPS window, renders a 3D test cube + 2D quad + `RenderTarget` preview, plays a test tone via `miniaudio`, reads keyboard/gamepad input, and verifies BYOD files via `--disc-dir`.
@@ -190,7 +192,7 @@ The roadmap is **vertical and incremental**: reach visual and playable milestone
 - **Goal:** Drive a car on track with authentic PS2 physics.
 - **Deliverables:**
   - Port `engine/math/` (preserving `ps2types.h`-compatible helpers and fixed 60 Hz step).
-  - Port `game/physics/` (72 funcs), `game/track/` (40 funcs — `track_query_ground`, curves, sectors), `game/car/` (83 funcs), and `game/camera/` (101 funcs), using the `rr_compat.h` transition layer where helpful.
+  - Port `game/physics/` (72 funcs), `game/track/` (40 funcs — `track_query_ground`, curves, sectors), `game/car/` (83 funcs), and `game/camera/` (101 funcs), on top of the `rr_compat.h` layer built in M0 (copy decomp code with minimal edits, refactor later).
   - Wire `ControllerState` (`input.h`) to player car controls.
 - **Oracle Validation:**
   - Compare trajectories, suspension, acceleration, drift, and stunts against `ps2-decomp/ps2tr/` (`difftest.py`) and `PCSX2-MCP` using `ps2-decomp/mods/debug_sandbox/`.

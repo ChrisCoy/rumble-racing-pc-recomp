@@ -21,7 +21,7 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - [x] Done criteria: car (GLBLDATA o3d 10000 tree 3, black-widow livery) + `SE1.TRK` rendered textured natively (2026-12-05); transparency basic (ABE blend + alpha test)
 
 ## M3 — Physics, track, drivable car (fast path, before M2)
-- [ ] `rr_compat.h` arena + `rr_fn_id` table
+- [x] `rr_compat` identity-mapped arena at PS2 addresses + ELF data loader + snapshot/restore + `rr_fn` table + tests (2026-12-05); TODO: `D_XXXXXXXX`/`func_` symbol strategy, native heap_alloc, GP region helpers
 - [ ] `engine/math`, `game/physics`, `game/track`, `game/car`, `game/camera`
 - [ ] `--quick-race` flag
 - [ ] Oracle validation (`difftest.py`, PCSX2)

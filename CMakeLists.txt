@@ -87,6 +87,14 @@ endif()
 # -----------------------------------------------------------------------------
 # Native engine layer (100% native C++20, no PS2 addressing): asset parsers, rendering glue.
 # -----------------------------------------------------------------------------
+add_library(rr_compat STATIC src/compat/rr_compat.cpp)
+target_include_directories(rr_compat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+if(MSVC)
+    target_compile_options(rr_compat PRIVATE /W4)
+else()
+    target_compile_options(rr_compat PRIVATE -Wall -Wextra)
+endif()
+
 add_library(rr_engine STATIC
     src/engine/resource/chunk_file.cpp
     src/engine/graphics/texture/txf.cpp
@@ -134,4 +142,8 @@ if(RR_BUILD_TESTS)
     add_executable(rr_obf_tests tests/test_obf.cpp)
     target_link_libraries(rr_obf_tests PRIVATE rr_engine)
     add_test(NAME rr_engine_obf COMMAND rr_obf_tests)
+
+    add_executable(rr_compat_tests tests/test_compat.cpp)
+    target_link_libraries(rr_compat_tests PRIVATE rr_compat rr_platform)
+    add_test(NAME rr_compat COMMAND rr_compat_tests)
 endif()

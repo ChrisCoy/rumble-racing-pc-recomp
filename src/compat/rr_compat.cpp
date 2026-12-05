@@ -1,0 +1,143 @@
+#include "rr/compat/rr_compat.h"
+
+#include <cstring>
+#include <unordered_map>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <sys/mman.h>
+#endif
+
+namespace rr::compat {
+namespace {
+bool g_ready = false;
+constexpr size_t kArenaSize = size_t(kArenaEnd - kArenaBase);
+
+template <class T> T rd(const uint8_t* p) {
+    T v;
+    std::memcpy(&v, p, sizeof(T));
+    return v;
+}
+} // namespace
+
+bool arena_init(std::string* err) {
+    if (g_ready) return true;
+    void* want = reinterpret_cast<void*>(uintptr_t(kArenaBase));
+    void* got = nullptr;
+#if defined(_WIN32)
+    got = VirtualAlloc(want, kArenaSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+#ifdef MAP_FIXED_NOREPLACE
+    got = mmap(want, kArenaSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+#else
+    got = mmap(want, kArenaSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#endif
+    if (got == MAP_FAILED) got = nullptr;
+#endif
+    if (got != want) {
+        if (err) *err = "rr_compat: cannot reserve the fixed arena range 0x00100000-0x02000000";
+#if !defined(_WIN32)
+        if (got) munmap(got, kArenaSize);
+#endif
+        return false;
+    }
+    g_ready = true;
+    return true;
+}
+
+void arena_shutdown() {
+    if (!g_ready) return;
+    void* base = reinterpret_cast<void*>(uintptr_t(kArenaBase));
+#if defined(_WIN32)
+    VirtualFree(base, 0, MEM_RELEASE);
+#else
+    munmap(base, kArenaSize);
+#endif
+    g_ready = false;
+}
+
+bool arena_ready() { return g_ready; }
+
+bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry, std::string* err) {
+    auto fail = [&](const char* m) {
+        if (err) *err = m;
+        return false;
+    };
+    if (!g_ready) return fail("rr_compat: arena not initialised");
+    if (size < 0x34 || std::memcmp(elf, "\x7f" "ELF", 4) != 0 || elf[4] != 1 || elf[5] != 1)
+        return fail("rr_compat: not a 32-bit little-endian ELF");
+    const uint32_t e_entry = rd<uint32_t>(elf + 0x18);
+    const uint32_t phoff = rd<uint32_t>(elf + 0x1C);
+    const uint16_t phentsize = rd<uint16_t>(elf + 0x2A);
+    const uint16_t phnum = rd<uint16_t>(elf + 0x2C);
+    for (unsigned i = 0; i < phnum; ++i) {
+        const size_t ph = size_t(phoff) + size_t(i) * phentsize;
+        if (ph + 32 > size) return fail("rr_compat: truncated program headers");
+        const uint32_t type = rd<uint32_t>(elf + ph);
+        const uint32_t off = rd<uint32_t>(elf + ph + 4);
+        const uint32_t vaddr = rd<uint32_t>(elf + ph + 8);
+        const uint32_t filesz = rd<uint32_t>(elf + ph + 16);
+        const uint32_t memsz = rd<uint32_t>(elf + ph + 20);
+        if (type != 1 || memsz == 0) continue; // PT_LOAD only
+        if (!in_arena(vaddr, memsz)) return fail("rr_compat: segment outside the arena");
+        if (size_t(off) + filesz > size) return fail("rr_compat: segment data outside the file");
+        std::memcpy(ptr<void>(vaddr), elf + off, filesz);
+        if (memsz > filesz) std::memset(ptr<uint8_t>(vaddr + filesz), 0, memsz - filesz);
+    }
+    if (entry) *entry = e_entry;
+    return true;
+}
+
+std::vector<uint8_t> arena_snapshot() {
+    std::vector<uint8_t> out;
+    if (!g_ready) return out;
+    out.resize(kArenaSize);
+    std::memcpy(out.data(), ptr<void>(kArenaBase), kArenaSize);
+    return out;
+}
+
+bool arena_restore(const std::vector<uint8_t>& snap) {
+    if (!g_ready || snap.size() != kArenaSize) return false;
+    std::memcpy(ptr<void>(kArenaBase), snap.data(), kArenaSize);
+    return true;
+}
+
+} // namespace rr::compat
+
+// ---------------------------------------------------------------------------------------------
+// Callback table
+// ---------------------------------------------------------------------------------------------
+namespace {
+struct FnEntry { rr_fn_t fn; std::string name; };
+std::vector<FnEntry>& table() {
+    static std::vector<FnEntry> t(1); // slot 0 = null
+    return t;
+}
+std::unordered_map<rr_fn_t, uint32_t>& index() {
+    static std::unordered_map<rr_fn_t, uint32_t> m;
+    return m;
+}
+} // namespace
+
+extern "C" {
+uint32_t rr_fn_register(rr_fn_t fn, const char* name) {
+    if (!fn) return 0;
+    if (auto it = index().find(fn); it != index().end()) return it->second;
+    const uint32_t id = uint32_t(table().size());
+    table().push_back({fn, name ? name : ""});
+    index()[fn] = id;
+    return id;
+}
+rr_fn_t rr_fn_get(uint32_t id) { return id < table().size() ? table()[id].fn : nullptr; }
+uint32_t rr_fn_id(rr_fn_t fn) {
+    auto it = index().find(fn);
+    return it == index().end() ? 0 : it->second;
+}
+const char* rr_fn_name(uint32_t id) { return id < table().size() ? table()[id].name.c_str() : ""; }
+void rr_fn_clear(void) {
+    table().assign(1, FnEntry{nullptr, {}});
+    index().clear();
+}
+}

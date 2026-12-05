@@ -1,10 +1,10 @@
 # Architecture — Rumble Racing Native Port (PC / Web / Multiplayer)
 
-## Design Philosophy: Direct Native Source Port (No PS2 Hardware Emulation)
+## Design Philosophy: Native Source Port + Addressing Adaptation Layer (No PS2 Hardware Emulation)
 
 This repository is a **clean-slate, portable native port** of *Rumble Racing* (PS2, NTSC-U `SLUS_201.74`) built from the verified, human-readable C decompilation in the [`ps2-decomp/`](https://github.com/ChrisCoy/rumble-racing-ps2-decomp) Git submodule.
 
-Instead of emulating PS2 hardware (EE RAM layout, DMAC, GIF/VIF packets, VU1 microcode, or IOP modules) or keeping a 32-bit compatibility shim:
+We do NOT emulate PS2 hardware (DMAC, GIF/VIF packets, VU1 microcode, IOP modules; CPU/math stay native). We DO add a thin **addressing adaptation layer** (`include/rr/compat/rr_compat.h`): legacy 32-bit pointers, `$gp` globals (`GP32`) and `D_XXXXXXXX` symbols become offsets into one contiguous native arena, and callbacks use an id table. It is built first (M0) so `src/game/` can be ported on top of it quickly, then refactored module by module into clean native structs (see `docs/MIGRATION_PLAN.md` Section 3.1):
 
 1. **`ps2-decomp/` is our bit-exact reference & oracle (read-only submodule):**
    - Contains all 2,172 verified C functions (`src/{sdk,engine,game}/`), headers, symbol maps, the R5900/VU0/IPU interpreter (`ps2tr/`), `difftest.py`, and the 54-scenario `debug_sandbox`.
@@ -24,8 +24,9 @@ Instead of emulating PS2 hardware (EE RAM layout, DMAC, GIF/VIF packets, VU1 mic
 +-------------------------------------------------------------------+
 |  src/main.cpp — Portable Entrypoint & Frame Loop (PC / Web)       |
 +-------------------------------------------------------------------+
-|  src/game/    — Directly ported game logic (cars, physics, AI,    |
-|                 tracks, stunts, powerups, UI, future multiplayer) |
+|  src/game/    — Ported game logic (cars, physics, AI, tracks,     |
+|                 stunts, powerups, UI) via include/rr/compat/      |
+|                 rr_compat.h (addressing adaptation layer)         |
 +-------------------------------------------------------------------+
 |  src/engine/  — Directly ported high-level engine (scene, meshes, |
 |                 textures, animations, audio triggers, asset I/O)  |

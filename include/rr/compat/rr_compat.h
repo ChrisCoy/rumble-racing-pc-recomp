@@ -1,0 +1,56 @@
+#pragma once
+// rr_compat: the transition layer that lets the decompiled PS2 C code (ps2-decomp/src/game) run natively.
+//
+// DESIGN: identity-mapped arena. The EE RAM range the game uses is reserved at the SAME virtual
+// addresses it had on the PS2 ([0x00100000, 0x02000000)). A legacy 32-bit "pointer" is then literally
+// a valid host pointer once zero-extended, so `D_001EAC04`, `GP32(off)` (gp = 0x001F16F0), `u32`
+// pointer fields and `*(u32 *)(base + off)` idioms work unchanged, and the decomp's raw-offset style
+// needs no rewriting. The arena is one contiguous block: snapshot/restore (replay, rollback netcode)
+// is a memcpy. Only function pointers (8 bytes on the host) need the `rr_fn` id table below.
+//
+// Boundary: only src/game/ (and legacy-layout glue) may include this. src/platform and src/engine stay native.
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace rr::compat {
+
+constexpr uint32_t kArenaBase = 0x00100000u;  // first reserved PS2 address (game image base)
+constexpr uint32_t kArenaEnd  = 0x02000000u;  // end of the 32 MB EE RAM
+constexpr uint32_t kGameGp    = 0x001F16F0u;  // $gp of the retail executable
+
+// Reserve + commit the arena at its fixed address (zero-filled). Fails (with `err`) if the address range is taken.
+bool arena_init(std::string* err = nullptr);
+void arena_shutdown();
+bool arena_ready();
+
+// Copy the PT_LOAD segments of a retail ELF (SLUS_201.74) into the arena and zero its bss.
+// Gives every `D_XXXXXXXX` / `GP32()` global its initial value. `entry` receives e_entry if non-null.
+bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry = nullptr, std::string* err = nullptr);
+
+// Whole-arena snapshot / restore (deterministic replay, rollback netcode, tests).
+std::vector<uint8_t> arena_snapshot();
+bool arena_restore(const std::vector<uint8_t>& snap);
+
+inline bool in_arena(uint32_t addr, size_t len = 1) {
+    return addr >= kArenaBase && size_t(addr) + len <= kArenaEnd;
+}
+// Typed access to an arena address (identity mapping): no translation, just a cast.
+template <class T> inline T* ptr(uint32_t addr) { return reinterpret_cast<T*>(uintptr_t(addr)); }
+inline uint32_t addr_of(const void* p) { return uint32_t(reinterpret_cast<uintptr_t>(p)); }
+
+} // namespace rr::compat
+
+// ---- Callback table: legacy structs store function pointers as u32 ids (C linkage for the game code) ----
+extern "C" {
+typedef void (*rr_fn_t)(void);
+// Register a native function; returns a stable id (> 0). Re-registering the same pointer returns its id.
+uint32_t rr_fn_register(rr_fn_t fn, const char* name);
+// Look up a function by id (nullptr if unknown / 0).
+rr_fn_t rr_fn_get(uint32_t id);
+// Id of a registered function, 0 if it was never registered.
+uint32_t rr_fn_id(rr_fn_t fn);
+const char* rr_fn_name(uint32_t id);
+void rr_fn_clear(void); // tests
+}
