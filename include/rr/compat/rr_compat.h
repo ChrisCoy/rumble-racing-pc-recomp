@@ -22,6 +22,13 @@ constexpr uint32_t kGameGp    = 0x001F16F0u;  // $gp of the retail executable
 constexpr uint32_t kStackBase = 0x01F00000u;  // 1 MB game stack at the top of RAM (grows down from kStackTop)
 constexpr uint32_t kStackTop  = 0x01FFFFF0u;
 
+// 32-bit builds: the arena IS the executable image (src/compat/arena_image.c), so legacy pointers are native
+// pointers, nothing is mapped at run time except the hardware windows, and there are no RAM mirrors / arena stack.
+constexpr bool kImageArena = sizeof(void*) == 4;
+// First usable arena address: in image mode the PE header page occupies 0x00100000..0x00101000 (read-only).
+constexpr uint32_t kArenaUsableBase = kImageArena ? 0x00101000u : kArenaBase;
+constexpr bool kHasRamMirrors = !kImageArena; // +0x20000000 / +0x30000000 aliases (64-bit builds only)
+
 // Hardware windows backed by plain zeroed memory so legacy code that pokes PS2 MMIO (DMAC/GIF/VIF/GS regs,
 // VU memory, scratchpad) neither crashes nor needs emulation: writes stick, status reads return what was written (0).
 struct MmioWindow { uint32_t base, size; };
@@ -38,7 +45,9 @@ bool arena_ready();
 bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry = nullptr, std::string* err = nullptr);
 
 // Whole-arena snapshot / restore (deterministic replay, rollback netcode, tests).
+// Snapshot covers [kArenaUsableBase, kArenaEnd).
 std::vector<uint8_t> arena_snapshot();
+constexpr size_t kArenaSnapshotSize = size_t(kArenaEnd - kArenaUsableBase);
 bool arena_restore(const std::vector<uint8_t>& snap);
 
 // Run `fn(arg)` on the arena-resident game stack: legacy code casts addresses of locals to u32 (`(u32)&buf`), which

@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from legacy_common import prep  # noqa: E402
 
 inc, out = sys.argv[1], sys.argv[2]
+MODE32 = os.environ.get("RR_LEGACY_MODE32") == "1"  # target is a 32-bit process (use the cross compiler in RR_CC)
+CC = os.environ.get("RR_CC", "gcc")
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ps2-decomp")
 ok_all, bad_all = [], []
 excl = []
@@ -36,8 +38,8 @@ for d in sys.argv[3:]:
             continue
         t = open(os.path.join(base, f), newline="").read()
         tp = os.path.join(tmp, f)
-        open(tp, "w", newline="\n").write(prep(t))
-        r = subprocess.run(["gcc", "-std=gnu11", "-c", "-o", os.devnull, "-DPS2_FULL_BUILD", "-w", "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types", "-I" + inc, tp],
+        open(tp, "w", newline="\n").write(prep(t, MODE32))
+        r = subprocess.run([CC, "-std=gnu11", "-c", "-o", os.devnull, "-DPS2_FULL_BUILD", "-w", "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types", "-I" + inc] + (["-I" + os.path.join(root, "include")] if MODE32 else []) + [tp],
                            capture_output=True, text=True)
         if r.returncode == 0:
             ok_all.append(rel)

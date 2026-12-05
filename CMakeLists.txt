@@ -95,6 +95,19 @@ else()
     target_compile_options(rr_compat PRIVATE -Wall -Wextra)
 endif()
 
+# 32-bit builds: the PS2 RAM window is part of the executable image (see src/compat/arena_image.c). Executables that
+# use the arena list ${RR_ARENA_OBJECTS} FIRST among their sources and add ${RR_ARENA_LINK_OPTIONS}.
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    add_library(rr_arena_image OBJECT src/compat/arena_image.c)
+    set(RR_ARENA_OBJECTS $<TARGET_OBJECTS:rr_arena_image>)
+    set(RR_ARENA_LINK_OPTIONS
+        -Wl,--image-base=0x100000 -Wl,--disable-dynamicbase -Wl,--disable-reloc-section
+        -Wl,/merge:.text=.arena -Wl,/merge:.rdata=.arena -Wl,/merge:.data=.arena -Wl,/merge:.buildid=.arena)
+else()
+    set(RR_ARENA_OBJECTS "")
+    set(RR_ARENA_LINK_OPTIONS "")
+endif()
+
 add_library(rr_engine STATIC
     src/engine/resource/chunk_file.cpp
     src/engine/graphics/texture/txf.cpp
@@ -121,24 +134,39 @@ option(RR_BUILD_LEGACY "Compile decompiled legacy game code (needs Python 3 and 
 if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h")
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
+        # 32-bit target: PS2 pointers are native pointers, so the original headers/sources are used with a minimal prep.
+        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            set(RR_LEGACY_MODE_ARG 32)
+            set(RR_LEGACY_LIST_FILE "src/game/legacy_sources32.txt")
+            set(RR_LEGACY_GEN_DIR "src/game/generated32")
+        else()
+            set(RR_LEGACY_MODE_ARG "")
+            set(RR_LEGACY_LIST_FILE "src/game/legacy_sources.txt")
+            set(RR_LEGACY_GEN_DIR "src/game/generated")
+        endif()
         set(RR_HOST_INC "${CMAKE_BINARY_DIR}/host_shim/inc")
         set(RR_LEGACY_SRC_DIR "${CMAKE_BINARY_DIR}/legacy_src")
         file(MAKE_DIRECTORY "${RR_HOST_INC}")
         # 1) patched headers (pointer members -> u32), 2) host ps2types.h, 3) prepped copies of the listed sources
-        execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_headers.py"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include" "${RR_HOST_INC}" RESULT_VARIABLE RR_R1)
+        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            set(RR_R1 0)
+        else()
+            execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_headers.py"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include" "${RR_HOST_INC}" RESULT_VARIABLE RR_R1)
+        endif()
         execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_shim.py"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h" "${RR_HOST_INC}/ps2types.h" RESULT_VARIABLE RR_R2)
+                        "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h" "${RR_HOST_INC}/ps2types.h" ${RR_LEGACY_MODE_ARG}
+                        RESULT_VARIABLE RR_R2)
         execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/legacy_prep.py"
-                        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/src/game/legacy_sources.txt" "${RR_LEGACY_SRC_DIR}"
+                        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/${RR_LEGACY_LIST_FILE}" "${RR_LEGACY_SRC_DIR}" ${RR_LEGACY_MODE_ARG}
                         RESULT_VARIABLE RR_R3)
         if(NOT (RR_R1 EQUAL 0 AND RR_R2 EQUAL 0 AND RR_R3 EQUAL 0))
             message(FATAL_ERROR "legacy source generation failed")
         endif()
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/game/legacy_sources.txt"
+            "${CMAKE_CURRENT_SOURCE_DIR}/${RR_LEGACY_LIST_FILE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/legacy_common.py")
-        file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/src/game/legacy_sources.txt" RR_LEGACY_LIST)
+        file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/${RR_LEGACY_LIST_FILE}" RR_LEGACY_LIST)
         set(RR_LEGACY_ALL_SOURCES "")
         foreach(f ${RR_LEGACY_LIST})
             if(f)
@@ -156,19 +184,25 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         if(RR_LEGACY_TRACE)
             target_compile_options(rr_game_legacy PRIVATE -finstrument-functions)
         endif()
-        target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}")
+        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}" "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include")
+        else()
+            target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}")
+        endif()
         target_link_libraries(rr_game_legacy PUBLIC rr_compat)
         # Link support generated from the library's unresolved symbols (tools/gen_link_support.py):
         # absolute D_XXXXXXXX data symbols + stubs for not-yet-ported functions.
         add_library(rr_legacy_support OBJECT
-            src/game/generated/legacy_absyms.s
-            src/game/generated/legacy_stubs.c
-            src/game/generated/legacy_fntable.c)
+            ${RR_LEGACY_GEN_DIR}/legacy_absyms.s
+            ${RR_LEGACY_GEN_DIR}/legacy_stubs.c
+            ${RR_LEGACY_GEN_DIR}/legacy_fntable.c)
         target_compile_options(rr_legacy_support PRIVATE -w)
         # Executables that link the legacy code must sit below 2 GB at a fixed address (0x40000000, clear of the arena and hardware windows) so RIP-relative
         # references to the identity-mapped PS2 addresses (0x00100000..) reach them. HEVA keeps Windows
         # from filling the low address range the arena needs.
-        if(WIN32)
+        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            set(RR_LEGACY_LINK_OPTIONS ${RR_ARENA_LINK_OPTIONS})
+        elseif(WIN32)
             set(RR_LEGACY_LINK_OPTIONS -Wl,--image-base=0x40000000 -Wl,--disable-dynamicbase -Wl,--high-entropy-va)
         else()
             set(RR_LEGACY_LINK_OPTIONS -no-pie -Wl,-Ttext-segment=0x40000000)
@@ -211,23 +245,24 @@ if(RR_BUILD_TESTS)
     target_link_libraries(rr_obf_tests PRIVATE rr_engine)
     add_test(NAME rr_engine_obf COMMAND rr_obf_tests)
 
-    add_executable(rr_compat_tests tests/test_compat.cpp)
+    add_executable(rr_compat_tests ${RR_ARENA_OBJECTS} tests/test_compat.cpp)
     target_link_libraries(rr_compat_tests PRIVATE rr_compat rr_platform)
+    target_link_options(rr_compat_tests PRIVATE ${RR_ARENA_LINK_OPTIONS})
     add_test(NAME rr_compat COMMAND rr_compat_tests)
 
     if(RR_LEGACY_ENABLED)
-        add_executable(rr_legacy_tests tests/test_legacy_physics.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        add_executable(rr_legacy_tests ${RR_ARENA_OBJECTS} tests/test_legacy_physics.cpp $<TARGET_OBJECTS:rr_legacy_support>)
         target_link_libraries(rr_legacy_tests PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_legacy_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_legacy_physics COMMAND rr_legacy_tests)
 
-        add_executable(rr_legacy_boot_tests tests/test_legacy_boot.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        add_executable(rr_legacy_boot_tests ${RR_ARENA_OBJECTS} tests/test_legacy_boot.cpp $<TARGET_OBJECTS:rr_legacy_support>)
         target_link_libraries(rr_legacy_boot_tests PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_legacy_boot_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_legacy_boot COMMAND rr_legacy_boot_tests)
 
         # Experiment driver (not a test): real engine_init + game_mode_init.
-        add_executable(rr_legacy_exp tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        add_executable(rr_legacy_exp ${RR_ARENA_OBJECTS} tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)
         add_test(NAME rr_legacy_track COMMAND rr_legacy_exp --test)
         target_link_libraries(rr_legacy_exp PRIVATE rr_game_legacy rr_engine rr_compat rr_platform)
         if(RR_LEGACY_TRACE)

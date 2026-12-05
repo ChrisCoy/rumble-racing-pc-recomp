@@ -37,16 +37,18 @@ int main() {
     RR_CHECK(addr_of(real) == 0x00400000u);
 
     // PS2 kernel mirrors: RAM is also visible at +0x20000000 (uncached) and +0x30000000 (uncached accelerated).
+    if (kHasRamMirrors) {
     *ptr<uint32_t>(0x00700000) = 0x11223344u;
     RR_CHECK(*ptr<uint32_t>(0x00700000 | 0x30000000u) == 0x11223344u);
     *ptr<uint32_t>(0x00700004 | 0x20000000u) = 0x55667788u;
     RR_CHECK(*ptr<uint32_t>(0x00700004) == 0x55667788u);
     *ptr<uint32_t>(0x00700000) = 0;
     *ptr<uint32_t>(0x00700004) = 0;
+    }
 
     // Snapshot / restore.
     const auto snap = arena_snapshot();
-    RR_CHECK(snap.size() == size_t(kArenaEnd - kArenaBase));
+    RR_CHECK(snap.size() == kArenaSnapshotSize);
     *ptr<uint32_t>(0x00500000) = 1234;
     RR_CHECK(arena_restore(snap));
     RR_CHECK(*ptr<uint32_t>(0x00500000) == 0);

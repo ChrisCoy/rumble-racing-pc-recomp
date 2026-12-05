@@ -16,10 +16,19 @@
 #include <unistd.h>
 #endif
 
+static void reset_arena_heap();         // defined with the arena heap below
+static void install_ps2_trampolines();  // defined with the function-pointer tables below
+
 namespace rr::compat {
+#if defined(__INTPTR_MAX__) && __INTPTR_MAX__ == 0x7fffffff
+#define RR_IMAGE_ARENA 1 /* 32-bit: the arena is the executable image (arena_image.c) */
+#else
+#define RR_IMAGE_ARENA 0
+#endif
+
 namespace {
 bool g_ready = false;
-constexpr size_t kArenaSize = size_t(kArenaEnd - kArenaBase);
+[[maybe_unused]] constexpr size_t kArenaSize = size_t(kArenaEnd - kArenaBase);
 
 template <class T> T rd(const uint8_t* p) {
     T v;
@@ -53,9 +62,9 @@ static void* map_fixed(uint32_t base, size_t size) {
 
 // The arena is backed by a shared section so the same pages can be mapped several times: PS2 kernel mirrors of RAM
 // (0x20000000 = uncached, 0x30000000 = uncached accelerated) are used by the game as `ptr | 0x30000000`.
-static const uint32_t kMirrors[] = {0x00000000u, 0x20000000u, 0x30000000u};
+[[maybe_unused]] static const uint32_t kMirrors[] = {0x00000000u, 0x20000000u, 0x30000000u};
 #if defined(_WIN32)
-static HANDLE g_section = nullptr;
+[[maybe_unused]] static HANDLE g_section = nullptr;
 #else
 static int g_fd = -1;
 #endif
@@ -67,7 +76,15 @@ bool arena_init(std::string* err) {
         arena_shutdown();
         return false;
     };
-#if defined(_WIN32)
+#if RR_IMAGE_ARENA
+    {   // the image itself must cover [kArenaUsableBase, kArenaEnd): committed and writable (link arena_image.c first)
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery(reinterpret_cast<void*>(uintptr_t(kArenaUsableBase)), &mbi, sizeof mbi) || mbi.State != MEM_COMMIT ||
+            (uintptr_t(mbi.BaseAddress) + mbi.RegionSize) < kArenaEnd)
+            return fail("rr_compat: the 32-bit arena is missing: link src/compat/arena_image.c first with the RR_ARENA_LINK_OPTIONS");
+        std::memset(reinterpret_cast<void*>(uintptr_t(kArenaUsableBase)), 0, kArenaEnd - kArenaUsableBase); // fresh RAM
+    }
+#elif defined(_WIN32)
     g_section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, DWORD(kArenaSize), nullptr);
     if (!g_section) return fail("rr_compat: cannot create the arena section");
     for (uint32_t m : kMirrors) {
@@ -112,6 +129,7 @@ void arena_shutdown() {
         munmap(b, kMmioWindows[i].size);
 #endif
     }
+#if !RR_IMAGE_ARENA
     for (uint32_t m : kMirrors) {
         void* v = reinterpret_cast<void*>(uintptr_t(kArenaBase | m));
 #if defined(_WIN32)
@@ -125,13 +143,15 @@ void arena_shutdown() {
 #else
     if (g_fd >= 0) { close(g_fd); g_fd = -1; }
 #endif
+#endif
+    reset_arena_heap();
     g_ready = false;
 }
 
 bool arena_ready() { return g_ready; }
 
 bool run_on_arena_stack(void (*fn)(void*), void* arg) {
-#if defined(__x86_64__) && (defined(_WIN32) || defined(__linux__))
+#if !RR_IMAGE_ARENA && defined(__x86_64__) && (defined(_WIN32) || defined(__linux__))
     if (!g_ready) { fn(arg); return false; }
     void* top = reinterpret_cast<void*>(uintptr_t(kStackTop));
 #if defined(_WIN32)
@@ -168,8 +188,8 @@ bool run_on_arena_stack(void (*fn)(void*), void* arg) {
 #endif
     return true;
 #else
-    fn(arg);
-    return false;
+    fn(arg); // 32-bit: every stack address is already a valid legacy pointer
+    return RR_IMAGE_ARENA != 0;
 #endif
 }
 
@@ -196,9 +216,14 @@ bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry, std::strin
         if (type != 1 || memsz == 0) continue; // PT_LOAD only
         if (!in_arena(vaddr, memsz)) return fail("rr_compat: segment outside the arena");
         if (size_t(off) + filesz > size) return fail("rr_compat: segment data outside the file");
-        std::memcpy(ptr<void>(vaddr), elf + off, filesz);
-        if (memsz > filesz) std::memset(ptr<uint8_t>(vaddr + filesz), 0, memsz - filesz);
+        {   // image arena: the first page (PE header) is read-only; PS2 data never lives there (only crt0 code)
+            uint32_t skip = vaddr < kArenaUsableBase ? kArenaUsableBase - vaddr : 0;
+            if (skip > memsz) skip = memsz;
+            if (skip < filesz) std::memcpy(ptr<void>(vaddr + skip), elf + off + skip, filesz - skip);
+            if (memsz > filesz) std::memset(ptr<uint8_t>(vaddr + (skip > filesz ? skip : filesz)), 0, memsz - (skip > filesz ? skip : filesz));
+        }
     }
+    install_ps2_trampolines();
     if (entry) *entry = e_entry;
     return true;
 }
@@ -206,14 +231,14 @@ bool arena_load_elf(const uint8_t* elf, size_t size, uint32_t* entry, std::strin
 std::vector<uint8_t> arena_snapshot() {
     std::vector<uint8_t> out;
     if (!g_ready) return out;
-    out.resize(kArenaSize);
-    std::memcpy(out.data(), ptr<void>(kArenaBase), kArenaSize);
+    out.resize(kArenaSnapshotSize);
+    std::memcpy(out.data(), ptr<void>(kArenaUsableBase), kArenaSnapshotSize);
     return out;
 }
 
 bool arena_restore(const std::vector<uint8_t>& snap) {
-    if (!g_ready || snap.size() != kArenaSize) return false;
-    std::memcpy(ptr<void>(kArenaBase), snap.data(), kArenaSize);
+    if (!g_ready || snap.size() != kArenaSnapshotSize) return false;
+    std::memcpy(ptr<void>(kArenaUsableBase), snap.data(), kArenaSnapshotSize);
     return true;
 }
 
@@ -287,6 +312,8 @@ ArenaHeap& heap() {
     return h;
 }
 } // namespace
+
+static void reset_arena_heap() { heap() = ArenaHeap{}; }
 
 extern "C" {
 void* rr_arena_malloc(unsigned size) {
@@ -370,3 +397,22 @@ void* rr_fn_resolve(uint32_t v) {
     return reinterpret_cast<void*>(uintptr_t(v)); // legacy fallback: a raw host address that fits in 32 bits
 }
 }
+
+// 32-bit image arena: PS2 code addresses (read from retail .data tables: class functions, callbacks...) lie inside the
+// executable arena. Write `jmp rel32` at each known function's PS2 address so an indirect call through such a value
+// lands in the native implementation (every function is >= 8 bytes, see symbols/function_map.csv).
+static void install_ps2_trampolines() {
+#if RR_IMAGE_ARENA
+    unsigned n = 0;
+    for (const auto& [addr, fn] : fn_tables().by_id) {
+        if (addr < 0x00101000u || addr + 8 > 0x0024B000u) continue;
+        uint8_t* p = reinterpret_cast<uint8_t*>(uintptr_t(addr));
+        const uint32_t rel = uint32_t(reinterpret_cast<uintptr_t>(fn)) - (addr + 5);
+        p[0] = 0xE9;
+        std::memcpy(p + 1, &rel, 4);
+        ++n;
+    }
+    (void)n;
+#endif
+}
+

@@ -34,16 +34,24 @@ def resolve_addr(a):
     return a
 
 lib, out = sys.argv[1], sys.argv[2]
-text = subprocess.run(["nm", "-g", lib], capture_output=True, text=True).stdout
+NM = os.environ.get("RR_NM", "nm")                 # llvm-nm for the 32-bit toolchain
+PFX = os.environ.get("RR_SYM_PREFIX", "")          # "_" on i386 COFF (32-bit builds), "" on x86_64
+
+
+def clean(name):
+    return name[len(PFX):] if PFX and name.startswith(PFX) else name
+
+
+text = subprocess.run([NM, "-g", lib], capture_output=True, text=True).stdout
 undefined, defined, text_defined = set(), set(), set()
 for line in text.splitlines():
     parts = line.split()
     if len(parts) == 2 and parts[0] == "U":
-        undefined.add(parts[1])
+        undefined.add(clean(parts[1]))
     elif len(parts) == 3 and parts[1] in "TDBRC":
-        defined.add(parts[2])
+        defined.add(clean(parts[2]))
         if parts[1] == "T":
-            text_defined.add(parts[2])
+            text_defined.add(clean(parts[2]))
 missing = sorted(n for n in undefined - defined - LIBC if not n.startswith("rr_"))  # rr_* live in rr_compat
 
 # Readable global names (g_heap_arena_base, ...) -> PS2 address, from the decomp's data symbol map.
@@ -62,9 +70,9 @@ for name in missing:
     m = re.fullmatch(r"D_([0-9A-Fa-f]{8})", name)
     if m:
         addr = resolve_addr(int(m.group(1), 16))
-        asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, addr))
+        asm.append(".globl %s%s\n.set %s%s, 0x%08X\n" % (PFX, name, PFX, name, addr))
     elif name in readable:
-        asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, resolve_addr(readable[name])))
+        asm.append(".globl %s%s\n.set %s%s, 0x%08X\n" % (PFX, name, PFX, name, resolve_addr(readable[name])))
     else:
         stubs.append(name)
 

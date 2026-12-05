@@ -27,3 +27,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | nested pointer-load recursion fix; actor_pickup_init advances to vmul on null target; fault handler dumps regs/list. | (this commit) | actor target pointer
 2026-12-05 | M3 | GLBLDATA props loaded; SE1 spawns 121 real actors natively; rr_legacy_track asserts actors+ground. | (this commit) | run sim frames, spawn player car
 2026-12-05 | M3 | fn-pointer encode/resolve (ASLR-safe), fn typedef slot derefs; 120 actor update frames over 121 actors run clean. | (this commit) | race sim frame + player car
+2026-12-05 | M3 | switched to 32-bit llvm-mingw build; image-backed arena; 787 legacy files; 8/8 ctest in build-32 | (this commit) | VU0 asm skips, spawn player car

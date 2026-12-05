@@ -11,6 +11,7 @@ Usage: gen_host_shim.py <ps2-decomp/include/ps2types.h> <out/ps2types.h>
 import sys
 
 src, dst = sys.argv[1], sys.argv[2]
+MODE32 = len(sys.argv) > 3 and sys.argv[3] == "32"  # optional 3rd arg: 32 = target is a 32-bit process
 s = open(src, newline="").read().replace("\r\n", "\n")
 
 def sub(old, new, required=True):
@@ -27,10 +28,11 @@ for line in ("#define __builtin_sqrtf(x)  ps2_sqrtf(x)\n", "#define __builtin_fa
     sub(line, "")  # would recurse into the __builtin_* used by the portable bodies; sqrtf()/fabsf() macros stay
 sub('#define __builtin_mips_mfc0(reg, sel) ({ u32 _r; __asm__ volatile("mfc0 %0, $" #reg : "=r"(_r)); _r; })',
     "#define __builtin_mips_mfc0(reg, sel) 0u")
-sub("typedef u32                uintptr_t;", "typedef unsigned long long uintptr_t;")
-sub("typedef s32                intptr_t;", "typedef long long          intptr_t;")
-sub("typedef u32                size_t;", "typedef unsigned long long size_t;")
-sub("typedef s32                ssize_t;", "typedef long long          ssize_t;")
+if MODE32 is False:  # 64-bit host: pointer-sized typedefs must be 64 bit; in a 32-bit build the originals are right
+    sub("typedef u32                uintptr_t;", "typedef unsigned long long uintptr_t;")
+    sub("typedef s32                intptr_t;", "typedef long long          intptr_t;")
+    sub("typedef u32                size_t;", "typedef unsigned long long size_t;")
+    sub("typedef s32                ssize_t;", "typedef long long          ssize_t;")
 sub("typedef s32                bool;\n#define true  1\n#define false 0\n", "")
 i = s.index("/* One 128-bit transfer")
 s = s[:i] + """extern void *rr_fn_resolve(u32 value); /* rr_compat: legacy function-pointer value -> host function */

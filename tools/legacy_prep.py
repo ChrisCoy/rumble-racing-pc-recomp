@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from legacy_common import prep  # noqa: E402
 
 root, lst, out = sys.argv[1:4]
+MODE32 = len(sys.argv) > 4 and sys.argv[4] == "32"
 n = 0
 for line in open(lst):
     rel = line.strip()
@@ -19,7 +20,7 @@ for line in open(lst):
     t = open(os.path.join(root, "ps2-decomp", "src", rel), newline="").read()
     dst = os.path.join(out, rel)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    new = prep(t)
+    new = prep(t, MODE32)
     if not (os.path.exists(dst) and open(dst, newline="").read() == new):  # keep mtimes stable
         open(dst, "w", newline="\n").write(new)
     n += 1

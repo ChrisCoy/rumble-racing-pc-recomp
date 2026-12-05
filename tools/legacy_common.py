@@ -1022,9 +1022,23 @@ _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
 
 
-def prep(text):
-    """Return the host-compilable version of one decomp source file."""
+def prep(text, mode32=False):
+    """Return the host-compilable version of one decomp source file.
+
+    mode32: the target is a 32-bit process (PS2 pointers == native pointers, PS2 code addresses are made callable by
+    trampolines in the executable arena): only register pins, raw PS2 asm and the libc heap need handling; none of
+    the pointer-layout rewriting passes apply.
+    """
     text = text.replace("\r\n", "\n")
+    if mode32:
+        text = _MALLOC.sub("rr_arena_malloc(", text)
+        text = _FREE.sub("rr_arena_free(", text)
+        text = _GLOBAL_REG.sub(lambda m: "static %s %s;" % (m.group(1), m.group(2)), text)
+        text = _LOCAL_PIN.sub(lambda m: "%s %s" % (m.group(1), m.group(2)), text)
+        text = _RAW_WORD.sub(";", text)
+        text = _MFC0.sub(lambda m: "%s = 0;" % m.group(1), text)
+        text = _QMFC2.sub(lambda m: "%s = 0;" % m.group(1), text)
+        return _PIN.sub("", text)
     text = fix_fn_slot_derefs(text)
     text = fix_fn_stores(text)
     text = fix_fn_member_calls(text)

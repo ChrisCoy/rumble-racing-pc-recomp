@@ -74,8 +74,15 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
     // Registers at the fault and, for arena pointers, the first words they point to (arguments of the faulting function).
     {
         const CONTEXT* c = ep->ContextRecord;
+#if defined(_WIN64)
         const struct { const char* n; uintptr_t v; } regs[] = {{"rcx", c->Rcx}, {"rdx", c->Rdx}, {"r8", c->R8}, {"r9", c->R9},
                                                               {"rbx", c->Rbx}, {"rsi", c->Rsi}, {"rdi", c->Rdi}};
+#define RR_FAULT_SP Rsp
+#else
+        const struct { const char* n; uintptr_t v; } regs[] = {{"eax", c->Eax}, {"ecx", c->Ecx}, {"edx", c->Edx},
+                                                              {"ebx", c->Ebx}, {"esi", c->Esi}, {"edi", c->Edi}};
+#define RR_FAULT_SP Esp
+#endif
         for (const auto& r : regs) {
             std::fprintf(stderr, "[exp]   %s=%016llx", r.n, static_cast<unsigned long long>(r.v));
             if (r.v >= 0x00100000u && r.v + 64 <= 0x02000000u) {
@@ -102,7 +109,7 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
         const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
-        const auto* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Rsp);
+        const auto* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->RR_FAULT_SP);
         unsigned shown = 0;
         for (unsigned i = 0; i < 512 && shown < 24; ++i) {
             if (reinterpret_cast<uintptr_t>(sp + i) + sizeof(uintptr_t) > rr::compat::kStackTop) break; // stay inside the stack
