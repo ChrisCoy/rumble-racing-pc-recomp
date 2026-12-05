@@ -18,6 +18,8 @@ Gate before you started (build-32 + ctest, run by the script): {gate}
    - End-of-session protocol from the skill: rewrite memory/NEXT.md (concrete next step), append one line to
      memory/journal.md, update progress.md, add reusable findings to lessons.md.
    - One commit with code + memory (conventional message, no push). Never commit ps2gamefiles/ or local/.
+   Stage ONLY the files you changed in this iteration (`git add <path> ...`; never `git add -A`, `.` or `-u`):
+   the user may be editing other files while the runner works. Leave unrelated changes unstaged.
 5. The LAST line of your reply must be exactly one of:
    STATUS: progress
    STATUS: done            (the current milestone's done criteria are met; a human should look)

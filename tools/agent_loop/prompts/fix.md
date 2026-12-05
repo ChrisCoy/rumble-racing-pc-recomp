@@ -8,6 +8,8 @@ watching. The build/test gate is RED, so this iteration only repairs it; it does
    read it whole). Fix it, or revert the offending change if a real fix does not fit in this iteration.
 3. `cmake --build build-32 && ctest --test-dir build-32` must pass. Note the cause in memory/lessons.md if it is
    reusable, add a line to memory/journal.md, commit code + memory (no push).
+   Stage ONLY the files you changed in this iteration (`git add <path> ...`; never `git add -A`, `.` or `-u`):
+   the user may be editing other files while the runner works. Leave unrelated changes unstaged.
 4. The LAST line of your reply must be exactly one of:
    STATUS: progress
    STATUS: blocked <reason, one line>
