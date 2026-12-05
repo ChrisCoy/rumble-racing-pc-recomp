@@ -22,7 +22,7 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 
 ## M3 — Physics, track, drivable car (fast path, before M2)
 - [x] `rr_compat` identity-mapped arena at PS2 addresses + ELF data loader + snapshot/restore + `rr_fn` table + tests (2026-12-05); TODO: `D_XXXXXXXX`/`func_` symbol strategy, native heap_alloc, GP region helpers
-- [ ] `engine/math`, `game/physics`, `game/track`, `game/car`, `game/camera`
+- [~] legacy build: `rr_game_legacy` (CMake, host shim, probe list `src/game/legacy_sources.cmake`): physics 53/72 + engine/math 16/20 compile & link; first test runs real decomp physics on arena (2026-12-05). TODO: skipped files, game/track, game/car, game/camera, extern D_ symbols
 - [ ] `--quick-race` flag
 - [ ] Oracle validation (`difftest.py`, PCSX2)
 - [ ] Done criteria: drive a car on `SE1.TRK`

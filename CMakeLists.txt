@@ -112,6 +112,45 @@ else()
 endif()
 
 # -----------------------------------------------------------------------------
+# Legacy game code: decompiled PS2 C from the ps2-decomp submodule, compiled natively on top of rr_compat.
+# A host ps2types.h is generated at configure time (tools/gen_host_shim.py); the list of files that
+# compile cleanly lives in src/game/legacy_sources.cmake (regenerate with tools/probe_legacy.py).
+# -----------------------------------------------------------------------------
+option(RR_BUILD_LEGACY "Compile decompiled legacy game code (needs Python 3 and the ps2-decomp submodule)" ON)
+if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h")
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/host_shim")
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_host_shim.py"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps2types.h"
+                    "${CMAKE_BINARY_DIR}/host_shim/ps2types.h"
+            RESULT_VARIABLE RR_SHIM_RESULT)
+        if(NOT RR_SHIM_RESULT EQUAL 0)
+            message(FATAL_ERROR "gen_host_shim.py failed")
+        endif()
+        include(src/game/legacy_sources.cmake)
+        set(RR_LEGACY_ALL_SOURCES "")
+        foreach(dir_var RR_LEGACY_GAME_PHYSICS RR_LEGACY_ENGINE_MATH)
+            foreach(f ${${dir_var}_SOURCES})
+                list(APPEND RR_LEGACY_ALL_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/${${dir_var}_DIR}/${f}")
+            endforeach()
+        endforeach()
+        add_library(rr_game_legacy STATIC ${RR_LEGACY_ALL_SOURCES})
+        set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
+        target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)
+        target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off)
+        target_include_directories(rr_game_legacy BEFORE PRIVATE
+            "${CMAKE_BINARY_DIR}/host_shim"
+            "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include")
+        target_link_libraries(rr_game_legacy PUBLIC rr_compat)
+        set(RR_LEGACY_ENABLED ON)
+    else()
+        message(WARNING "Python 3 not found: legacy game code disabled")
+    endif()
+endif()
+
+# -----------------------------------------------------------------------------
 # Native PC Port Executable (src/engine/ and src/game/ will be added here)
 # -----------------------------------------------------------------------------
 add_executable(rumble_racing_pc
@@ -146,4 +185,10 @@ if(RR_BUILD_TESTS)
     add_executable(rr_compat_tests tests/test_compat.cpp)
     target_link_libraries(rr_compat_tests PRIVATE rr_compat rr_platform)
     add_test(NAME rr_compat COMMAND rr_compat_tests)
+
+    if(RR_LEGACY_ENABLED)
+        add_executable(rr_legacy_tests tests/test_legacy_physics.cpp)
+        target_link_libraries(rr_legacy_tests PRIVATE rr_game_legacy rr_compat)
+        add_test(NAME rr_legacy_physics COMMAND rr_legacy_tests)
+    endif()
 endif()

@@ -14,3 +14,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M1 | Grey band was the sky obf (table 2): now drawn camera-relative without depth; SE1 screenshot looks right. | (this commit) | o3d/o3da walker, cars
 2026-12-05 | M1 | o3d/o3da walker, obf format B (lit), viewer gallery/select/tree/cam; GLBLDATA 141 models parse; car (black widow) + SE1 render textured. M1 done criteria met. | (this commit) | M3 start: rr_compat
 2026-12-05 | M3 | rr_compat identity-mapped arena + ELF loader + fn table + tests; host ps2types shim generator; 54/72 physics files compile as-is. | (this commit) | CMake rr_game_legacy + first physics tests
+2026-12-05 | M3 | rr_game_legacy CMake target (53 physics + 16 math files from submodule, host shim), real decomp physics step test passes natively. | (this commit) | extend to track/car/camera, D_ symbols, oracle compare
