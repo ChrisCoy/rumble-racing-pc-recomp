@@ -39,8 +39,11 @@ static void gif_parse(const uint32_t *p, uint32_t qw) {
     }
 }
 
-static void vif_parse(const uint32_t *p, uint32_t qw) {
-    const uint32_t *end = p + qw * 4;
+/* Host copy of VU1 micro memory (16 KB = 2048 x 64-bit) filled by VIF MPG. */
+uint32_t rr_vu1_micro[4096]; unsigned long long rr_vu1_mpg_words, rr_vu1_mpg_blocks;
+
+static void vif_parse_w(const uint32_t *p, uint32_t words) {
+    const uint32_t *end = p + words;
     while (p < end) {
         uint32_t w = *p++, cmd = (w >> 24) & 0x7F, num = (w >> 16) & 0xFF, imm = w & 0xFFFF;
         rr_vif_cmds[cmd]++;
@@ -55,13 +58,22 @@ static void vif_parse(const uint32_t *p, uint32_t qw) {
             uint32_t words = (cnt * b + 31) / 32;
             rr_vif_unpack_qw += cnt;
             p += words;
-        } else if (cmd == 0x4A) p += (num ? num : 256) * 2;
+        } else if (cmd == 0x4A) {
+            uint32_t n = (num ? num : 256) * 2, dst = imm * 2;   /* imm = dest in 64-bit instr units */
+            if (p + n > end) { rr_vif_bad++; return; }
+            for (uint32_t i = 0; i < n; i++) rr_vu1_micro[(dst + i) & 4095] = p[i];
+            rr_vu1_mpg_words += n; rr_vu1_mpg_blocks++; p += n;
+        }
         else if (cmd == 0x20) p += 1;                       /* STMASK */
         else if (cmd == 0x30 || cmd == 0x31) p += 4;        /* STROW / STCOL */
     }
 }
 
-static void walk(uint32_t tadr) {
+static void vif_parse(const uint32_t *p, uint32_t qw) { vif_parse_w(p, qw * 4); }
+/* Chain tag with inline data (CNT/NEXT/CALL/END): TTE VIF codes in tag words 2-3, then qwc quadwords right after the tag. */
+static void tag_payload(const uint32_t *t, uint32_t qwc) { vif_parse_w(t + 2, 2 + qwc * 4); }
+
+void rr_vif_walk(uint32_t tadr) {
     uint32_t ret[8]; int sp = 0, guard = 0;
     for (;;) {
         if (tadr < 0x10000u || (tadr & 0xF) || ++guard > 2000000) return;
@@ -70,11 +82,11 @@ static void walk(uint32_t tadr) {
         rr_gs_tags++;
         switch (id) {
         case 3: rr_gs_refs++; rr_gs_qwords += qwc; if (addr >= 0x10000u && qwc) vif_parse((const uint32_t *)(uintptr_t)addr, qwc); tadr += 16; break;          /* REF: data at addr */
-        case 2: rr_gs_qwords += qwc; tadr = addr; break;                        /* NEXT */
-        case 5: if (sp < 8) ret[sp++] = tadr + 16; rr_gs_qwords += qwc; tadr = addr; break; /* CALL */
+        case 2: rr_gs_qwords += qwc; tag_payload(t, qwc); tadr = addr; break;                        /* NEXT */
+        case 5: if (sp < 8) ret[sp++] = tadr + 16 + qwc * 16; rr_gs_qwords += qwc; tag_payload(t, qwc); tadr = addr; break; /* CALL */
         case 6: if (!sp) return; tadr = ret[--sp]; break;                       /* RET */
-        case 7: return;                                                          /* END */
-        default: tadr += 16 + qwc * 16; break;                                   /* CNT etc. */
+        case 7: tag_payload(t, qwc); return;                                                          /* END */
+        default: tag_payload(t, qwc); tadr += 16 + qwc * 16; break;                                   /* CNT etc. */
         }
     }
 }
@@ -83,7 +95,7 @@ void gs_ot_kick(void) {
     gs_ot_finalize_frame();
     if (!g_gs_ot) return;
     rr_gs_kicks++;
-    walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
+    rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
     if (getenv("RR_GS_TRACE") && (rr_gs_kicks % 600) == 1) {
         fprintf(stderr, "[vif] MSCAL=%llu MSCNT=%llu DIRECT=%llu UNPACK_qw=%llu MPG=%llu bad=%llu | gif PACKED=%llu REGLIST=%llu IMAGE=%llu prims:",
                 rr_vif_cmds[0x14], rr_vif_cmds[0x17], rr_vif_cmds[0x50] + rr_vif_cmds[0x51], rr_vif_unpack_qw, rr_vif_cmds[0x4A],

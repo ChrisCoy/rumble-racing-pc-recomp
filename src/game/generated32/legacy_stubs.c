@@ -155,7 +155,6 @@ rr_u64 text_set_scale_xy(void) { rr_stub_hit("text_set_scale_xy"); return 0; }
 rr_u64 text_set_wrap_enabled(void) { rr_stub_hit("text_set_wrap_enabled"); return 0; }
 rr_u64 timer_init(void) { rr_stub_hit("timer_init"); return 0; }
 rr_u64 vu0_sys_init(void) { rr_stub_hit("vu0_sys_init"); return 0; }
-rr_u64 vu1_init_all(void) { rr_stub_hit("vu1_init_all"); return 0; }
 rr_u64 ChangeThreadPriority(void) { rr_stub_hit("ChangeThreadPriority"); return 0; }
 rr_u64 CreateSema(void) { rr_stub_hit("CreateSema"); return 0; }
 rr_u64 CreateThread(void) { rr_stub_hit("CreateThread"); return 0; }
@@ -734,5 +733,4 @@ rr_u64 text_set_aspect(void) { rr_stub_hit("text_set_aspect"); return 0; }
 rr_u64 topThread(void) { rr_stub_hit("topThread"); return 0; }
 rr_u64 vu0_upload_microcode(void) { rr_stub_hit("vu0_upload_microcode"); return 0; }
 rr_u64 vu1_init_double_buffer(void) { rr_stub_hit("vu1_init_double_buffer"); return 0; }
-rr_u64 vu1_upload_microcode(void) { rr_stub_hit("vu1_upload_microcode"); return 0; }
 rr_u64 write(void) { rr_stub_hit("write"); return 0; }

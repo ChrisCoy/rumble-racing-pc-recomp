@@ -78,9 +78,17 @@ gs_ot_kick.c now parses VIF codes in each REF payload (+GIF parser for DIRECT, u
 Result (rr_game 8 s, ~3600 kicks): MSCAL=9843 MSCNT=45934 UNPACK=2.5M qw, DIRECT=0, MPG=0, bad=0. So the real game's frontend feeds VU1 only
 (UNPACK vertex data + microprogram calls); GIF packets come from VU1 XGKICK, hence NO GIF visible without running VU1. 9/9 ctest.
 
+## N2 slice 7 result (iter 50): VU1 microcode captured
+New override vu1_upload_microcode.c (+ vu1_init_all -> upload only): walks the TTE chain at D_001D8730 with the VIF decoder; MPG blocks load into
+host rr_vu1_micro[4096 words]. Key fix: DMA chain tags (CNT/NEXT/CALL/END) carry inline data + TTE VIF codes in tag words 2-3; the walker now
+parses them (END tag 0x700002d3 = the whole microcode). CALL return addr = after its data.
+Result (rr_game 8 s): 6 MPG blocks / 2880 words (=1440 VU instr) uploaded (called twice: game_mode_init + frontend_gfx_init), no fault, 9/9 ctest.
+Next-up note: MSCAL/MSCNT counts unchanged (9843/45934 per 3600 kicks); microprogram entry addresses = imm of MSCAL.
+
 ## Next
-1. The real game reaches VU1 execution: on MSCAL/MSCNT in the walker, run the VU1 microprogram (needs VU1 mem 16KB data + micro mem; MPG=0 so
-   microcode is uploaded elsewhere - find where (DMA to 0x11008000 / vu1 upload fn, likely stubbed) and capture it), using the ps2-decomp/ps2tr VU
-   interpreter if it supports VU1; collect XGKICK output as GIF packets and run gif_parse on them (already written) -> prim counts + A+D regs.
+1. The real game reaches VU1 execution: write a native VU1 interpreter (src/engine/gs/vu1.c: 16KB data mem 1024 qw, rr_vu1_micro as code, VF/VI regs,
+   UNPACK writes into data mem at addr/TOPS double buffer, MSCAL(imm)/MSCNT run until E-bit, XGKICK -> gif_parse). Check ps2-decomp/ps2tr/vu0.py for
+   the opcode decode to port (VU1 = VU0 ISA + XGKICK/XTOP/XITOP/EFU). Start with UNPACK to VU1 data memory in vif_parse (needs VIF1 BASE/OFFSET/TOPS from
+   STCYCL/BASE/OFFSET codes 0x01/0x03/0x02 and FLG bit), then run.
 2. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 3. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
