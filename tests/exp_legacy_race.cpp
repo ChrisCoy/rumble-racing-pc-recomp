@@ -372,10 +372,15 @@ int main(int argc, char** argv) {
             *rr::compat::ptr<uint32_t>(kGp + 0xBB0) = car; // human player 0
             *rr::compat::ptr<uint32_t>(kGp + 0x1178) = 0;  // AI car list head: race_update_cars' AI pass rewrites flags34 for every listed car, humans are not in it
             *rr::compat::ptr<uint32_t>(kGp + 0xBC8) = 0x1000; // race timer past the countdown (0xE10)
-            for (int f = 1; f <= 120; ++f) {
+            const int kRaceFrames = std::getenv("RR_FRAMES") ? std::atoi(std::getenv("RR_FRAMES")) : 600;
+            if (!*rr::compat::ptr<uint32_t>(0x001F2804)) *rr::compat::ptr<uint32_t>(0x001F2804) = 0x8000; // seed steer masks (dpad left/right)
+            if (!*rr::compat::ptr<uint32_t>(0x001F2808)) *rr::compat::ptr<uint32_t>(0x001F2808) = 0x2000;
+            // RR_STEER=<mask table address, e.g. 0x1F2804 or 0x1F2808>: hold that button for the whole run
+            const uint32_t steerMask = std::getenv("RR_STEER") ? *rr::compat::ptr<uint32_t>((uint32_t)std::strtoul(std::getenv("RR_STEER"), nullptr, 0)) : 0u;
+            for (int f = 1; f <= kRaceFrames; ++f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
                 // // analog-stick flags: zeroed stick bytes read as full-left + brake, so use the digital buttons
-                if (inp && !std::getenv("RR_NO_THROTTLE")) *rr::compat::ptr<uint32_t>(inp + 0xC) = accel;
+                if (inp && !std::getenv("RR_NO_THROTTLE")) *rr::compat::ptr<uint32_t>(inp + 0xC) = accel | steerMask;
                 actor_process_inboxes();
                 phys_pairs_solve_all(20.0f / 1200.0f);
                 if (f == 1) { uint8_t o[16] = {}; car_process_player_input(rr::compat::ptr<void>(car), o, 20); std::fprintf(stderr, "[exp] direct process_input out=%02x port=%u b3=%02x buttons=%08x\n", o[0], *rr::compat::ptr<uint8_t>(inp), *rr::compat::ptr<uint8_t>(inp + 3), *rr::compat::ptr<uint32_t>(inp + 0xC)); }
@@ -388,7 +393,7 @@ int main(int argc, char** argv) {
                         se ? *rr::compat::ptr<uint8_t>(se + 0x34) : 0, se ? *rr::compat::ptr<float>(se + 0x38) : 0.f, se ? *rr::compat::ptr<float>(se + 0x3C) : 0.f,
                         *rr::compat::ptr<uint32_t>(car + 0x10C), inp ? *rr::compat::ptr<uint32_t>(inp + 0xC) : 0u, *rr::compat::ptr<uint32_t>(kGp + 0xBC8));
                 }
-                if (f % 30 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
+                if (f % 100 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
             }
             if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
                 const uint32_t ph = *rr::compat::ptr<uint32_t>(car + 0xA8);

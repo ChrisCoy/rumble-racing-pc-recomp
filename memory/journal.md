@@ -34,3 +34,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | --race injects button word + seeds pad mask table; no throttle effect yet (motion = slope drift, same with RR_NO_THROTTLE). | (this commit) | trace flags34 consumer
 2026-12-05 | M3 | --race registers human player (gp+AE0/BB0) so race_update_player_car runs; throttle still no effect, flags34 stuck 0x09. | (this commit) | trace flags34 writer
 2026-12-05 | M3 | throttle works: input struct port/analog init + human car unlinked from AI list (gp+0x1178); asserted displacement. | (this commit) | steering + longer run
+2026-12-05 | M3 | --race runs 600 frames (RR_FRAMES), RR_STEER hook; throttle-only stable; seeded 1F2804/08 masks stall car (not steer?). | (this commit) | identify steer mask slots
