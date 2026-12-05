@@ -47,3 +47,6 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 ` inside a C string via replace() easily yields real newlines; use sed/Edit or chr(92). Pad mask tables (gp+0x1110..) are zero until pad init runs; seed them in tests. Run --race with RR_DISC_DIR=<...>/ps2gamefiles/extracted.
 
 - race_update_cars only calls race_update_player_car for gp+0xAE0 humans listed at gp+0xBB0[]; spawn_starting_grid leaves them 0 (set in tests). Python heredoc "\n" in tool edits can become a literal newline; use Edit for C string escapes.
+
+- race_update_cars AI loop (list gp+0x1178) overwrites subEC+0x34 for listed cars; a human car must not be in it. Uninitialised pad struct at car+0x158 (port byte) indexes mask tables OOB.
+- Editing C source from python heredocs via Bash mangles backslash-n in strings; use chr(92)+'n' or the Edit tool.

@@ -12,10 +12,9 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. Throttle still no effect. Found: gp+0xAE0 (human count) / gp+0xBB0 (human list) were 0 so race_update_player_car never ran; test now sets AE0=1, BB0=car,
-   but motion is unchanged (dx=-1.297 dz=-3.305) and flags34 stays 0x09 (f3C grows 5->13.6, so something else writes subEC; likely the AI/car update in actor op 6 overwrites it).
-   Next: trace writes to subEC+0x34 (log in race_update_player_car / car_process_player_input after the call: is out&4 set? does race_update_cars even reach the loop - D_AE0 type s32?),
-   then find the consumer of flags34 bit 4 in car_update_* and whether the actor is flagged AI (car+0x10c, sub158 port). Assert |pos| change > drift.
+1. DONE: throttle works in --race (car moves ~1.3u vs 0.002 without; asserted). Causes: (a) car+0x158 input struct uninitialised (port byte garbage, analog flags) -> set port=0, [3]=0;
+   (b) race_update_cars' AI pass (list gp+0x1178, next @+0x15c) rewrites subEC flags34 for listed cars -> test unlinks the human car (gp+0x1178=0).
+   Next: run longer (600 frames) with steering input (buttons mask D_1F2808/2804) and check heading/speed sanity; then camera / oracle compare (difftest) / --quick-race.
 2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
 3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
 4. Camera, oracle compare (difftest), --quick-race.

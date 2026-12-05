@@ -63,6 +63,7 @@ void* res_find(int, int);
 static void* res_find_dbg(int a, int b) { return res_find(a, b); }
 void actor_dispatch_all(int a0, int a1, int a2);
 void race_update_cars(int a0);
+void car_process_player_input(void* car, uint8_t* out, int dt);
 void phys_pairs_solve_all(float dt);
 void render_init(void);
 void render_item_pool_sys_init(void);
@@ -365,15 +366,21 @@ int main(int argc, char** argv) {
             const uint32_t accel = *rr::compat::ptr<uint32_t>(0x001F2814);
             std::fprintf(stderr, "[exp] humans gp+AE0=%u BB0=%08x BB4=%08x\n", *rr::compat::ptr<uint32_t>(kGp + 0xAE0), *rr::compat::ptr<uint32_t>(kGp + 0xBB0), *rr::compat::ptr<uint32_t>(kGp + 0xBB4));
             for (uint32_t o = 0x1F2800; o <= 0x1F2828; o += 4) std::fprintf(stderr, "[exp] mask[%06x]=%08x\n", o, *rr::compat::ptr<uint32_t>(o));
+            for (int b=0;b<0x18;b+=4) std::fprintf(stderr, "[exp] inp+%02x=%08x\n", b, *rr::compat::ptr<uint32_t>(inp+b));
             std::fprintf(stderr, "[exp] input=%08x accel mask=%08x\n", inp, accel);
             *rr::compat::ptr<uint32_t>(kGp + 0xAE0) = 1;   // human player count: race_update_cars only runs race_update_player_car for these
             *rr::compat::ptr<uint32_t>(kGp + 0xBB0) = car; // human player 0
+            *rr::compat::ptr<uint32_t>(kGp + 0x1178) = 0;  // AI car list head: race_update_cars' AI pass rewrites flags34 for every listed car, humans are not in it
             *rr::compat::ptr<uint32_t>(kGp + 0xBC8) = 0x1000; // race timer past the countdown (0xE10)
             for (int f = 1; f <= 120; ++f) {
+                if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
+                // // analog-stick flags: zeroed stick bytes read as full-left + brake, so use the digital buttons
                 if (inp && !std::getenv("RR_NO_THROTTLE")) *rr::compat::ptr<uint32_t>(inp + 0xC) = accel;
                 actor_process_inboxes();
                 phys_pairs_solve_all(20.0f / 1200.0f);
+                if (f == 1) { uint8_t o[16] = {}; car_process_player_input(rr::compat::ptr<void>(car), o, 20); std::fprintf(stderr, "[exp] direct process_input out=%02x port=%u b3=%02x buttons=%08x\n", o[0], *rr::compat::ptr<uint8_t>(inp), *rr::compat::ptr<uint8_t>(inp + 3), *rr::compat::ptr<uint32_t>(inp + 0xC)); }
                 race_update_cars(20);
+                if (f <= 2 && *rr::compat::ptr<uint32_t>(car + 0xEC)) std::fprintf(stderr, "[exp] f=%d after race_update_cars flags34=%02x\n", f, *rr::compat::ptr<uint8_t>(*rr::compat::ptr<uint32_t>(car + 0xEC) + 0x34));
                 actor_dispatch_all(6, 20, 0);
                 if (f % 30 == 0 || f == 1) {
                     const uint32_t se = *rr::compat::ptr<uint32_t>(car + 0xEC);
@@ -392,6 +399,7 @@ int main(int argc, char** argv) {
             }
             const bool finite = std::isfinite(m[16]) && std::isfinite(m[17]) && std::isfinite(m[18]);
             if (!finite) g_result = 1;
+            if (!std::getenv("RR_NO_THROTTLE") && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
             std::fprintf(stderr, "[exp] car moved dx=%.3f dz=%.3f\n", m[16] - p0[0], m[18] - p0[2]);
             std::fprintf(stderr, "[exp] car stepped 120 frames: %s\n", finite ? "finite" : "NaN/inf");
         }
