@@ -7,12 +7,13 @@
 **M1 — Asset pipeline & 3D viewer** — chunk container parser done; texture decoder next.
 
 ## Last step
-- `txf` decoder done: `include/rr/engine/graphics/txf.h`, `src/engine/graphics/texture/txf.cpp`, PNG writer `src/engine/util/png_writer.cpp`, `--dump-txf <game path> --out <dir>`, `tests/test_txf.cpp`. Verified visually (signs/text crisp). Facts: 8-bit CLUT needs bit3/bit4 index swap; CT16 alpha via TEXA (TA0=0x80, TA1=0x40, AEM=1); CT32 alpha x2; clut index = u8 @ record+0x44.
+- `obf` parser done: `include/rr/engine/graphics/obf.h`, `src/engine/graphics/scene/obf.cpp`, `tests/test_obf.cpp` (SE1 obf param 1 = 738 nodes, 249,025 verts). Geometry = VIF stream in each node's item block: per batch STMASK+UNPACK V3-32 (xyz), STMASK+UNPACK V2-32 (st), UNPACK V4-8 (rgba, 0x80=1.0); each batch = ONE TRIANGLE STRIP. Items = 0x40-byte material (key@0, texture_ref@0x10 (slot offset), prmode@0x20 0x10 TME/0x40 ABE) followed by its geometry up to the next item.
+- Prototype scripts live in the session scratchpad (rr_ex.py, obf_try.py) — not in repo.
 
 ## Next step
-1. `obf` / `o3d` / `o3da` parsers: read `ps2-decomp/src/engine/graphics/{obf,o3d}/` (obf_parse_node, o3d_expf_build_packets, RR_HandleObf/O3d) and `include/engine/graphics/{obf,o3d}.h`; define native mesh structs (positions, UVs, colours, texture id -> `tex_bank_find_by_id`, strips/tris); explore real `obf ` chunks of SE1.TRK (7.4 MB, 1.3 MB, `gmd ` 1.2 MB) with a throwaway python script first.
-2. Raylib mesh upload + `--viewer <file>` free-fly camera using the txf textures.
-3. Later: `txf2`, chunk load-condition scripts (`has_condition`).
+1. Viewer: extend `rr::platform::Video` with a mesh API (create/destroy mesh from interleaved verts + per-strip index ranges, draw with TextureHandle + RenderState, camera set) in `video.h` + raylib/null backends; write `src/engine/graphics/model_view.cpp` mapping ObfItem(texture_ref, key) -> txf texture (slot: `txf ` chunk `param` + base; bank texture id == key) and a free-fly camera; CLI `--viewer <game path>` (TRK: load txf + obf param 1/2 + o3d). Colours x2 (0x80 == 1.0). Alpha blend from prmode&0x40; alpha test likely needed for foliage.
+2. `o3d`/`o3da` container walker (Gmd/Obf/Part/ExpF; tree at chunk+0x10 'OBF ' magic).
+3. Later: `txf2`, chunk load-condition scripts (`has_condition`), `gmd ` track data (M3).
 
 ## Open questions / blockers
 - None.

@@ -90,6 +90,7 @@ endif()
 add_library(rr_engine STATIC
     src/engine/resource/chunk_file.cpp
     src/engine/graphics/texture/txf.cpp
+    src/engine/graphics/scene/obf.cpp
     src/engine/util/png_writer.cpp
 )
 target_include_directories(rr_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -127,4 +128,8 @@ if(RR_BUILD_TESTS)
     add_executable(rr_txf_tests tests/test_txf.cpp)
     target_link_libraries(rr_txf_tests PRIVATE rr_engine)
     add_test(NAME rr_engine_txf COMMAND rr_txf_tests)
+
+    add_executable(rr_obf_tests tests/test_obf.cpp)
+    target_link_libraries(rr_obf_tests PRIVATE rr_engine)
+    add_test(NAME rr_engine_obf COMMAND rr_obf_tests)
 endif()

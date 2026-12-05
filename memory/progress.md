@@ -15,7 +15,8 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 ## M1 — Asset pipeline & 3D viewer
 - [x] 4CC chunk container parser (native 64-bit): `rr::engine::parse_chunk_file`, LZ `Rdat`, all 16 .TRK parse clean (2026-12-05). TODO: dispatch-by-tag glue + `script_eval` load conditions
 - [x] `txf` decoder: PSMT4/PSMT8/CT32/CT16/CT24 -> RGBA8, CLUT swizzle, TEXA (2026-12-05); all 16 TRK decode (~1.5k textures), `--dump-txf` PNG dump. TODO: `txf2` (RR_HandleTxf2), PSMT4HL/HH if any bank needs them
-- [ ] `obf`/`o3d`/`o3da` parsers, `.TRK` loader
+- [x] `obf` tree parser + VIF strip geometry (`rr::engine::obf_parse`, SE1 obf: 738 nodes / 249,025 verts, validated by top-down plot) (2026-12-05)
+- [ ] `o3d`/`o3da` container walker (Gmd/Obf/Part/ExpF chunks), `ExpF` packets (rare, different layout), `gmd ` (Trck/Visi/Curv/Grid* = track collision/vis data, M3)
 - [ ] `--viewer <file>` free-fly camera
 - [ ] Done criteria: car + `SE1.TRK` rendered correctly
 
