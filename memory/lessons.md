@@ -54,3 +54,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Actor matrix at t=0 after spawn is not orthonormal (unsynced); snapshot orientation after the first stepped frame. Don't write C string escapes via Python in CRLF files; use Edit.
 
 - probe_legacy.py: pass a repo-relative output path; python on Windows resolves /tmp differently from msys. VU0 lqc2/sqc2 inline asm is dropped in mode32 (no VU state on host).
+
+- After changing legacy_sources32.txt, re-run tools/gen_link_support.py (RR_NM=llvm-nm path, RR_SYM_PREFIX=_, lib build-32/librr_game_legacy.a, out src/game/generated32); otherwise stale stubs shadow the newly compiled real functions.

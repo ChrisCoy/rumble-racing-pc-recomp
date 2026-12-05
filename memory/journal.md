@@ -39,3 +39,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | unsteered 'yaw' was spawn-matrix artifact; --race asserts heading matches travel (cos 0.999). | (this commit) | steering test / oracle compare
 2026-12-05 | M3 | steering verified: RR_STEER masks set f38=-+1, heading rotates, assert added; full-lock slows car (plausible). | (this commit) | oracle compare / VU0 lqc2 C equivalents
 2026-12-05 | M3 | lqc2/sqc2 asm stripped in 32-bit prep; 7 skipped files (wall contacts, euler, obb terrain, shadows, fx) now compile+link; 8/8 ctest. | (this commit) | oracle compare
+2026-12-05 | M3 | regenerated generated32 stubs (stale stubs shadowed 7 newly compiled fns); --race runs real wall-contact code, no crash, 8/8 ctest. | (this commit) | oracle compare
