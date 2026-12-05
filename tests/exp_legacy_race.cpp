@@ -498,6 +498,10 @@ int main(int argc, char** argv) {
             if (viewMode && useCam) { // --view: in-process live sim, one sim step per viewer frame
                 int vf = 0;
                 { int probe = 0; if (std::getenv("RR_STACKPROBE")) std::fprintf(stderr, "[exp] view body local @%p\n", (void*)&probe); }
+                if (std::getenv("RR_STACKPROBE")) {
+                    auto* hp = new std::string("heapprobe_long_string_to_force_alloc_xxxxxxxx");
+                    std::fprintf(stderr, "[exp] native new @%p data @%p malloc @%p\n", (void*)hp, (const void*)hp->data(), std::malloc(64));
+                }
                 if (std::getenv("RR_VIEW_PRESTEP")) { simStep(++vf); std::fprintf(stderr, "[exp] prestep ok\n"); }
                 rr::engine::ViewerOptions vo; vo.feed = [&](std::array<float, 6>& row) {
                     if (vf >= kRaceFrames) return false;
