@@ -125,10 +125,14 @@ New fact (RR_GS_TRACE=1 prints `[xgk]` per XGKICK + first 20 XYZF words of the 3
 but XYZF x/y/z words are 0 for almost all vertices => the transform input is zero: vf5-vf8 (matrix rows, LQ at pc 274-280) / vf23 and circle points read zero from rr_vu1_data.
 9/9 ctest.
 
+## N2 slice 14 result (iter 57): XITOP fix, input data proven present
+RR_VU1_DUMP at starts 5000-5002 (MSCNT cont=1, tops=base=off=0): rr_vu1_data is NOT zero: q0-q3 = params/2x2 rotation, q4-5 colour (0x59,0x59,0x66,0x38),
+q6 GIF tag, q7+ = unit-circle points. So this batch is a 2D circle fan (pos = circle*scale/rot + centre from q0-q3), NOT a vf5-8 4x4 matrix (earlier hypothesis wrong).
+Fixed XITOP to read VIF ITOP (rr_vu1_itop) instead of TOP; no delta (still 544 tris, xyzf zero). 9/9 ctest.
+
 ## Next
-1. The real game reaches non-zero VU1 vertex positions: find why LQ at pc 274-280 (rows q4..q7 relative to ITOP/TOPS) reads zeros: dump rr_vu1_data qw 0..20 of both buffers right at MSCAL (RR_VU1_DUMP exists)
-   and compare with the UNPACK addr/FLG/TOPS used (maybe UNPACK writes to the other buffer, DBF flip order, or ILW/LQ uses XITOP/ITOP offset my interpreter ignores: `itop` at 1b2 entry).
-   Success = [xyzf] words non-zero and [gs] tris/frame sane.
-2. Then draw the vertex list (flat triangles) via rr::platform raylib.
+1. The real game reaches non-zero VU1 vertex positions: RR_VU1_TRACE=<run#> on a circle-layout run; follow how xyz derives from q0-q3 + circle points
+   (MUL/MADD bc forms, FTOI4/FTOI0, ACC ops, dest masks in vu1_exec.c); find the op that yields 0. Success = [xyzf] non-zero, sane [gs] tris/frame.
+2. Then draw the vertex list via rr::platform raylib.
 3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.

@@ -216,11 +216,12 @@ static int lower(uint32_t ins, uint32_t pc, uint32_t *tgt) {
     rr_vu1_unsup_op[op]++; return 0;
 }
 
+extern uint32_t rr_vu1_itop;
 void rr_vu1_run(uint32_t pc, int cont) {
     if (!vu_init) { vu_init = 1;  vf[0][3] = 0x3F800000; }
     if (cont) pc = saved_pc;
     pc &= 0x7FF; uint32_t start_pc = pc;
-    itop = rr_vu1_top;
+    itop = rr_vu1_itop;
     static unsigned long long runs; runs++; int tracing = getenv("RR_VU1_TRACE") && runs == (unsigned long long)atoi(getenv("RR_VU1_TRACE"));
     uint32_t ring[64] = {0};
     if (tracing) for (uint32_t a = 0x1c8; a < 0x1e0; a++) fprintf(stderr, "D %03x: %08x %08x%c", a, rr_vu1_micro[a*2], rr_vu1_micro[a*2+1], 10);

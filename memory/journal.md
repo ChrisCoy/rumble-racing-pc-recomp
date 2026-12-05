@@ -86,3 +86,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 N2 slice 11 (iter 54): VU1 SQ base reg bug (IT not IS) fixed, vertex xyz now real; still ADC on 99.9% verts (clip path with vf5-8 junk), traced via RR_VU1_TRACE; 9/9 ctest.
 - 2026-12-06 N2 slice 12 (iter 55): VU1 CLIP float compare fixed (no delta, 544 tris); trace shows vf26=0, clipf=0, ADC still stored -> suspect IBEQ at pc 0x1de/delay slot; 9/9 ctest.
 - 2026-12-06 N2 slice 13 (iter 56): VU1 branches/ADC proven correct by trace; real cause = zero transform input (vf5-8 from rr_vu1_data); added [xgk] trace; 9/9 ctest.
+- 2026-12-06 N2 slice 14 (iter 57): XITOP now reads VIF ITOP; VU1 input data proven non-zero (2D circle fan layout, not 4x4 matrix); still 544 tris/zero xyzf, next trace MUL/MADD/FTOI path; 9/9 ctest.

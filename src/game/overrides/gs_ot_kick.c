@@ -100,6 +100,7 @@ uint32_t rr_vu1_micro[4096]; unsigned long long rr_vu1_mpg_words, rr_vu1_mpg_blo
 uint32_t rr_vu1_data[4096];
 static uint32_t vif_cl = 1, vif_wl = 1, vif_base, vif_offset, vif_tops, vif_itop, vif_mode, vif_dbf;
 uint32_t rr_vu1_top;
+uint32_t rr_vu1_itop;
 unsigned long long rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_unpack_fmt[16], rr_vu1_mode_nz, rr_vu1_entry[256];
 
 extern void rr_vu1_run(uint32_t pc, int cont);
@@ -127,6 +128,7 @@ static void vu1_start(int cont, uint32_t imm) {
     }
     if (!cont) rr_vu1_entry[(imm >> 3) & 255]++;
     rr_vu1_top = vif_tops;
+    rr_vu1_itop = vif_itop;
     vif_dbf ^= 1;
     vif_tops = vif_base + (vif_dbf ? vif_offset : 0);
     rr_vu1_run(imm & 0x7FF, cont);
