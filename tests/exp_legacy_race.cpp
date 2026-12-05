@@ -69,6 +69,32 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
     if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2)
         std::fprintf(stderr, " %s address=%p", r->ExceptionInformation[0] ? "writing" : "reading", reinterpret_cast<void*>(r->ExceptionInformation[1]));
     std::fprintf(stderr, "\n");
+    // Registers at the fault and, for arena pointers, the first words they point to (arguments of the faulting function).
+    {
+        const CONTEXT* c = ep->ContextRecord;
+        const struct { const char* n; uintptr_t v; } regs[] = {{"rcx", c->Rcx}, {"rdx", c->Rdx}, {"r8", c->R8}, {"r9", c->R9},
+                                                              {"rbx", c->Rbx}, {"rsi", c->Rsi}, {"rdi", c->Rdi}};
+        for (const auto& r : regs) {
+            std::fprintf(stderr, "[exp]   %s=%016llx", r.n, static_cast<unsigned long long>(r.v));
+            if (r.v >= 0x00100000u && r.v + 64 <= 0x02000000u) {
+                const auto* w = reinterpret_cast<const uint32_t*>(r.v);
+                std::fprintf(stderr, " ->");
+                for (int i = 0; i < 12; ++i) std::fprintf(stderr, " %08x", w[i]);
+            }
+            std::fprintf(stderr, "\n");
+        }
+    }
+    // Kept-resource list (head at gp-0x1560): helps when res_find walks a corrupt list.
+    {
+        uint32_t n = *reinterpret_cast<const uint32_t*>(uintptr_t(rr::compat::kGameGp) - 0x1560);
+        std::fprintf(stderr, "[exp]   kept-resource list head=%08x:", n);
+        for (int i = 0; i < 8 && n >= 0x00100000u && n + 0x40 <= 0x02000000u; ++i) {
+            const auto* w = reinterpret_cast<const uint32_t*>(uintptr_t(n));
+            std::fprintf(stderr, " [node %08x tag=%08x param=%u next=%08x]", n, w[7], w[8], w[3]);
+            n = w[3];
+        }
+        std::fprintf(stderr, "\n");
+    }
     // Poor man's backtrace: stack words that point into this executable's code (resolve with nm + the anchor).
     {
         const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -77,6 +103,7 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
         const auto* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Rsp);
         unsigned shown = 0;
         for (unsigned i = 0; i < 512 && shown < 24; ++i) {
+            if (reinterpret_cast<uintptr_t>(sp + i) + sizeof(uintptr_t) > rr::compat::kStackTop) break; // stay inside the stack
             const uintptr_t v = sp[i];
             if (v > base + 0x1000 && v < end) {
                 std::fprintf(stderr, "[exp]   stack rip=%p\n", reinterpret_cast<void*>(v));

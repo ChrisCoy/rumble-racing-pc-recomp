@@ -129,10 +129,10 @@ def fix_ptr_loads_stores(text):
                 pos = rp + 1
                 continue
             rhs = text[j + 1:e].strip()
-            out.append("*(u32 *)%s = (u32)(uintptr_t)(%s)" % (addr, rhs))
+            out.append("*(u32 *)%s = (u32)(uintptr_t)(%s)" % (fix_ptr_loads_stores(addr), fix_ptr_loads_stores(rhs)))
             pos = e
         else:
-            out.append("((%s)(uintptr_t)*(u32 *)%s)" % (ptrty, addr))
+            out.append("((%s)(uintptr_t)*(u32 *)%s)" % (ptrty, fix_ptr_loads_stores(addr)))
             pos = rp + 1
     return "".join(out)
 
