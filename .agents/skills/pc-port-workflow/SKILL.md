@@ -1,6 +1,6 @@
 ---
 name: pc-port-workflow
-description: Build, develop, and debug the Rumble Racing portable native port (PC / Web / Multiplayer) by porting verified C from ps2-decomp/ into src/game/ and src/engine/ through an addressing adaptation layer (rr_compat: 32-bit PS2 pointers/globals -> native arena offsets) over a thin src/platform/ layer (Raylib/miniaudio/FFmpeg), to reach a playable build fast, validated against the R5900/VU0/IPU oracle in ps2-decomp/ps2tr/ and Three-MCP (ghydra, pcsx2, rea).
+description: Build, develop, and debug the Rumble Racing portable native port (PC / Web / Multiplayer) by running the real game main loop (game_main -> game_main_loop) natively from the verified ps2-decomp/ C on the rr_compat identity arena (32-bit build-32), with a high-level GS backend that translates the game's own GIF/VIF1/VU1 output into GPU draws over a thin src/platform/ layer (Raylib/miniaudio/FFmpeg); bugs fixed against the R5900/VU0/IPU oracle in ps2-decomp/ps2tr/ and Three-MCP (ghydra, pcsx2, rea).
 ---
 
 # Rumble Racing Native Port Workflow
@@ -15,7 +15,8 @@ Invoking this skill means: **start or resume the recomp**. Do not just summarize
 5. Tell the user in 2–3 lines: current phase, what you will do now. Then execute the "Next step" from `NEXT.md` without asking, unless a blocker/open question exists.
 
 ## Loop
-- Work in small verifiable increments: build (`cmake --build build`), `ctest`, validate against the oracle when touching physics/AI/asset parsing.
+- Work in small verifiable increments: build (`cmake --build build-32`), `ctest --test-dir build-32`, validate against the oracle when touching physics/AI/asset parsing.
+- **Every step must move the REAL game forward** (direction since 2026-12-05): the real `game_main` run gets further (later fault, fewer stub hits, a new screen/frame drawn by the game itself via the GS backend). Do NOT add features to test scaffolding (`rr_legacy_exp --race/--view`, CSV replay, auto-steer, viewer feeds); use them only as debugging aids. If a step only improves scaffolding, it is the wrong step.
 - After each meaningful milestone: tick the item in `memory/progress.md`, record reusable findings in `memory/lessons.md`, commit code + memory together.
 
 ## Unattended runs: `tools/agent_loop/run.py` (not `/loop`)
@@ -32,12 +33,24 @@ no commits, progress = work-tree diff). So NEXT.md must always name one concrete
 2. Append one line to `memory/journal.md` (`date | phase | done | commit | next`).
 3. Update `memory/progress.md` checkboxes. Commit the `memory/` changes with the work. Never delete `memory/`.
 
-## Core Strategy: Addressing Adaptation Layer (`rr_compat`) — already implemented (see `memory/NEXT.md` for current state); all `src/game/` porting builds on it
-The PS2 uses 32-bit EE addresses, `$gp`-relative globals (`GP32(off)`), fixed `D_XXXXXXXX` addresses and `u32` pointers inside structs; the PC (x64/WASM) does not. Instead of hand-rewriting ~60k lines of `src/game/` before anything runs, we built **one thin adaptation layer first** and port `src/game/` on top of it to get a playable result quickly (Strangler Fig). It is NOT hardware emulation: CPU, math and logic stay native; no EE RAM map, DMAC, GIF/VIF, VU1 or IOP.
-- `include/rr/compat/rr_compat.h` (+ `src/compat/`): one contiguous native arena (32–64 MB); legacy `u32` pointers = offsets into it; `rr_read_u32/rr_write_f32/rr_ptr<T>(off)`; `GP32/GP8/GPF32(off)` and `D_XXXXXXXX` map to named regions of the arena; `rr_fn_id` table for callback fields (`Actor.class_fn`, `PhysBody.step_fn`, `ResNode.handler`); a native heap/allocator replacement for `heap_alloc`/`heap_sys_alloc` inside the arena.
-- Port order: build the layer + tests (M0) -> port `src/game/` modules on top of it, copying decomp code with minimal edits -> later convert module by module to clean native structs and drop compat usage once validated against the oracle.
-- Boundary: only `src/game/` (and legacy-layout asset parsing that needs it) may use `rr_compat`. `src/platform/` and the new `src/engine/` (video/audio/input/media, rendering, txf/obf/o3d conversion) are 100% native C++20.
-- If a task seems to need hand-converting pointers/offsets in `src/game/`, STOP and use/extend `rr_compat` instead.
+## Core Strategy (revised 2026-12-05): run the real game, translate its rendering
+1. **Real main loop, native C.** `game_main` -> `engine_init` -> `game_main_loop` (frontend <-> race) from the decomp
+   C (~994 files compile in `build-32`, i686 llvm-mingw) on the `rr_compat` identity-mapped arena: EE RAM is reserved
+   at its PS2 virtual addresses (`[0x00100000, 0x02000000)`), so legacy `u32` pointers, `GP32(off)` and `D_XXXXXXXX`
+   are valid host pointers. CPU/math/logic are native (no R5900 emulation). Missing functions are link stubs that log
+   `[rr] stub called:`; the stub-hit list + first fault are the work queue.
+2. **High-level GS backend (`src/engine/gs/`).** Intercept the game's DMA kicks (VIF1/GIF channels) and translate:
+   GIF PACKED/REGLIST/IMAGE -> GS register state -> batched GPU draws; GS local memory (4 MB byte array) -> textures
+   (reuse `txf` PSM swizzle/CLUT code); VIF1 UNPACK/MSCAL -> VU1 memory + native VU1 interpreter -> GIF output.
+   Synchronous, not cycle-accurate (no DMAC timing, no CRTC); present at the game's vsync. GLSL replacements for hot
+   VU1 microprograms come later, validated against the interpreter.
+3. **SDK-boundary replacements, never hardware:** IOP/`sceSif` RPC (audio, CD streaming), memcard, pad, timers,
+   threads/semaphores -> native implementations behind `rr::platform`. Never emulate IOP/SPU2/CDVD.
+4. **Bugs -> oracle.** When the native run diverges, compare against `ps2-decomp/ps2tr/` (`difftest.py`, savestate
+   lockstep) and live `PCSX2-MCP` (memory, screenshots). Use the readable decomp C to reason.
+5. **Modernize afterwards.** Only after a subsystem runs inside the real game and matches the oracle, refactor it to
+   clean native types / native renderers (Strangler Fig). `src/platform/` stays 100% native C++20; never include
+   `raylib.h`/`rlgl.h` outside `src/platform/raylib/`.
 
 ## Architecture Summary
 - **Reference & Oracle (submodule):** `ps2-decomp/src/{sdk,engine,game}/` (2,172 verified PS2 functions) + `ps2-decomp/ps2tr/` + `ps2-decomp/symbols/`.
@@ -45,20 +58,16 @@ The PS2 uses 32-bit EE addresses, `$gp`-relative globals (`GP32(off)`), fixed `D
 - **Docs:** `docs/ARCHITECTURE.md`, `docs/WORKFLOW.md`, `docs/ps2-hardware-notes.md`, and `ps2-decomp/docs/TOOLS_OVERVIEW.md`.
 
 ## Build & Test Loop
-```powershell
-cmake -S . -B build -G Ninja
-cmake --build build
-ctest --test-dir build --output-on-failure
+```bash
+# 32-bit legacy build (the real game): i686 llvm-mingw toolchain
+cmake -S . -B build-32 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-i686-llvm-mingw.cmake
+cmake --build build-32 && ctest --test-dir build-32 --output-on-failure
+# after any change to src/game/legacy_sources32.txt: re-run tools/gen_link_support.py (see memory/lessons.md)
 ```
 
-## Porting Principles (Option A — Direct Source Port, Strangler Fig)
-Full plan: `docs/MIGRATION_PLAN.md` (read it before starting any phase M0–M7).
-
-1. **No PS2 hardware emulation, but DO adapt addressing:** Replace high-level engine/SDK boundaries (modern rendering, audio, input, BYOD file loading) instead of emulating DMAC, GIF/VIF, VU1 or IOP, and bridge the 32-bit addressing difference with `rr_compat` (see Core Strategy above).
-   - **Stack:** Raylib (graphics/window/input, only inside `src/platform/raylib/`), miniaudio (audio), FFmpeg (`.FLM`/`.LSC` video), all behind `include/rr/platform/` opaque-handle interfaces. Never include `raylib.h`/`rlgl.h` outside `src/platform/raylib/`.
-   - **Transition layer (get playable fast):** `src/game/` code may initially be ported through a thin memory compat layer (`include/rr/compat/rr_compat.h`) instead of being rewritten by hand: legacy `u32` pointers become offsets into one contiguous native arena (`rr_read_u32`, `rr_write_f32`, `rr_ptr<T>(off)`), `GP32(off)`/`D_XXXXXXXX` resolve to named regions in that arena (no hardcoded PS2 addresses), and callback fields (`Actor.class_fn`, `PhysBody.step_fn`, `ResNode.handler`) store a `uint32_t` id into a native function-pointer table (`rr_fn_id`). This is NOT hardware emulation (CPU stays native).
-   - **Boundary discipline:** the compat layer is a temporary bridge for `src/game/` only. `src/platform/` and the new `src/engine/` (video/audio/input/media, txf/obf/o3d, SceneMgr, TextManager) are written 100% native C++20 and never touch the arena. Once a subsystem runs and is validated against the oracle, convert it to clean native structs and drop its compat usage.
-   - **Fast path:** M0 → M1 → M3 (`--quick-race` into `SE1.TRK`) before M2 (menus/FMV).
-2. **Design for PC, Web (Emscripten/WASM), and Multiplayer:** Use portable C/C++ types, never hardcode PS2 addresses (go through `rr_compat` regions), keep simulation state (`src/game/`) decoupled from platform I/O (`src/platform/`), and keep player input abstract (`ControllerState`).
-3. **Validate against ground truth:** When porting physics, AI, stunts, or asset parsers, cross-check against `ps2-decomp/ps2tr/` (`tools/difftest.py`), live `PCSX2-MCP`, and `ps2-decomp/mods/debug_sandbox/`.
-4. **Strict BYOD:** Never commit anything from `ps2gamefiles/` or `local/`.
+## Principles
+1. **The real game is the product.** Progress = how far `game_main` gets and what it draws itself.
+2. **Translate the game's output, do not re-implement its renderers.** GIF/VIF1/VU1 -> GS backend -> GPU.
+3. **Design for PC, Web (Emscripten/WASM), and Multiplayer:** portable C/C++ types, abstract `ControllerState`, simulation decoupled from platform I/O. (The 32-bit identity arena is a PC bring-up choice; Web/x64 portability is revisited after the game runs.)
+4. **Validate against ground truth:** `ps2-decomp/ps2tr/` (`tools/difftest.py`), live `PCSX2-MCP`, `ps2-decomp/mods/debug_sandbox/`.
+5. **Strict BYOD:** Never commit anything from `ps2gamefiles/` or `local/`.

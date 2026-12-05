@@ -74,3 +74,6 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
  escapes via heredoc mangled the source on this box; use the Edit tool.
 
 - Generated link stubs must never shadow compiler/CRT helpers (_alloca, __chkstk): a no-op stub silently corrupts stack frames (symptom: ASCII data in pointers). Watch for "[rr] stub called:" lines at startup.
+
+- (2026-12-05, direction) The unattended loop drifted into polishing test scaffolding (CSV replay, auto-steer, live viewer feed, marker boxes) for ~40 iterations while the real game never ran. Give the loop goals phrased as 'the real game reaches X' with a measurable delta (later fault, fewer stub hits, new frame drawn by the game itself); scaffolding is a debugging aid, not a deliverable.
+- (2026-12-05) Python heredoc replacements containing Windows paths mangle escapes (a backslash-t in a Windows path becomes a TAB). Build backslashes with chr(92) or use the Edit tool.

@@ -10,6 +10,12 @@ Gate before you started (build-32 + ctest, run by the script): {gate}
 2. Do exactly ONE increment: the first item under "Next" in memory/NEXT.md. Done = it works and is verified
    (build + ctest, or the oracle when physics/AI/parsers change). Do not start the next item.
    If it is bigger than one sitting, do a meaningful verified slice and write the rest into NEXT.md.
+   Direction (since 2026-12-05): the increment must make the REAL game (`game_main` run, see NEXT.md) get further
+   or draw more of itself through the GS backend: a later first fault, a stub replaced by real code or an SDK-boundary
+   implementation, a new GS feature the game exercises. Do NOT extend test scaffolding (`rr_legacy_exp --race/--view`,
+   CSV replay, auto-steer, viewer feeds). Record the measurable result (frames reached / last function / stub-hit
+   count) in NEXT.md so the next iteration can see the delta. When you write the next step into NEXT.md, phrase it as
+   "the real game reaches X".
 3. Keep the context small: pipe long output through `tail -n 60` / `grep`; use Grep and ranged Read on big files;
    do not re-read files you already have; send deterministic chores to scripts instead of reasoning through them.
 4. Finish (mandatory):

@@ -2,6 +2,15 @@
 
 Mark `[x]` when done and validated; add the date/commit in parentheses. Details of each phase: `docs/MIGRATION_PLAN.md` Section 4.
 
+## Revised roadmap (2026-12-05): real game + GS backend — see docs/MIGRATION_PLAN.md Section 4a
+- [ ] N1 — Real boot: `game_main` runs natively (rr_game, build-32); ranked stub-hit list + first blocker recorded
+- [ ] N2 — SDK boundary: CD/file I/O, sceSif/IOP RPC, pad, vsync/timers, threads -> game reaches frontend loop
+- [ ] N3 — GS backend v1: DMA-kick hook, GIF + GS regs + GS local memory -> 2D frontend/loading screens drawn by the game
+- [ ] N4 — VIF1 + native VU1 interpreter -> 3D menus and SE1 race render through the game's own path
+- [ ] N5 — Playable: pad, FMV, audio, oracle bug fixing, GLSL for hot VU1 programs
+
+(M-phases below: history / reusable pieces. M3 scaffold `rr_legacy_exp --race/--view` frozen 2026-12-05.)
+
 ## M0 — Platform Foundation
 - [x] Raylib integrated via CMake (`RR_VIDEO_BACKEND=RAYLIB`) (2026-12-04)
 - [x] `miniaudio.h` vendored in `third_party/miniaudio/`

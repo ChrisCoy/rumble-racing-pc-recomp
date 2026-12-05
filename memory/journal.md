@@ -71,3 +71,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | --view rc=1 fixed (throttle assert skipped in viewMode); 9/9 ctest. | (this commit) | human live look / oracle compare
 2026-12-05 | M3 | iter 42: no code change; remaining NEXT items need a human (live --view look) or live PCSX2 (oracle compare). | (this commit) | human live look / oracle compare
 2026-12-05 | M3 | iter 43: no code change; confirmed no PCSX2 savestate on disk (local/ has only agent_loop, slus_functions.csv); oracle compare blocked on human-provided savestate at SE1 race start. | (this commit) | need savestate
+2026-12-05 | N1 | DIRECTION CHANGE with user: run real game_main natively + high-level GS backend (GIF/VIF1/VU1 -> GPU); scaffolding frozen; docs/skill/rules/loop prompt/plan updated; old NEXT archived. | (this commit) | rr_game: call real game_main, rank stub hits, find first blocker

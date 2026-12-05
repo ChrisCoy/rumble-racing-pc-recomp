@@ -15,6 +15,21 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+### 2.1 The real game (32-bit legacy build, current main path)
+
+Since 2026-12-05 the main path is running the real game main loop natively (see `docs/ARCHITECTURE.md`):
+
+```bash
+cmake -S . -B build-32 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-i686-llvm-mingw.cmake
+cmake --build build-32 && ctest --test-dir build-32 --output-on-failure
+# disc files: RR_DISC_DIR must be an absolute Windows path (from MSYS: "$(cygpath -m "$PWD")/ps2gamefiles/extracted")
+```
+
+PowerShell: `$env:RR_DISC_DIR = "<abs path>\ps2gamefiles\extracted"` (bash `VAR=x cmd` syntax does not work there).
+`rr_legacy_exp --race/--view` are frozen debugging aids from the M3 bring-up, not the product.
+
+### 2.2 Native tools build (x64)
+
 Run the executable (pointing to your local extracted disc directory):
 
 ```powershell

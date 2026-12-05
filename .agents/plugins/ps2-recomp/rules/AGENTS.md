@@ -9,7 +9,9 @@ This repository builds a **portable native port** of *Rumble Racing* (PS2, NTSC-
   - `ps2-decomp/ps2tr/` holds the bit-exact R5900 / VU0 / IPU interpreter (Python + fast C++) used as an offline reference oracle.
   - Read `ps2-decomp/docs/TOOLS_OVERVIEW.md` before running any decomp/oracle/audit tool. Always invoke tools from `ps2-decomp/` using `ps2-decomp/.venv/Scripts/python`.
 - **Direct Native Port (`src/game/`, `src/engine/`, `src/platform/`, `include/rr/platform/`, `CMakeLists.txt`):**
-  - We port game/engine C/C++ for native platforms with no DMAC/GIF/VIF/IOP/VU1 hardware emulation, but `src/game/` goes through the `rr_compat` addressing adaptation layer (`include/rr/compat/rr_compat.h`: 32-bit PS2 pointers/`GP32`/`D_XXXXXXXX` -> native arena offsets, callback id table) so it becomes playable fast; it is refactored to clean native types module by module afterwards.
+  - **Direction (revised 2026-12-05):** the real game runs natively: `game_main` -> `engine_init` -> `game_main_loop` from the decomp C (32-bit `build-32`) on the `rr_compat` identity-mapped arena (`include/rr/compat/rr_compat.h`: EE RAM reserved at its PS2 virtual addresses, so legacy pointers/`GP32`/`D_XXXXXXXX` stay valid). CPU and logic are native C, never R5900 emulation.
+  - Rendering goes through a **high-level GS backend** (`src/engine/gs/`): the game's own DMA kicks are intercepted and GIF packets / VIF1 chains / VU1 microprograms (native VU1 interpreter, GLSL replacements later) are translated into GPU draws. No cycle-accurate DMAC/GS timing. IOP/SPU2/CDVD/memcard are replaced at the SDK call boundary, never emulated.
+  - Progress = how far the real game gets (boot -> FMV -> menus -> race -> results). Refactor to clean native types module by module only after a subsystem runs in the real game and matches the oracle.
   - Keep simulation state (`src/game/`) cleanly decoupled from rendering/audio/input (`src/platform/`) to stay portable for Web/WASM and future multiplayer.
 - **Strict BYOD policy:**
   - Never commit anything from `ps2gamefiles/`, `local/`, game assets, ISOs, ELFs, IRXs, BIOS, or build outputs.

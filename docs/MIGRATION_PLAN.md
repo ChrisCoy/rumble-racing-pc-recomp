@@ -153,6 +153,24 @@ To avoid weeks of blind manual refactoring across ~772 files in `src/game/` befo
 
 ---
 
+## 4a. Revised Roadmap (2026-12-05): Real Game Main Loop + High-Level GS Backend (supersedes M2–M5 ordering)
+
+**Why:** M0/M1/M3 produced working decoders, a viewer and a hand-assembled `--race` scene, but the game's own main
+loop never ran and every renderer (world, cars, HUD, FX, text, menus) would have to be rewritten by hand. The game
+already produces its draw data (GIF/VIF1 packets, VU1 microprograms); translating that output at a high level gives
+all renderers at once. See `docs/ARCHITECTURE.md`. Section 3 row 3/4 (intercept at asset load, rewrite VU1 as GLSL)
+is replaced by the GS backend below; GLSL replacements become an optimization (N5).
+
+| Phase | Goal | Done criteria |
+|---|---|---|
+| **N1 — Real boot** | `rr_game` (32-bit) calls the real `game_main` on the identity arena with disc files mounted; stub hits logged with counts; first fault/hang diagnosed | `engine_init` + first `game_main_loop` iterations run; a ranked stub-hit list + the first blocking point are recorded in `memory/NEXT.md` |
+| **N2 — SDK boundary** | Replace what boot needs: CD/file reads (`sceCd*`/stream), `sceSif`/IOP RPC (audio no-op first), pad (`ControllerState`), vsync/timers, threads/semaphores | the game reaches its frontend loop (`game_run_frontend_mode`) without faults, frame counter advancing |
+| **N3 — GS backend v1** | `src/engine/gs/`: DMA-kick hook, GIF PACKED/REGLIST/IMAGE, GS regs (PRIM, RGBAQ, ST/UV, XYZ2/3, TEX0/1, ALPHA, TEST, FRAME, ZBUF, SCISSOR, XYOFFSET), GS local memory + PSM swizzles, present on vsync | frontend/loading screens drawn by the game's own packets appear in the window (2D first) |
+| **N4 — VIF1 + VU1** | VIF1 command decoder (UNPACK/STCYCL/STMASK/STROW/MSCAL/MSCNT/DIRECT/FLUSH) + native VU1 interpreter (ISA as VU0, cf. `ps2tr/vu0.py`) feeding GIF output to N3; verify microprogram outputs vs `ps2tr` | menus with 3D cars and an SE1 race render through the game's own path |
+| **N5 — Playable & polish** | real pad -> race playable; FMV (FFmpeg) at the SDK video boundary; native audio (VAG/miniaudio) at the `sceSif` audio RPC; oracle-driven bug fixing; GLSL replacements for hot VU1 programs; widescreen/HD | full race start -> finish -> results from the real frontend |
+
+Older M-phases below stay as history and as the source of reusable pieces (decoders, platform layer, viewer).
+
 ## 4. Phased Migration Roadmap (M0 – M7)
 
 The roadmap is **vertical and incremental**: reach visual and playable milestones as early as possible while validating each subsystem against the oracle (`ps2-decomp/ps2tr/` and `PCSX2-MCP`).
