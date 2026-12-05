@@ -39,6 +39,7 @@ static void on_crash(int) {
 #endif
 
 extern "C" {
+int track_ai_get_node_dir(float* point, float* out_dir);
 void engine_init(void);
 unsigned heap_alloc(unsigned size, int mode, int alignment);
 void heap_reset_ranges(void);
@@ -417,6 +418,7 @@ int main(int argc, char** argv) {
             // RR_STEER_SCRIPT="from:to:L|R,from:to:L|R": scripted steering by frame range (drive the road curves without a live pad)
             struct SteerSeg { int a, b; char dir; }; std::vector<SteerSeg> steerScript;
             if (const char* ss = std::getenv("RR_STEER_SCRIPT")) { int a, b, n = 0; char d; while (std::sscanf(ss + n, "%d:%d:%c%n", &a, &b, &d, &n) >= 3 || false) { steerScript.push_back({a, b, d}); const char* c = std::strchr(ss + n, ','); if (!c) break; ss = c + 1; n = 0; } }
+            const bool autoSteer = std::getenv("RR_AUTO_STEER") != nullptr; const float autoSign = -1.0f;
             rr::platform::Input liveIn; if (liveInput) liveIn.init();
             for (int f = 1; f <= kRaceFrames; ++f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
@@ -429,6 +431,16 @@ int main(int argc, char** argv) {
                         if (cs.throttle > 0.5f) cs.buttons |= rr::platform::kPadCross;
                         if (cs.steer < -0.3f) cs.buttons |= rr::platform::kPadLeft;
                         if (cs.steer > 0.3f) cs.buttons |= rr::platform::kPadRight;
+                    }
+                    if (autoSteer) { // RR_AUTO_STEER=1: steer toward the AI waypoint graph direction at the car position
+                        alignas(16) float pt[4] = {m[16], m[17], m[18], 1.0f}, dir[4] = {};
+                        float fx = m[16] - m[20], fz = m[18] - m[22]; // motion heading (pos - prev pos @+0x50)
+                        if (std::hypot(fx, fz) < 1e-4f) { fx = m[0]; fz = m[2]; }
+                        if (track_ai_get_node_dir(pt, dir) && std::hypot(dir[0], dir[2]) > 1e-4f) {
+                            const float cr = fx * dir[2] - fz * dir[0], dt = fx * dir[0] + fz * dir[2];
+                            const float ang = std::atan2(cr, dt) * autoSign;
+                            if (ang > 0.05f) cs.buttons |= rr::platform::kPadLeft; else if (ang < -0.05f) cs.buttons |= rr::platform::kPadRight;
+                        }
                     }
                     for (const SteerSeg& sg : steerScript) if (f >= sg.a && f <= sg.b) cs.buttons |= (sg.dir == 'L') ? rr::platform::kPadLeft : rr::platform::kPadRight;
                     uint32_t w = (cs.buttons & rr::platform::kPadCross) ? accel : 0u;
@@ -478,7 +490,7 @@ int main(int argc, char** argv) {
                 const float dx = m[16] - p0[0], dz = m[18] - p0[2], L = std::hypot(dx, dz), h = std::hypot(m[0], m[2]);
                 const float cosA = (L > 0.3f && h > 1e-3f) ? (dx * m[0] + dz * m[2]) / (L * h) : 1.0f;
                 std::fprintf(stderr, "[exp] heading vs travel cos=%.3f\n", cosA);
-                if (!std::getenv("RR_NO_THROTTLE") && !std::getenv("RR_STEER") && cosA < 0.9f) { std::fprintf(stderr, "[exp] FAIL: heading disagrees with travel\n"); g_result = 1; }
+                if (!std::getenv("RR_NO_THROTTLE") && !std::getenv("RR_STEER") && !autoSteer && cosA < 0.9f) { std::fprintf(stderr, "[exp] FAIL: heading disagrees with travel\n"); g_result = 1; }
             }
             if (std::getenv("RR_STEER")) { // held steer button must drive the steer scalar to +-1
                 const uint32_t se = *rr::compat::ptr<uint32_t>(car + 0xEC);
