@@ -55,3 +55,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | RR_AUTO_LOOK lookahead for RR_AUTO_STEER (default 6u); fewer stalls; 8/8 ctest. | (this commit) | viewer check of auto-steer replay, live sim in viewer
 2026-12-05 | M3 | auto-steer 2500f replay screenshot: car appears off-road at end (grass); no code change. | (this commit) | on-road metric
 2026-12-05 | M3 | RR_AUTO_STEER roaddist metric (car->nearest AI node every 100f): 0.5-4.6 over 2500f; 8/8 ctest. | (this commit) | live sim in viewer / road half-width assert
+2026-12-05 | M3 | RR_AUTO_STEER roaddist max assert (RR_ROAD_MAX, default 10; observed 4.60 @2500f); 8/8 ctest. | (this commit) | auto-steer ctest / live sim in viewer

@@ -59,3 +59,6 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Camera in --race: hover rig slots (0-2) crash (null o+136) without AI setup; select chase slot 3 and call cam_bind_target_car(0,car) or the camera never moves. When patching tests/exp_legacy_race.cpp (CRLF) from python, a '\n' in a heredoc string literal becomes a real newline: use the Edit tool for C++ edits containing 
 .
 - (2026-12-05) track_ai_get_node_dir(point,out) gives forward dir of AI waypoint graph (nodes 32B at D_001F2740, pos +4); steering sign: cross(heading,dir)>0 => press Right. Whole-run heading-vs-travel asserts are invalid under steering.
+
+- Editing tests/*.cpp with python heredocs containing "
+" inside C strings is error-prone (real newline gets written, and rewrites may not stick); use the Edit tool and verify with grep.

@@ -211,6 +211,7 @@ void enqueue_pending(uint32_t node) { // tail/head at gp-0x1d24 / gp-0x1d20
 }
 } // namespace
 
+static float g_roadMax = 0.0f;
 int main(int argc, char** argv) {
 #ifdef _WIN32
     AddVectoredExceptionHandler(1, fault_handler);
@@ -458,7 +459,8 @@ int main(int argc, char** argv) {
                     alignas(16) float q[4] = {m[16], m[17], m[18], 1.0f};
                     const uint32_t tb = *rr::compat::ptr<uint32_t>(0x1F2740);
                     if (tb) { const uint32_t ni = track_ai_find_nearest_node(q, 1); const float* np = rr::compat::ptr<float>(tb + (ni << 5) + 4);
-                        std::fprintf(stderr, "[exp] roaddist f=%d node=%u dist=%.2f\n", f, ni, std::hypot(np[0] - m[16], np[2] - m[18])); }
+                        const float rd = std::hypot(np[0] - m[16], np[2] - m[18]); if (rd > g_roadMax) g_roadMax = rd;
+                        std::fprintf(stderr, "[exp] roaddist f=%d node=%u dist=%.2f\n", f, ni, rd); }
                 }
                 actor_process_inboxes();
                 phys_pairs_solve_all(20.0f / 1200.0f);
@@ -502,6 +504,9 @@ int main(int argc, char** argv) {
                 const float dx = m[16] - p0[0], dz = m[18] - p0[2], L = std::hypot(dx, dz), h = std::hypot(m[0], m[2]);
                 const float cosA = (L > 0.3f && h > 1e-3f) ? (dx * m[0] + dz * m[2]) / (L * h) : 1.0f;
                 std::fprintf(stderr, "[exp] heading vs travel cos=%.3f\n", cosA);
+                if (autoSteer) { const char* e = std::getenv("RR_ROAD_MAX"); const float lim = e ? (float)std::atof(e) : 10.0f;
+                    std::fprintf(stderr, "[exp] roaddist max=%.2f limit=%.1f\n", g_roadMax, lim);
+                    if (g_roadMax > lim) { std::fprintf(stderr, "[exp] FAIL: car left the AI line (roaddist max > limit)\n"); g_result = 1; } }
                 if (!std::getenv("RR_NO_THROTTLE") && !std::getenv("RR_STEER") && !autoSteer && cosA < 0.9f) { std::fprintf(stderr, "[exp] FAIL: heading disagrees with travel\n"); g_result = 1; }
             }
             if (std::getenv("RR_STEER")) { // held steer button must drive the steer scalar to +-1
