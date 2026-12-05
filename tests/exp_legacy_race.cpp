@@ -7,6 +7,7 @@
 #include "rr/engine/resource/chunk_file.h"
 #include "rr/platform/fs.h"
 
+#include <vector>
 #include <algorithm>
 #include <cmath>
 #include <csignal>
@@ -413,6 +414,9 @@ int main(int argc, char** argv) {
             const uint32_t steerMask = std::getenv("RR_STEER") ? *rr::compat::ptr<uint32_t>((uint32_t)std::strtoul(std::getenv("RR_STEER"), nullptr, 0)) : 0u;
             FILE* trajFile = std::getenv("RR_TRAJ") ? std::fopen(std::getenv("RR_TRAJ"), "w") : nullptr; // frame,x,y,z CSV for oracle compare
             const bool liveInput = std::getenv("RR_LIVE_INPUT") != nullptr;
+            // RR_STEER_SCRIPT="from:to:L|R,from:to:L|R": scripted steering by frame range (drive the road curves without a live pad)
+            struct SteerSeg { int a, b; char dir; }; std::vector<SteerSeg> steerScript;
+            if (const char* ss = std::getenv("RR_STEER_SCRIPT")) { int a, b, n = 0; char d; while (std::sscanf(ss + n, "%d:%d:%c%n", &a, &b, &d, &n) >= 3 || false) { steerScript.push_back({a, b, d}); const char* c = std::strchr(ss + n, ','); if (!c) break; ss = c + 1; n = 0; } }
             rr::platform::Input liveIn; if (liveInput) liveIn.init();
             for (int f = 1; f <= kRaceFrames; ++f) {
                 if (inp) { *rr::compat::ptr<uint8_t>(inp + 0) = 0; *rr::compat::ptr<uint8_t>(inp + 3) = 0; } // port 0 (struct is uninitialised: garbage port indexes the mask tables out of range)
@@ -426,6 +430,7 @@ int main(int argc, char** argv) {
                         if (cs.steer < -0.3f) cs.buttons |= rr::platform::kPadLeft;
                         if (cs.steer > 0.3f) cs.buttons |= rr::platform::kPadRight;
                     }
+                    for (const SteerSeg& sg : steerScript) if (f >= sg.a && f <= sg.b) cs.buttons |= (sg.dir == 'L') ? rr::platform::kPadLeft : rr::platform::kPadRight;
                     uint32_t w = (cs.buttons & rr::platform::kPadCross) ? accel : 0u;
                     w |= (cs.buttons & rr::platform::kPadLeft) ? *rr::compat::ptr<uint32_t>(0x1F2804) : 0u;
                     w |= (cs.buttons & rr::platform::kPadRight) ? *rr::compat::ptr<uint32_t>(0x1F2808) : 0u;
