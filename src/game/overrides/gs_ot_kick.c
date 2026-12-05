@@ -119,6 +119,11 @@ void rr_gif_xgkick(const uint32_t *p) {
 }
 static void vu1_start(int cont, uint32_t imm) {
     rr_vu1_starts++;
+    if (getenv("RR_VU1_DUMP") && rr_vu1_starts >= 5000 && rr_vu1_starts < 5003) {
+        int nz = 0; for (int i = 0; i < 4096; i++) nz += rr_vu1_data[i] != 0;
+        fprintf(stderr, "[vu1dump] start=%llu cont=%d imm=%x tops=%x base=%x off=%x itop=%x nz=%d\n", rr_vu1_starts, cont, imm, vif_tops, vif_base, vif_offset, vif_itop, nz);
+        for (int q = 0; q < 1024; q++) { const uint32_t *d = &rr_vu1_data[q*4]; if (d[0]|d[1]|d[2]|d[3]) { static int c; if (c++ < 40) fprintf(stderr, " q%d: %08x %08x %08x %08x\n", q, d[0], d[1], d[2], d[3]); } }
+    }
     if (!cont) rr_vu1_entry[(imm >> 3) & 255]++;
     rr_vu1_top = vif_tops;
     vif_dbf ^= 1;

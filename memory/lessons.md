@@ -96,3 +96,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - python heredocs via the Bash tool turn 
  inside string literals into real newlines when patching C source: use the Edit tool for edits containing 
 .
+
+- VU SQ is `sq vfs, imm(vit)` (base=IT) but LQ/ISW/ILW base=IS; interpreter bugs show as zero output. RR_VU1_TRACE=<run#> prints per-insn trace; avoid getenv in per-instruction paths.

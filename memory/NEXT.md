@@ -103,8 +103,18 @@ Result (rr_game 8 s): ~983k vertices (regs RGBAQ+XYZF2 only, no ST/TEX0/A+D), bu
 (x=y=z=0, w=0x8000). So VU1 output is garbage/empty: the transform inputs (UNPACK'd vertices/matrix in rr_vu1_data) are zero or the interpreter mis-executes (check XGKICK base, ITOP/TOPS addressing, MSCNT-resumed passes, FTOI4 ops).
 9/9 ctest.
 
+## N2 slice 11 result (iter 54): VU1 SQ base-register bug fixed
+Bug: SQ used vi[is] as base; VU SQ is `sq.dest vfs, imm(vit)` (base = IT field, data = VFs). Every vertex store went to the wrong address.
+Result: XYZF2 words are now real (e.g. x=0x46,y=0x74 in 12.4 from vf25*16), but still 982840 of 983384 verts have ADC=1 (544 tris).
+Cause chain (traced with RR_VU1_TRACE=<run#> prints per-insn `T` lines + `C` clip lines): pc 1d3-1d6 builds vf26 = vf5..vf8 (rows loaded by LQ q4..q7 at pc 274-280) x vf23,
+CLIP at 1d7 -> FCAND at 1da -> vi1=1 => ISW.w 0x8000 (ADC) in delay slot 1df. For this 2D "circle fan" batch (UNPACK q0-3 params, q4-5 colour V4-8, q6.. GIF tag then unit-circle points)
+vf5..vf8 hold colour/tag/circle-point junk so vf26.w = 0 (denormal 3 flushed) and CLIP flags every vertex. Real HW would flag the same unless the data differs -> verify
+whether this batch really expects clip (check which game code emits UNPACK 0x6C04C000/0x6E04C004/0x6C04C006 with 4+2+N qw; the particle UNPACK at particle_sys_render.c:270 is a different batch)
+or whether CLIP/FCAND/IBEQ/IBGTZ semantic (clipf shift, FCAND mask 0x3ffff, delay slot) is wrong in vu1_exec.c.
+
 ## Next
-1. The real game's VU1 produces non-zero transformed vertices: dump rr_vu1_data at the first MSCAL (entry 0x1b0) -- are the UNPACKed vertex qwords and matrix non-zero? If yes, trace the interpreter on the first loop (which op yields 0/ADC=0x8000 w; check clip-flag/ISW/ILW paths and I/Q registers); if inputs are zero, find which UNPACK (V4-32 / V3-32) is missing data. Success = [gs] tris/frame non-zero with sane xy (0..4096 in 12.4 => 0..640).
+1. The real game's VU1 emits drawable (ADC=0) triangles: resolve why 99.9% of verts get ADC=0x8000. Compare with the oracle idea: run the same MSCAL on PCSX2 (mcp pcsx2 read VU1 mem) or re-derive from ps2tr/vu0.py; check CLIP (op2 0x1F: |w| compare, flag shift <<6), FCAND, delay slots, denormal handling of vf8.w=3 (HW flushes only on arithmetic results, LQ keeps the bits; MULAw by 1.0 may keep 3 as denormal->0 on HW too).
+   Success = [gs] tris/frame non-zero with sane xy.
 2. Then draw the vertex list (flat triangles) via rr::platform raylib.
 3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.

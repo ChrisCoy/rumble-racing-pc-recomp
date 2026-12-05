@@ -83,3 +83,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-05 N2 slice 8 (iter 51): VIF1 BASE/OFFSET/TOPS/CL/WL + UNPACK into rr_vu1_data, vu1_start hook; 55777 starts, all MSCAL entry 0x1b0, no oob; next is VU1 interpreter; 9/9 ctest.
 - 2026-12-06 N2 slice 9 (iter 52): functional VU1 interpreter (vu1_exec.c) executes the game's microcode: 30.9M insns/10 s, XGKICK=29134 tri-strip GIF packets, no unsupported ops/runaway; MSCNT resume PC fix; 9/9 ctest.
 - 2026-12-06 N2 slice 10 (iter 53): GS reg decode + vertex list in gs_ot_kick; 983k verts but all zero/ADC=1 (446 tris) -> VU1 output empty, next debug VU1 inputs/interpreter; 9/9 ctest.
+- 2026-12-06 N2 slice 11 (iter 54): VU1 SQ base reg bug (IT not IS) fixed, vertex xyz now real; still ADC on 99.9% verts (clip path with vf5-8 junk), traced via RR_VU1_TRACE; 9/9 ctest.

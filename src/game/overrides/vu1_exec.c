@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 /* Functional VU1 interpreter (no pipeline timing): runs rr_vu1_micro on rr_vu1_data. Opcode decode ported from
  * ps2-decomp/ps2tr/vu0.py. MSCAL/MSCNT enter through rr_vu1_run(); XGKICK calls rr_gif_xgkick() (gs_ot_kick.c). */
 #include <stdint.h>
@@ -171,7 +173,8 @@ static int lower(uint32_t ins, uint32_t pc, uint32_t *tgt) {
         case 0x42: rreg = (vf[fs][fsf] & 0x7FFFFF) | 0x3F800000; break;
         case 0x43: rreg = ((rreg ^ vf[fs][fsf]) & 0x7FFFFF) | 0x3F800000; break;
         case 0x68: case 0x69: if (it) vi[it] = (op2 == 0x69 ? itop : rr_vu1_top) & 0x3FF; break; /* xtop / xitop */
-        case 0x6C: rr_vu1_xgkicks++; rr_gif_xgkick(dmem(vi[is])); break;
+        case 0x6C: rr_vu1_xgkicks++;
+            rr_gif_xgkick(dmem(vi[is])); break;
         case 0x64: case 0x6D: /* xgkick variants / mfp-ish */ break;
         default:
             if (op2 >= 0x70) { rr_vu1_unsup_op[op2 & 0xFF]++; if (op2 == 0x7C) { /* mfp */ uint32_t v[4] = {preg, preg, preg, preg}; vset(ft, dest, v); } break; }
@@ -180,7 +183,7 @@ static int lower(uint32_t ins, uint32_t pc, uint32_t *tgt) {
         return 0;
     }
     if (op == 0x00 || op == 0x01 || op == 0x04 || op == 0x05) {
-        int base = (op == 0x01 || op == 0x05) ? (int)vi[is] : (int)vi[is];
+        int base = (op == 0x01) ? (int)vi[it] : (int)vi[is]; /* SQ: base is ITt, data VFs */
         uint32_t *m = dmem((base + imm11) & 0xFFFF);
         if (op == 0x00) vset(ft, dest, m);
         else if (op == 0x01) { for (int i = 0; i < 4; i++) if (dest & (8 >> i)) m[i] = vf[fs][i]; }
@@ -218,11 +221,14 @@ void rr_vu1_run(uint32_t pc, int cont) {
     if (cont) pc = saved_pc;
     pc &= 0x7FF; uint32_t start_pc = pc;
     itop = rr_vu1_top;
+    static unsigned long long runs; runs++; int tracing = getenv("RR_VU1_TRACE") && runs == (unsigned long long)atoi(getenv("RR_VU1_TRACE"));
     uint32_t ring[64] = {0};
     int end_after = 0, have_branch = 0; uint32_t branch_to = 0;
     for (unsigned n = 0; n < 200000; n++) {
         uint32_t lo = rr_vu1_micro[pc * 2], up = rr_vu1_micro[pc * 2 + 1];
         rr_vu1_insns++; ring[n & 63] = pc;
+        if (tracing && n < 150) fprintf(stderr, "T %03x: %08x %08x q=%08x vf25=%08x %08x %08x %08x clip=%x vi1=%x vi10=%x vi12=%x\n", pc, lo, up, qreg, vf[25][0], vf[25][1], vf[25][2], vf[25][3], clipf, vi[1], vi[10], vi[12]);
+        if (tracing && pc == 0x1d7 && n < 400) fprintf(stderr, "C vf26=%08x %08x %08x %08x clipf=%x%c", vf[26][0], vf[26][1], vf[26][2], vf[26][3], clipf, 10);
         Up u; upper(up & 0x07FFFFFF, &u);
         uint32_t tgt = 0; int br = 0;
         if (up & 0x80000000) ireg = lo; else br = lower(lo, pc, &tgt);
