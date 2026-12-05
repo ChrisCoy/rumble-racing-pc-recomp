@@ -94,7 +94,6 @@ game/track/track_env_set_speed.c
 game/track/track_env_step_angle.c
 game/track/track_find_dominant_light.c
 game/track/track_find_nearest_sector.c
-game/track/track_free_render_items.c
 game/track/track_get_world.c
 game/track/track_gmd_parse_chunks.c
 game/track/track_grid_clip_outcode.c
@@ -392,14 +391,12 @@ game/actor/actor_trigger_on_enter.c
 game/actor/prop_decode_angle.c
 game/actor/prop_decode_scale.c
 game/actor/prop_pool_init.c
-game/actor/prop_pool_shutdown.c
 game/actor/prop_queue_bounds.c
 game/actor/prop_queue_sector.c
 game/actor/spawner_handle_cmd.c
 game/actor/spawner_on_actor_destroyed.c
 game/actor/spawner_send_cmd_by_id.c
 game/actor/spawner_send_cmd_by_type.c
-game/actor/spawner_sys_init.c
 game/actor/spawner_sys_shutdown.c
 game/actor/spawner_trigger_spawn.c
 game/actor/spawner_update_all.c
@@ -430,7 +427,6 @@ game/race/race_update_cars.c
 game/race/race_update_mirror_cam.c
 game/race/race_update_player_car.c
 game/race/race_update_standings.c
-game/race/race_update_timing_and_pause.c
 game/race/race_voice_queue_init.c
 game/race/race_voice_step_queue.c
 game/race/race_voice_trigger_slot.c
@@ -439,7 +435,6 @@ game/race/team_marker_bind_o3d.c
 game/race/team_marker_draw_one.c
 game/race/team_marker_init.c
 game/race/team_marker_render_teammates.c
-game/race/team_marker_shutdown.c
 game/race/team_marker_update.c
 game/ai/ai_calc_next_waypoint_dist.c
 game/ai/ai_car_init_state.c
@@ -447,7 +442,6 @@ game/ai/ai_cnet_calc_node_yaw.c
 game/ai/ai_cnet_find_nearest_node.c
 game/ai/ai_cnet_get_next_node.c
 game/ai/ai_cnet_pick_next_node.c
-game/ai/ai_cnet_set_node_blocked.c
 game/ai/ai_cnet_sort_nodes.c
 game/ai/ai_cnet_sys_init.c
 game/ai/ai_find_nearest_cars.c

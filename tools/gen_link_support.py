@@ -22,6 +22,7 @@ LIBC = {
     "tanf", "atan2f", "expf", "powf", "floorf", "ceilf", "fabsf", "sqrt",
 }
 
+GAME_GP = 0x001F16F0
 lib, out = sys.argv[1], sys.argv[2]
 text = subprocess.run(["nm", "-g", lib], capture_output=True, text=True).stdout
 undefined, defined = set(), set()
@@ -31,14 +32,29 @@ for line in text.splitlines():
         undefined.add(parts[1])
     elif len(parts) == 3 and parts[1] in "TDBRC":
         defined.add(parts[2])
-missing = sorted(undefined - defined - LIBC)
+missing = sorted(n for n in undefined - defined - LIBC if not n.startswith("rr_"))  # rr_* live in rr_compat
+
+# Readable global names (g_heap_arena_base, ...) -> PS2 address, from the decomp's data symbol map.
+readable = {}
+dm = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ps2-decomp", "symbols", "data_map.csv")
+if os.path.exists(dm):
+    import csv
+    with open(dm, newline="") as f:
+        for row in csv.reader(f):
+            if len(row) > 4 and row[4] and re.fullmatch(r"0x[0-9A-Fa-f]+", row[1]):
+                readable[row[4]] = int(row[1], 16)
 
 os.makedirs(out, exist_ok=True)
 asm, stubs = [], []
 for name in missing:
     m = re.fullmatch(r"D_([0-9A-Fa-f]{8})", name)
     if m:
-        asm.append(".globl %s\n.set %s, 0x%s\n" % (name, name, m.group(1)))
+        addr = int(m.group(1), 16)
+        if addr < 0x100000:  # D_0000XXXX = $gp-relative alias (gp + 0xXXXX); gp = 0x001F16F0
+            addr += GAME_GP
+        asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, addr))
+    elif name in readable:
+        asm.append(".globl %s\n.set %s, 0x%08X\n" % (name, name, readable[name]))
     else:
         stubs.append(name)
 

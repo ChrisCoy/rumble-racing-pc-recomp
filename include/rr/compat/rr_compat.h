@@ -54,6 +54,12 @@ uint32_t rr_fn_id(rr_fn_t fn);
 const char* rr_fn_name(uint32_t id);
 void rr_fn_clear(void); // tests
 
+// Arena-backed malloc/free for the legacy "libc" (heap_sys_alloc/free): returns addresses inside the arena
+// (valid as 32-bit legacy pointers). Region [0x00250000, 0x01FF0000), first fit, 16-byte aligned.
+// NOTE: bookkeeping lives on the host side, so arena_snapshot() alone does not capture heap state yet.
+void* rr_arena_malloc(unsigned size);
+void rr_arena_free(void* p);
+
 // Called by generated stubs of legacy functions that are not ported yet (see tools/gen_link_support.py).
 void rr_stub_hit(const char* name);
 // Number of distinct stubs hit so far; `names` (optional) receives up to `max` names.

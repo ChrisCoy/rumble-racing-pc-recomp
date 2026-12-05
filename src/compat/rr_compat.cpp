@@ -2,6 +2,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <map>
 #include <set>
 #include <unordered_map>
 
@@ -160,3 +162,57 @@ unsigned rr_stub_report(const char** names, unsigned max) {
 }
 void rr_stub_reset(void) { stub_hits().clear(); }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Arena heap (legacy libc malloc/free)
+// ---------------------------------------------------------------------------------------------
+namespace {
+constexpr uint32_t kHeapBase = 0x00250000u;
+constexpr uint32_t kHeapEnd = 0x01FF0000u;
+struct ArenaHeap {
+    std::map<uint32_t, uint32_t> free_ranges{{kHeapBase, kHeapEnd - kHeapBase}}; // start -> size
+    std::map<uint32_t, uint32_t> used;                                           // start -> size
+};
+ArenaHeap& heap() {
+    static ArenaHeap h;
+    return h;
+}
+} // namespace
+
+extern "C" {
+void* rr_arena_malloc(unsigned size) {
+    if (!rr::compat::arena_ready() || size == 0) return nullptr;
+    const uint32_t want = (size + 15u) & ~15u;
+    ArenaHeap& h = heap();
+    for (auto it = h.free_ranges.begin(); it != h.free_ranges.end(); ++it) {
+        if (it->second >= want) {
+            const uint32_t start = it->first, rest = it->second - want;
+            h.free_ranges.erase(it);
+            if (rest) h.free_ranges[start + want] = rest;
+            h.used[start] = want;
+            return rr::compat::ptr<void>(start);
+        }
+    }
+    return nullptr;
+}
+void rr_arena_free(void* p) {
+    if (!p) return;
+    ArenaHeap& h = heap();
+    const uint32_t a = rr::compat::addr_of(p);
+    auto u = h.used.find(a);
+    if (u == h.used.end()) return;
+    uint32_t start = a, size = u->second;
+    h.used.erase(u);
+    auto next = h.free_ranges.lower_bound(start);
+    if (next != h.free_ranges.begin()) { // merge with the previous free range
+        auto prev = std::prev(next);
+        if (prev->first + prev->second == start) { start = prev->first; size += prev->second; h.free_ranges.erase(prev); }
+    }
+    if (next != h.free_ranges.end() && start + size == next->first) { // merge with the next one
+        size += next->second;
+        h.free_ranges.erase(next);
+    }
+    h.free_ranges[start] = size;
+}
+}
+

@@ -4,17 +4,18 @@
 > Full plan: `docs/MIGRATION_PLAN.md`. Checklist: `memory/progress.md`. History: `memory/journal.md`. Lessons: `memory/lessons.md`.
 
 ## Current phase
-**M3 — Physics, track, drivable car (fast path)** — `rr_compat` foundation done; first game code port next.
+**M3 — Physics, track, drivable car (fast path)** — legacy code builds and boots natively; next: drive real game code on a race scene.
 
 ## Last step
-- Whole legacy library links and runs: `tools/gen_link_support.py build-ninja/librr_game_legacy.a src/game/generated` writes `legacy_absyms.s` (every `D_XXXXXXXX` = absolute symbol at 0xXXXXXXXX, valid because rr_compat identity-maps it) and `legacy_stubs.c` (strong stubs for 201 unported functions; each logs once via `rr_stub_hit`). Regenerate after changing `src/game/legacy_sources.txt` or adding real implementations (stubs for now-defined functions disappear). CMake: object lib `rr_legacy_support`, `RR_LEGACY_LINK_OPTIONS` (image base 0x10000000, no ASLR, HEVA) — every exe linking the legacy code must add them. Verified: `rr_legacy_tests` reads `D_001E12A0` == 0x12 from the retail ELF data.
-- Prep rules added (tools/legacy_common.py): `register T x __asm__("$r")` -> `T x`, raw `.word` di/ei/sync asm removed, `mfc0` -> `x = 0;`. 472/~530 files compile.
-- GOTCHAS: Windows exe linked with `--disable-high-entropy-va` fills the low address range (arena reserve fails, err 487) — keep HEVA. Any scratch g++ link must use `-static-libstdc++ -static-libgcc` (Git's old libstdc++ DLL in PATH segfaults).
+- `tests/test_legacy_boot.cpp` (`rr_legacy_boot`, needs RR_DISC_DIR): arena + ELF + REAL `engine_init()` + game heap works; 7 unported funcs stubbed (replay_alloc_buffer, audio_init, pad_init, memcard_init, gs_display_init, cdrom/iop...). Trig tables use host sinf/atanf (PS2 libm may differ in last ulp -> check in oracle compare).
+- Prep transforms now in `tools/legacy_common.py`: `fix_ptr_loads_stores` (paren-matching codemod of `*(T **)(x)`), `fix_ptr_globals` (extern pointer globals -> u32), malloc/free/libc_free -> `rr_arena_malloc/free` (arena heap [0x250000,0x1FF0000) in rr_compat), plus earlier asm/pin rules. 466/~530 files compile.
+- gen_link_support: readable data names via `ps2-decomp/symbols/data_map.csv`; `D_0000XXXX` = gp-relative alias (gp+XXXX). Regenerate after any list/prep change: `python tools/gen_link_support.py build-ninja/librr_game_legacy.a src/game/generated`.
+- KNOWN HAZARDS (not yet handled): (1) `(u32)&local` / stack addresses truncated on host (consider running game thread on an arena-resident stack); (2) pointer-typed *struct locals/statics* fine, but typed pointers inside u128/ps2_copy_qword blobs unchecked; (3) arena heap bookkeeping + file-scope statics are host-side, so arena_snapshot is incomplete.
 
 ## Next step
-1. Build a `--legacy-boot` experiment executable: arena_init + load ELF + call real init functions in order (`game_main` chain per `memory/lessons.md`: `engine_init` ...) and watch which stubs are hit (`rr_stub_report`). Replace/implement the first blocking ones natively (heap is real decomp code now; `heap_sys_alloc` -> arena malloc; gs/render/audio -> no-ops or native).
-2. Race slice target: instead of full boot, call the physics/track/car update on a hand-initialised scene: needs track data (`gmd ` Trck/Grid*) and `track_query_ground`. Study `ps2-decomp/src/game/track` entry points and what globals they read (use the D_ list).
-3. Oracle comparison with `ps2-decomp/tools/difftest.py` vectors (TOOLS_OVERVIEW.md). Skipped files: see `src/game/legacy_sources.txt.skipped`.
+1. Pick the race-slice entry points: read `ps2-decomp/src/game/main/game_run_race_mode.c`, `race_*` and `track_*` to see what a minimal "load track + spawn car + step physics" needs (resource loading = `res_*` + our native chunk parser could feed `gmd `/obf chunks into the arena in the legacy layout). Probe `game/main`, `game/frontend` dirs too.
+2. Make a `rr_legacy_race_experiment` that boots, loads SE1.TRK chunks into the arena (RES nodes in legacy layout: 0x34-byte ResNode + payload, `reloc` rebasing), calls `res_dispatch_chunks` (needs `res_loader_poll` fed from our parser) and watches stubs.
+3. Oracle compare (difftest vectors) once a function with known PS2 results runs.
 
 ## Open questions / blockers
 - None.

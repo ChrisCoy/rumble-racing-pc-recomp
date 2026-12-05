@@ -8,6 +8,7 @@ engine/math/frustum_test_sphere.c: output constraint 0 must specify a single reg
 engine/math/math_euler_to_matrix.c: ?
 engine/math/math_matrix_to_euler.c: output constraint 0 must specify a single register
 game/track/track_collide_obb_terrain.c: ?
+game/track/track_free_render_items.c: initialization of 'u8 **' {aka 'unsigned char **'} from incompatible pointer type 'u8 *' {aka 'unsigned char *'} [-Wincompatible-pointer-types]
 game/track/track_tri_height_normal.c: ?
 game/car/car_collide_apply_impact_fx.c: static assertion failed: "9f4"
 game/car/car_create.c: output constraint 0 must specify a single register
@@ -40,6 +41,11 @@ game/actor/actor_projectile_dispatch.c: initialization of 'u8' {aka 'unsigned ch
 game/actor/actor_prop_apply_launch_impulse.c: static assertion failed: "f8"
 game/actor/actor_query_by_tag.c: called object is not a function or function pointer
 game/actor/actor_sys_shutdown.c: assignment to 'Actor *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/actor/prop_pool_shutdown.c: lvalue required as left operand of assignment
 game/actor/prop_spawn.c: passing argument 1 of 'pool_pop' from incompatible pointer type [-Wincompatible-pointer-types]
+game/actor/spawner_sys_init.c: invalid type argument of unary '*' (have 'u32' {aka 'unsigned int'})
 game/race/race_clear_globals.c: register name not specified for 'game_gp'
 game/race/race_spawn_starting_grid.c: static assertion failed: "pObj"
+game/race/race_update_timing_and_pause.c: initialization of 'struct Entity *' from 'u32' {aka 'unsigned int'} makes pointer from integer without a cast [-Wint-conversion]
+game/race/team_marker_shutdown.c: invalid type argument of '->' (have 'u32' {aka 'unsigned int'})
+game/ai/ai_cnet_set_node_blocked.c: subscripted value is neither array nor pointer nor vector
