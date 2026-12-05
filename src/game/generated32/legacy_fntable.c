@@ -410,7 +410,6 @@ extern void libm_fabsf(void);
 extern void acosf(void);
 extern void asinf(void);
 extern void strcasecmp(void);
-extern void __floatdisf(void);
 extern void fptoui(void);
 extern void heap_sys_alloc(void);
 extern void heap_sys_free(void);
@@ -2452,7 +2451,6 @@ __attribute__((constructor)) static void rr_legacy_fntable_init(void) {
     rr_fn_register_ps2(0x00116130u, (void *)acosf);
     rr_fn_register_ps2(0x00116230u, (void *)asinf);
     rr_fn_register_ps2(0x0011AC20u, (void *)strcasecmp);
-    rr_fn_register_ps2(0x0011D658u, (void *)__floatdisf);
     rr_fn_register_ps2(0x001200A8u, (void *)fptoui);
     rr_fn_register_ps2(0x001201F0u, (void *)heap_sys_alloc);
     rr_fn_register_ps2(0x001202D0u, (void *)heap_sys_free);

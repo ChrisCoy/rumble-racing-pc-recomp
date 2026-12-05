@@ -64,8 +64,18 @@ Result (rr_game 20 s): NO fault, watchdog = still running; ~3600 gs_swap_buffers
 text_draw (490k), prim_draw (620k), render_flush_dirty_state, gs_ot_* every frame -> these are the GS-backend entry points.
 Caveat: roster picking may spin (frontend_pick_opponent_car) but the loop is making frames, so it ended.
 
+## N2 slice 5 result (iter 48): real ordering table + kick-chain walker
+Compiled engine/graphics/gs (OT, payload; legacy_exclude.txt now lists the exceptions). Host overrides: gs_ot_kick.c (finalize + WALK the
+VIF1 chain in host memory, counts tags/refs/qwords; RR_GS_TRACE=1 prints every 600 kicks), gs_ot_packets.c (gs_ot_add_ref/add_copy/
+gs_payload_copy/gs_payload_cursor: no MIPS reg-vars, no 0x30000000 uncached alias, no DMA ch8).
+Result (rr_game 15 s): NO fault; ~3600 kicks, ~28 REF packets + ~700 qwords per frame (101k refs / 2.5M qwords), 74 stubs (was 83). 9/9 ctest.
+Still excluded/stubbed (each breaks if made real unmodified): gs_vram_* (breaks rr_legacy_boot ctest: heap_free crash), spr_vif_* and
+gs_quad_batch_* (scratchpad 0x70000000 + uncached alias -> silent SEGFAULT, vectored handler prints nothing), gs_display_*, gs_swap_buffers.
+Debug tip: a silent rc=139 with no [game] FAULT line = stack/EIP garbage (here jump to 0x36); bisect by excluding gs files, lldb can't read it.
+
 ## Next
-1. The real game draws its frontend through the GS backend: define the GS hook at gs_ot_kick / prim_draw / text_draw (what do they emit? decide
-   smallest slice: e.g. render the frontend's first sprite/text batch into a raylib window via src/platform/).
-2. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input (stubs hit 7k/3.9k).
+1. The real game's REF packets are decoded: walk each REF (src,qwc) in the walker, parse VIF1 tags (MSCAL/UNPACK/DIRECT) and GIF tags
+   (PACKED/REGLIST/IMAGE, A+D regs); count by GIF prim type + texture uploads. Needs spr_vif_*/prim_draw to emit (stubbed now): make the scratchpad
+   (0x70000000) + uncached alias (0x30000000|p) work on the host (arena maps/aliases) so spr_vif_*, gs_quad_batch_* and gs_vram_* can be real.
+2. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
 3. `fptoui` stub (PS2 float->u32 helper, returns 0) still wrong: implement as override.

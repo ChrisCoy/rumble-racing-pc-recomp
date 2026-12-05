@@ -1,6 +1,12 @@
 # Legacy sources that are NOT compiled: they build PS2 GS/VU1 DMA packets, which the native renderer replaces.
 # One fnmatch pattern per line, relative to ps2-decomp/src. Excluded functions become logging stubs.
-engine/graphics/gs/*
+# gs/: the OT + payload managers are real (they build the packets the GS backend consumes); hardware-touching files stay stubs/overrides.
+engine/graphics/gs/RR_GsSyncPathZero.c
+engine/graphics/gs/gs_ot_kick.c
+engine/graphics/gs/gs_display_*.c
+engine/graphics/gs/gs_clear_framebuffers.c
+engine/graphics/gs/gs_swap_buffers.c
+engine/graphics/gs/gs_reset_display_*.c
 engine/graphics/vu/*
 engine/graphics/renderer/render_flush_dirty_state.c
 engine/graphics/renderer/gfx_submit_prim_stream.c
@@ -19,3 +25,11 @@ engine/platform/cdrom/cdrom_ee_callback.c
 engine/platform/cdrom/cdrom_load_file.c
 engine/core/util_mem_set.c
 game/frontend/frontend_play_intro_movies.c
+engine/graphics/gs/gs_wait_vsync.c
+engine/graphics/gs/gs_ot_add_ref.c
+engine/graphics/gs/gs_ot_add_copy.c
+engine/graphics/gs/gs_payload_copy.c
+engine/graphics/gs/gs_payload_cursor.c
+engine/graphics/gs/spr_vif_*.c
+engine/graphics/gs/gs_quad_batch_*.c
+engine/graphics/gs/gs_vram_*.c

@@ -939,10 +939,16 @@
 .set _D_001F0190, 0x001F0190
 .globl _D_001F0260
 .set _D_001F0260, 0x001F0260
+.globl _D_001F08C0
+.set _D_001F08C0, 0x001F08C0
+.globl _D_001F08C4
+.set _D_001F08C4, 0x001F08C4
 .globl _D_001F08C8
 .set _D_001F08C8, 0x001F08C8
 .globl _D_001F08CC
 .set _D_001F08CC, 0x001F08CC
+.globl _D_001F08D0
+.set _D_001F08D0, 0x001F08D0
 .globl _D_001F08D4
 .set _D_001F08D4, 0x001F08D4
 .globl _D_001F08D8
@@ -1801,6 +1807,12 @@
 .set _D_fffff908, 0x001F0FF8
 .globl _g_camera
 .set _g_camera, 0x001F1AA0
+.globl _g_gs_ot
+.set _g_gs_ot, 0x001E9AB4
+.globl _g_gs_ot_dmac_handler
+.set _g_gs_ot_dmac_handler, 0x001F08BC
+.globl _g_gs_ot_gp
+.set _g_gs_ot_gp, 0x001E9AB4
 .globl _g_gs_vram_texture_allocs
 .set _g_gs_vram_texture_allocs, 0x001FD0B0
 .globl _g_heap_arena_base
