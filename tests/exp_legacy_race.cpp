@@ -58,6 +58,9 @@ void cam_director_sys_init(void);
 int track_gmd_parse_chunks(unsigned char* buffer, unsigned total_size);
 float track_query_ground(uint32_t last_poly_slot, float* pos, float* out_normal);
 void actor_process_inboxes(void);
+void race_spawn_starting_grid(void);
+void* res_find(int, int);
+static void* res_find_dbg(int a, int b) { return res_find(a, b); }
 void actor_dispatch_all(int a0, int a1, int a2);
 void render_init(void);
 void render_item_pool_sys_init(void);
@@ -97,13 +100,22 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
     {
         uint32_t n = *reinterpret_cast<const uint32_t*>(uintptr_t(rr::compat::kGameGp) - 0x1560);
         std::fprintf(stderr, "[exp]   kept-resource list head=%08x:", n);
-        for (int i = 0; i < 8 && n >= 0x00100000u && n + 0x40 <= 0x02000000u; ++i) {
+        for (int i = 0; i < 400 && n >= 0x00100000u && n + 0x40 <= 0x02000000u; ++i) {
             const auto* w = reinterpret_cast<const uint32_t*>(uintptr_t(n));
-            std::fprintf(stderr, " [node %08x tag=%08x param=%u next=%08x]", n, w[7], w[8], w[3]);
+            if (w[8] >= 6000) std::fprintf(stderr, " [node %08x tag=%08x param=%u]", n, w[7], w[8]);
             n = w[3];
         }
         std::fprintf(stderr, "\n");
     }
+#if !defined(_WIN64)
+    {   // ebp chain (legacy code keeps frame pointers in this build)
+        const uintptr_t* fp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Ebp);
+        for (int i = 0; i < 16 && fp && reinterpret_cast<uintptr_t>(fp) > 0x1000; ++i) {
+            std::fprintf(stderr, "[exp]   ebp-frame ret=%p\n",reinterpret_cast<void*>(fp[1]));
+            fp = reinterpret_cast<const uintptr_t*>(fp[0]);
+        }
+    }
+#endif
     // Poor man's backtrace: stack words that point into this executable's code (resolve with nm + the anchor).
     {
         const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -112,7 +124,8 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
         const auto* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->RR_FAULT_SP);
         unsigned shown = 0;
         for (unsigned i = 0; i < 512 && shown < 24; ++i) {
-            if (reinterpret_cast<uintptr_t>(sp + i) + sizeof(uintptr_t) > rr::compat::kStackTop) break; // stay inside the stack
+            const uintptr_t stack_top = sizeof(void*) == 4 ? reinterpret_cast<uintptr_t>(reinterpret_cast<NT_TIB*>(NtCurrentTeb())->StackBase) : rr::compat::kStackTop;
+            if (reinterpret_cast<uintptr_t>(sp + i) + sizeof(uintptr_t) > stack_top) break; // stay inside the stack
             const uintptr_t v = sp[i];
             if (v > base + 0x1000 && v < end) {
                 std::fprintf(stderr, "[exp]   stack rip=%p\n", reinterpret_cast<void*>(v));
@@ -125,6 +138,7 @@ static LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
 }
 #endif
 
+#define GP8W(off) (*rr::compat::ptr<uint8_t>(kGp + (off)))
 static int g_result = 0; // exit code of the checks (--test)
 
 namespace {
@@ -188,10 +202,11 @@ int main(int argc, char** argv) {
 #ifdef RR_LEGACY_TRACE_HOOKS
     std::signal(SIGSEGV, on_crash);
 #endif
-    bool test_mode = false;
+    bool test_mode = false, race_mode = false;
     const char* track = "DATA/LOCSE/SE1.TRK";
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--test") test_mode = true;
+        else if (std::string(argv[i]) == "--race") race_mode = true;
         else track = argv[i];
     }
     const char* dir = std::getenv("RR_DISC_DIR");
@@ -233,6 +248,10 @@ int main(int argc, char** argv) {
     step("ai_cnet_sys_init"); ai_cnet_sys_init();
     step("cam_director_sys_init"); cam_director_sys_init();
 
+    if (race_mode) { // one car, driven by the AI (state -1: no frontend preview context); car model 0 (gp+0xA70[0] = 0)
+        GP8W(0xA80) = 1;
+        GP8W(0xA81) = 0xFF;
+    }
     unsigned queued = 0;
     {   // global resources first (the real game loads GLBLDATA.PS2 at boot): texture bank slot 0 used by sky/props
         std::vector<uint8_t> glbl;
@@ -240,9 +259,11 @@ int main(int argc, char** argv) {
             const rr::engine::ChunkFile gf = rr::engine::parse_chunk_file(glbl.data(), glbl.size());
             for (const auto& c : gf.chunks) {
                 // texture bank slot 0 + the prop-sized o3d models (params < 10000: pickups, props, effects)
-                const bool want = c.complete && ((c.tag == rr::engine::tag::TXF && c.param == 0) ||
-                                                 (c.tag == rr::engine::tag::O3D && c.param < 10000));
+                const bool want = c.complete && ((c.tag == rr::engine::tag::TXF && (c.param == 0 || (race_mode && c.param == 10000))) ||
+                                                 (c.tag == rr::engine::tag::O3D && (c.param < 10000 || (race_mode && c.param < 10001))) ||
+                                                 (race_mode && c.param == 0 && (c.tag == rr::engine::fourcc('r', 's', 'c', 'B') || c.tag == rr::engine::fourcc('r', 's', 'c', 'E'))));
                 if (!want) continue;
+                if (race_mode && (c.param >= 10000 || c.tag != rr::engine::tag::TXF)) std::fprintf(stderr, "[exp] glbl queue %s param=%u complete=%d\n", rr::engine::fourcc_str(c.tag).c_str(), c.param, int(c.complete));
                 if (const uint32_t node = make_node(c)) {
                     enqueue_pending(node);
                     ++queued;
@@ -257,6 +278,7 @@ int main(int argc, char** argv) {
         if (!c.complete) continue;
         if (!phase1_done && c.tag == rr::engine::tag::OBF) { // dispatch everything before the first obf, then inspect
             phase1_done = true;
+            if (race_mode) GP8W(0xACE) = 0; // not the frontend preview: cars load into the race slots (gp+0xA70 table)
             std::fprintf(stderr, "[exp] phase 1: dispatch %u resources before the first obf\n", queued);
             res_dispatch_chunks();
             const uint32_t tt = *rr::compat::ptr<uint32_t>(0x001EAC04);
@@ -321,6 +343,14 @@ int main(int argc, char** argv) {
         unsigned n = 0;
         for (uint32_t a = *rr::compat::ptr<uint32_t>(0x001F25F8); a && n < 100000; a = *rr::compat::ptr<uint32_t>(a + 0xA0)) ++n;
         std::fprintf(stderr, "[exp] ran %d actor update frames; %u actors alive\n", kFrames, n);
+    }
+
+    if (race_mode) { // spawn the starting grid through the game's own code (one human car)
+        for (int prm : {5001, 8000, 10000, 10001}) std::fprintf(stderr, "[exp] res_find(o3d,%d)=%p\n", prm, res_find_dbg(0x6F336420, prm));
+        std::fprintf(stderr, "[exp] race_spawn_starting_grid\n");
+        race_spawn_starting_grid();
+        const uint32_t car = *rr::compat::ptr<uint32_t>(kGp + 0xB90);
+        std::fprintf(stderr, "[exp] player car actor=%08x\n", car);
     }
 
     // ---- real ground query on the loaded track -------------------------------------------------------------

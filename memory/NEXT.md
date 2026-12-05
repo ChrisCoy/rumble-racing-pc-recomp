@@ -1,20 +1,19 @@
 # NEXT (updated 2026-12-05)
 
-**Phase:** M3 (race sim on legacy decomp). **Build target is now 32-bit** (user approved: "we can use a 32 bits compiler").
+**Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
 ## State
-- Toolchain: llvm-mingw i686 at `D:\projetos\toolchains\llvm-mingw-*-ucrt-x86_64`; configure with
-  `cmake -S . -B build-32 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-i686-llvm-mingw.cmake`.
-- 32-bit arena = the exe image: `src/compat/arena_image.c` (first object) + `RR_ARENA_LINK_OPTIONS` (image-base 0x100000, no ASLR,
-  all sections merged into `.arena` flagged "bxrw"). Kernel maps [0x100000,0x2000000) before the heap manager can take it.
-- 32-bit prep (`prep(text, mode32=True)`) only handles reg pins/raw asm/malloc; original headers + `ps2types.h` shim (`gen_host_shim.py ... 32`).
-  787 files compile (vs 751 w/ heavy codemods in 64-bit). Generated link support: `src/game/generated32/` (RR_NM=llvm-nm RR_SYM_PREFIX=_).
-- All 8 ctests pass in build-32 incl. rr_legacy_track (121 actors, 120 frames, 177 ground queries).
-- PS2 code addresses in data: `install_ps2_trampolines()` writes `jmp rel32` at each known function's PS2 address (arena exec).
-- 64-bit path (build-ninja, generated/, legacy_sources.txt) still exists; decide later whether to delete it.
+- 8/8 ctest in build-32. `RR_DISC_DIR=<abs win path via cygpath -m> build-32/rr_legacy_exp.exe --race` spawns the starting grid
+  (one AI car, model 10000) through the game's own race_spawn_starting_grid -> actor_create -> car_actor_init -> car_create. PASSES.
+- 32-bit prep (tools/legacy_common.py prep(mode32)): reg pins, empty-asm barriers, vf8 emu, file-scope `rr_frame_` for
+  __builtin_stack_address (frame_parity replacement), float-args-first reordering (EABI f12 vs x86 stack order), malloc redirect.
+- u128 is unaligned vector in 32-bit shim; link support stubs EVERY mapped PS2 function (data tables hold PS2 code addresses);
+  missing-source callbacks go in src/game/support/ps2_missing_functions.c (0x1C0440 no-op).
+- 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. Regenerate legacy_sources32 skips: remaining ~30 need VU0 asm (lqc2/sqc2/pcpyud) or '=f' asm constraints -> C equivalents (see memory inline-asm lessons).
-2. M3: spawn player car at SE1 start grid, step physics (`phys_body_*`), camera, `--quick-race`; compare vs `ps2-decomp/tools/difftest.py`.
-3. Verify trampolines actually hit (legacy fn-pointer call through raw PS2 address).
-4. Raylib window run in 32-bit (rumble_racing_pc.exe) with arena link options if it needs the arena.
+1. Step actors/physics after spawn (actor_dispatch_all frames with the car), read car position/velocity, apply input (ControllerState).
+2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
+3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
+4. Camera, oracle compare (difftest), --quick-race.
+Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Loop was paused by user request.

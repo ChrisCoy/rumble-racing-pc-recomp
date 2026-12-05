@@ -179,7 +179,7 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
         target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)
         # int<->pointer conversions are intentional: legacy pointers are 32-bit arena addresses (zero-extend / truncate)
-        target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off
+        target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off -fno-omit-frame-pointer
             -Wno-error=int-conversion -Wno-error=incompatible-pointer-types)
         if(RR_LEGACY_TRACE)
             target_compile_options(rr_game_legacy PRIVATE -finstrument-functions)
@@ -195,7 +195,8 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         add_library(rr_legacy_support OBJECT
             ${RR_LEGACY_GEN_DIR}/legacy_absyms.s
             ${RR_LEGACY_GEN_DIR}/legacy_stubs.c
-            ${RR_LEGACY_GEN_DIR}/legacy_fntable.c)
+            ${RR_LEGACY_GEN_DIR}/legacy_fntable.c
+            src/game/support/ps2_missing_functions.c)
         target_compile_options(rr_legacy_support PRIVATE -w)
         # Executables that link the legacy code must sit below 2 GB at a fixed address (0x40000000, clear of the arena and hardware windows) so RIP-relative
         # references to the identity-mapped PS2 addresses (0x00100000..) reach them. HEVA keeps Windows

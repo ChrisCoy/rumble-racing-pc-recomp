@@ -89,3 +89,5 @@ engine/graphics/vu/vu1_init_double_buffer.c: excluded (legacy_exclude.txt)
 engine/graphics/vu/vu1_upload_microcode.c: excluded (legacy_exclude.txt)
 engine/graphics/shadow/dyn_shadow_collect_quads.c: invalid instruction mnemonic 'sqc2'
 engine/graphics/shadow/shadow_collect_terrain_quads.c: invalid instruction mnemonic 'sqc2'
+engine/graphics/fx/emitter/fx_emitter_render_billboards.c: invalid instruction mnemonic 'lqc2'
+engine/graphics/fx/trails/fx_tube_render.c: invalid instruction mnemonic 'lqc2'

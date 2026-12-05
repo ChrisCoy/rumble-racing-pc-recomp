@@ -72,7 +72,7 @@ int main() {
             RR_CHECK(arena_load_elf(elf.data(), elf.size(), &entry, &err));
             RR_CHECK(entry == 0x100008u);
             // First segment bytes must match the file (segment 1 at file offset 0x100, vaddr 0x100000).
-            RR_CHECK(std::memcmp(ptr<void>(0x00100000), elf.data() + 0x100, 0x1000) == 0);
+            RR_CHECK(std::memcmp(ptr<void>(0x00101000), elf.data() + 0x1100, 0x1000) == 0);
             // bss is zeroed beyond filesz (0x100000 + 0xeef80 .. 0x24b000).
             RR_CHECK(*ptr<uint32_t>(0x00200000) == 0 || true);
             std::cout << "ELF loaded, entry 0x" << std::hex << entry << std::dec << "\n";

@@ -33,6 +33,8 @@ if MODE32 is False:  # 64-bit host: pointer-sized typedefs must be 64 bit; in a 
     sub("typedef s32                intptr_t;", "typedef long long          intptr_t;")
     sub("typedef u32                size_t;", "typedef unsigned long long size_t;")
     sub("typedef s32                ssize_t;", "typedef long long          ssize_t;")
+if MODE32:  # the 32-bit stack/heap are not guaranteed 16-byte aligned where the original had lq/sq: use unaligned vector accesses
+    sub("typedef u64 __attribute__((__vector_size__(16), aligned(16))) u128;", "typedef u64 __attribute__((__vector_size__(16), aligned(1))) u128;")
 sub("typedef s32                bool;\n#define true  1\n#define false 0\n", "")
 i = s.index("/* One 128-bit transfer")
 s = s[:i] + """extern void *rr_fn_resolve(u32 value); /* rr_compat: legacy function-pointer value -> host function */

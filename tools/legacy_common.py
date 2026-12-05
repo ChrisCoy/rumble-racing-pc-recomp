@@ -1051,6 +1051,163 @@ def strip_empty_asm(text):
         pos = j + 1
 
 
+
+_STACK_ADDR = "__builtin_stack_address()"
+_FUNC_OPEN = re.compile(r"^[A-Za-z_][^;{}#]*?\)\s*\{", re.M)
+_FRAME_DECL = "static u8 rr_frame_[8192] __attribute__((aligned(16))); /* host: stands in for the original's fixed-size $sp frame */\n"
+
+
+def fix_stack_address(text):
+    """The decomp reaches into its own frame with __builtin_stack_address() + N (the original frame size is kept by the
+    PS2 build's frame_parity pass). On the host the real frame is smaller, so such code gets a file-scope scratch frame
+    instead (single-threaded game; helpers of one file share it, like the original's shared $sp)."""
+    if _STACK_ADDR not in text:
+        return text
+    text = text.replace(_STACK_ADDR, "((void *)rr_frame_)")
+    k = text.rfind("#include")
+    k = text.index("\n", k) + 1 if k >= 0 else 0
+    return text[:k] + _FRAME_DECL + text[k:]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Argument order of float parameters. The R5900 EABI passes floats in $f12.. and integers/pointers in $a0.. independently,
+# so a caller and a callee may order them differently (f(ptr, f32) vs f(f32, ptr)) and still agree. On x86 the
+# stack order is positional. Canonicalize: floats first (relative order kept), then everything else -- in
+# declarations, definitions, direct calls and function-pointer casts.
+# ---------------------------------------------------------------------------------------------------------------
+_FLOAT_PARAM = re.compile(r"^(?:const\s+)?(?:f32|float)\b(?!\s*\*)")
+_DECL_FN = re.compile(r"^(?:[A-Za-z_][\w \t\*]*?)\b([A-Za-z_]\w*)[ \t]*\(([^()]*)\)[ \t]*(;|\{|\n\{)", re.M)
+_FN_CAST = re.compile(r"\(\s*((?:const\s+)?[A-Za-z_][\w\s\*]*?)\(\s*\*\s*\)\s*\(([^()]*)\)\s*\)")
+
+
+def _split_args(text):
+    out, depth, cur, i, q = [], 0, [], 0, None
+    while i < len(text):
+        c = text[i]
+        if q:
+            cur.append(c)
+            if c == "\\" and i + 1 < len(text):
+                i += 1
+                cur.append(text[i])
+            elif c == q:
+                q = None
+        elif c in "\"'":
+            q = c
+            cur.append(c)
+        elif c in "([{":
+            depth += 1
+            cur.append(c)
+        elif c in ")]}":
+            depth -= 1
+            cur.append(c)
+        elif c == "," and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    if cur or out:
+        out.append("".join(cur))
+    return out
+
+
+def _float_perm(params):
+    """Index order putting float params first, or None if already canonical / not applicable."""
+    if not params or any(p.strip() in ("", "...", "void") for p in params):
+        return None
+    fl = [i for i, p in enumerate(params) if _FLOAT_PARAM.match(p.strip())]
+    if not fl:
+        return None
+    perm = fl + [i for i in range(len(params)) if i not in fl]
+    return None if perm == list(range(len(params))) else perm
+
+
+def _matching_paren(text, i):
+    depth = 0
+    q = None
+    while i < len(text):
+        c = text[i]
+        if q:
+            if c == "\\":
+                i += 1
+            elif c == q:
+                q = None
+        elif c in "\"'":
+            q = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def fix_float_arg_order(text):
+    perms = {}
+    # declarations / definitions: reorder the parameter list, remember the permutation per function name
+    def decl(m):
+        params = _split_args(m.group(2))
+        perm = _float_perm(params)
+        if perm is None:
+            return m.group(0)
+        perms[m.group(1)] = perm
+        new = ", ".join(params[i].strip() for i in perm)
+        return m.group(0)[:m.start(2) - m.start(0)] + new + m.group(0)[m.end(2) - m.start(0):]
+    text = _DECL_FN.sub(decl, text)
+    # direct calls (not the declarations themselves: those are followed by ; or { and were rewritten above)
+    for name, perm in perms.items():
+        pos = 0
+        pat = re.compile(r"(?<![\w.>])" + re.escape(name) + r"\s*\(")
+        while True:
+            m = pat.search(text, pos)
+            if not m:
+                break
+            op = m.end() - 1
+            cl = _matching_paren(text, op)
+            if cl < 0:
+                break
+            tail = text[cl + 1:cl + 12].lstrip()
+            args = _split_args(text[op + 1:cl])
+            already = tail[:1] in (";", "{") and re.match(r"^[A-Za-z_][\w \t\*]*\s*$", text[text.rfind("\n", 0, m.start()) + 1:m.start()] or "x") and "=" not in text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+            if already or len(args) != len(perm):
+                pos = cl
+                continue
+            new = ", ".join(args[i].strip() for i in perm)
+            text = text[:op + 1] + new + text[cl:]
+            pos = op + 1 + len(new)
+    # function-pointer casts: ((RET (*)(PARAMS))EXPR)(ARGS)
+    pos = 0
+    while True:
+        m = _FN_CAST.search(text, pos)
+        if not m:
+            break
+        params = _split_args(m.group(2))
+        perm = _float_perm(params)
+        if perm is None:
+            pos = m.end()
+            continue
+        outer = text.rfind("(", 0, m.start())
+        outer_close = _matching_paren(text, m.start() - 1) if m.start() > 0 and text[m.start() - 1] == "(" else -1
+        if outer_close < 0 or text[outer_close + 1:outer_close + 2] != "(":
+            # cast not wrapped as ((T)expr)(args): rewrite the type only if no call follows; skip unsafe forms
+            pos = m.end()
+            continue
+        call_open = outer_close + 1
+        call_close = _matching_paren(text, call_open)
+        args = _split_args(text[call_open + 1:call_close])
+        if len(args) != len(perm):
+            pos = m.end()
+            continue
+        newp = ", ".join(params[i].strip() for i in perm)
+        newargs = ", ".join(args[i].strip() for i in perm)
+        head = text[m.start():m.start(2)] + newp + text[m.end(2):m.end()]
+        text = text[:m.start()] + head + text[m.end():call_open + 1] + newargs + text[call_close:]
+        pos = m.start() + len(head)
+    return text
+
+
 def prep(text, mode32=False):
     """Return the host-compilable version of one decomp source file.
 
@@ -1060,6 +1217,8 @@ def prep(text, mode32=False):
     """
     text = text.replace("\r\n", "\n")
     if mode32:
+        text = fix_float_arg_order(text)
+        text = fix_stack_address(text)
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
         text = _GLOBAL_REG.sub(lambda m: "static %s %s;" % (m.group(1), m.group(2)), text)
