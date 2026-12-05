@@ -3,6 +3,9 @@
 // 'txf ' banks + 'obf ' trees and flies a free camera around it.
 #include "rr/platform/fs.h"
 
+#include <array>
+#include <functional>
+
 namespace rr::engine {
 
 struct ViewerOptions {
@@ -13,6 +16,8 @@ struct ViewerOptions {
     bool has_cam = false; // start camera: x y z yaw pitch (radians)
     float cam[5] = {};
     const char* replay = nullptr; // RR_VIEW_DUMP csv (frame,cam xyz,car xyz): camera follows the recorded chase cam, a box marks the car
+    // In-process live feed: called once per viewer frame; fill row (cam xyz, car xyz) and return true to append it to the replay.
+    std::function<bool(std::array<float, 6>&)> feed;
     const char* screenshot = nullptr; // save a PNG of the last frame (needs max_frames)
 };
 

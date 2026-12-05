@@ -308,6 +308,7 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
     std::ifstream rf;
     std::string rpartial;
     auto pump_replay = [&]() {
+        if (opt.feed) { std::array<float, 6> row; if (opt.feed(row)) replay.push_back(row); }
         if (!rf.is_open()) return;
         rf.clear();
         std::string chunk;
