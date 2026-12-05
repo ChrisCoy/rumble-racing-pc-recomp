@@ -106,8 +106,8 @@ static void upper(uint32_t ins, Up *o) {
         else if (op2 == 0x1D) { for (int i = 0; i < 4; i++) r[i] = S[i] & 0x7FFFFFFF; o->kind = 3; o->reg = ft; memcpy(o->v, r, 16); return; }
         else if (op2 == 0x1E) { toacc = 1; for (int i = 0; i < 4; i++) res[i] = Sf[i] * If; }
         else if (op2 == 0x1F) {
-            uint32_t w = T[3]; w = (w & 0x7F800000) ? (w & 0x7FFFFFFF) : 0x7FFFFF; uint32_t fl2 = 0;
-            for (int i = 0; i < 3; i++) { int32_t b = (int32_t)S[i]; if (b > (int32_t)w) fl2 |= 1u << (2 * i); if ((int32_t)(S[i] ^ 0x80000000) > (int32_t)w) fl2 |= 2u << (2 * i); }
+            uint32_t wb = T[3]; float wf; wb = (wb & 0x7F800000) ? wb & 0x7FFFFFFF : 0; memcpy(&wf, &wb, 4); uint32_t fl2 = 0;
+            for (int i = 0; i < 3; i++) { uint32_t sb = (S[i] & 0x7F800000) ? S[i] : (S[i] & 0x80000000); float sf; memcpy(&sf, &sb, 4); if (sf > wf) fl2 |= 1u << (2 * i); if (sf < -wf) fl2 |= 2u << (2 * i); }
             o->kind = 4; o->v[0] = ((clipf << 6) | fl2) & 0xFFFFFF; return;
         } else if (op2 >= 0x20 && op2 <= 0x27) {
             toacc = 1; float k = (op2 & 1) ? 0 : 0; int useq = (op2 == 0x20 || op2 == 0x21 || op2 == 0x24 || op2 == 0x25); k = useq ? Qf : If;

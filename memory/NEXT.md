@@ -112,8 +112,14 @@ vf5..vf8 hold colour/tag/circle-point junk so vf26.w = 0 (denormal 3 flushed) an
 whether this batch really expects clip (check which game code emits UNPACK 0x6C04C000/0x6E04C004/0x6C04C006 with 4+2+N qw; the particle UNPACK at particle_sys_render.c:270 is a different batch)
 or whether CLIP/FCAND/IBEQ/IBGTZ semantic (clipf shift, FCAND mask 0x3ffff, delay slot) is wrong in vu1_exec.c.
 
+## N2 slice 12 result (iter 55): CLIP made float-correct, no delta
+CLIP.xyz now compares as floats (+-|w|, denormals flushed); old int compare was wrong for negatives. Result unchanged: 544 tris of 983k verts.
+New trace fact (RR_VU1_TRACE=5): at 1d7 vf26 == 0 (all lanes), clipf=0, vi1=0 at 1da, yet the 1df-delay-slot store still writes ADC 0x8000 (vi10=8000 is the ADC
+constant): so the real question is the branch at 1de (IBEQ/IBNE vi1,vi0 `5a0067e9`): check branch polarity/target; an ISW.w of vi10 in the delay slot 1df
+(`0a2a27ff`) executes always, the branch should skip the NEXT stores, i.e. verify branch target = pc+1+imm11 (signed) and delay-slot semantics. Also vf26=0 means the matrix rows vf5-8 are not loaded for this batch.
+
 ## Next
-1. The real game's VU1 emits drawable (ADC=0) triangles: resolve why 99.9% of verts get ADC=0x8000. Compare with the oracle idea: run the same MSCAL on PCSX2 (mcp pcsx2 read VU1 mem) or re-derive from ps2tr/vu0.py; check CLIP (op2 0x1F: |w| compare, flag shift <<6), FCAND, delay slots, denormal handling of vf8.w=3 (HW flushes only on arithmetic results, LQ keeps the bits; MULAw by 1.0 may keep 3 as denormal->0 on HW too).
+1. The real game reaches drawable (ADC=0) VU1 triangles: resolve why 99.9% of verts get ADC=0x8000 (see slice 12: check IBEQ at 1de / delay slot at 1df first). Compare with the oracle idea: run the same MSCAL on PCSX2 (mcp pcsx2 read VU1 mem) or re-derive from ps2tr/vu0.py; check CLIP (op2 0x1F: |w| compare, flag shift <<6), FCAND, delay slots, denormal handling of vf8.w=3 (HW flushes only on arithmetic results, LQ keeps the bits; MULAw by 1.0 may keep 3 as denormal->0 on HW too).
    Success = [gs] tris/frame non-zero with sane xy.
 2. Then draw the vertex list (flat triangles) via rr::platform raylib.
 3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
