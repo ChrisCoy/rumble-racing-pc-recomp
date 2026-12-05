@@ -32,3 +32,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | --race steps 120 frames with the spawned car (finite, static on grid); actor pos @+0x40 found via RR_DUMP_CAR diff. | (this commit) | race start gate + input
 2026-12-05 | M3 | fixed float-arg reorder for PC(fn)(...) calls (car_update_wheel_offset_ramp args were swapped); --race now runs phys+race_update_cars, car settles on ground. | (this commit) | throttle input
 2026-12-05 | M3 | --race injects button word + seeds pad mask table; no throttle effect yet (motion = slope drift, same with RR_NO_THROTTLE). | (this commit) | trace flags34 consumer
+2026-12-05 | M3 | --race registers human player (gp+AE0/BB0) so race_update_player_car runs; throttle still no effect, flags34 stuck 0x09. | (this commit) | trace flags34 writer

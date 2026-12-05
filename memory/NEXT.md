@@ -12,9 +12,10 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. Throttle: --race now injects buttons (word at (car+0x158)+0xc, mask table 0x1F2814 seeded 0x4000 since it is empty until pad init; gp+0xBC8=0x1000)
-   but car motion is IDENTICAL with/without (RR_NO_THROTTLE=1): dx=-1.297 dz=-3.305 over 120f = slope drift. Find why: dump subEC(car+0xEC)+0x34 flags/+0x38.. after race_update_player_car
-   (is out==&subEC->flags34 set?), check car+0x10c state, D_2828 mask, inputData[0] port/index, then who consumes flags34 (car_update_* in actor op 6). Assert |pos| change > drift.
+1. Throttle still no effect. Found: gp+0xAE0 (human count) / gp+0xBB0 (human list) were 0 so race_update_player_car never ran; test now sets AE0=1, BB0=car,
+   but motion is unchanged (dx=-1.297 dz=-3.305) and flags34 stays 0x09 (f3C grows 5->13.6, so something else writes subEC; likely the AI/car update in actor op 6 overwrites it).
+   Next: trace writes to subEC+0x34 (log in race_update_player_car / car_process_player_input after the call: is out&4 set? does race_update_cars even reach the loop - D_AE0 type s32?),
+   then find the consumer of flags34 bit 4 in car_update_* and whether the actor is flagged AI (car+0x10c, sub158 port). Assert |pos| change > drift.
 2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
 3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
 4. Camera, oracle compare (difftest), --quick-race.

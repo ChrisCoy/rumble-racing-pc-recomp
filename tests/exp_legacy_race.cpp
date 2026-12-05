@@ -363,7 +363,11 @@ int main(int argc, char** argv) {
             const uint32_t inp = *rr::compat::ptr<uint32_t>(car + 0x158);
             if (!*rr::compat::ptr<uint32_t>(0x001F2814)) *rr::compat::ptr<uint32_t>(0x001F2814) = 0x4000; // pad config fills the mask tables at runtime; seed 'accelerate' (X)
             const uint32_t accel = *rr::compat::ptr<uint32_t>(0x001F2814);
+            std::fprintf(stderr, "[exp] humans gp+AE0=%u BB0=%08x BB4=%08x\n", *rr::compat::ptr<uint32_t>(kGp + 0xAE0), *rr::compat::ptr<uint32_t>(kGp + 0xBB0), *rr::compat::ptr<uint32_t>(kGp + 0xBB4));
+            for (uint32_t o = 0x1F2800; o <= 0x1F2828; o += 4) std::fprintf(stderr, "[exp] mask[%06x]=%08x\n", o, *rr::compat::ptr<uint32_t>(o));
             std::fprintf(stderr, "[exp] input=%08x accel mask=%08x\n", inp, accel);
+            *rr::compat::ptr<uint32_t>(kGp + 0xAE0) = 1;   // human player count: race_update_cars only runs race_update_player_car for these
+            *rr::compat::ptr<uint32_t>(kGp + 0xBB0) = car; // human player 0
             *rr::compat::ptr<uint32_t>(kGp + 0xBC8) = 0x1000; // race timer past the countdown (0xE10)
             for (int f = 1; f <= 120; ++f) {
                 if (inp && !std::getenv("RR_NO_THROTTLE")) *rr::compat::ptr<uint32_t>(inp + 0xC) = accel;
@@ -371,6 +375,12 @@ int main(int argc, char** argv) {
                 phys_pairs_solve_all(20.0f / 1200.0f);
                 race_update_cars(20);
                 actor_dispatch_all(6, 20, 0);
+                if (f % 30 == 0 || f == 1) {
+                    const uint32_t se = *rr::compat::ptr<uint32_t>(car + 0xEC);
+                    std::fprintf(stderr, "[exp] f=%d subEC=%08x flags34=%02x f38=%.2f f3C=%.2f state10C=%u buttons=%08x gp_bc8=%u\n", f, se,
+                        se ? *rr::compat::ptr<uint8_t>(se + 0x34) : 0, se ? *rr::compat::ptr<float>(se + 0x38) : 0.f, se ? *rr::compat::ptr<float>(se + 0x3C) : 0.f,
+                        *rr::compat::ptr<uint32_t>(car + 0x10C), inp ? *rr::compat::ptr<uint32_t>(inp + 0xC) : 0u, *rr::compat::ptr<uint32_t>(kGp + 0xBC8));
+                }
                 if (f % 30 == 0) std::fprintf(stderr, "[exp] car t=%d pos=(%.3f, %.3f, %.3f)\n", f, m[16], m[17], m[18]);
             }
             if (std::getenv("RR_DUMP_CAR")) { // which words of actor/physics obj changed over the run
