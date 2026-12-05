@@ -19,6 +19,22 @@ struct RenderTargetHandle { uint32_t id = 0; };
 
 struct Color8 { uint8_t r = 255, g = 255, b = 255, a = 255; };
 
+enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Multiply };
+enum class AlphaTest : uint8_t { Always, Greater, GreaterEqual, Less, NotEqual };
+
+// PS2 GS-style fixed state applied by the base shader. GS colour scale: 128 == 1.0, so a PS2
+// vertex colour of 0x80 maps to 1.0 when `color_scale` == 2.0 (stock 0-255 colours are /255).
+struct RenderState {
+    BlendMode blend       = BlendMode::Opaque;
+    float     color_scale = 1.0f;          // 2.0 for PS2-authored vertex colours
+    AlphaTest alpha_test  = AlphaTest::Always;
+    float     alpha_ref   = 0.0f;          // 0..1
+    bool      fog         = false;
+    Color8    fog_color   = {128, 128, 128, 255};
+    float     fog_near    = 10.0f;         // view-space depth where fog starts
+    float     fog_far     = 100.0f;        // view-space depth where fog is total
+};
+
 // Portable rendering / window backend (Desktop today, WebGL/WebGPU via Emscripten later).
 // Pimpl: backend selected at build time via RR_VIDEO_BACKEND (RAYLIB | NULL).
 class Video {
@@ -50,6 +66,10 @@ public:
     // 2D (pixel coordinates).
     void draw_quad_2d(float x, float y, float w, float h, Color8 c);
     void draw_texture_2d(TextureHandle t, float x, float y, float w, float h, Color8 tint = {});
+
+    // GS-style state (blend / alpha test / fog / colour scale) for subsequent 3D draws.
+    void set_render_state(const RenderState& rs);
+    const RenderState& render_state() const;
 
     // 3D debug (M0 test scene). Real mesh API arrives in M1.
     void draw_debug_cube(float angle_rad);

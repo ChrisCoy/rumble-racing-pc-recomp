@@ -4,18 +4,18 @@
 > Full plan: `docs/MIGRATION_PLAN.md`. Checklist: `memory/progress.md`. History: `memory/journal.md`. Lessons: `memory/lessons.md`.
 
 ## Current phase
-**M0 — Platform Foundation** — mostly done; only the base shader + visual confirmation remain.
+**M0 — Platform Foundation** — base shader done; only visual confirmation by the user remains.
 
 ## Last step
+- Base GLSL 330 shader (`RenderState`: blend, colour scale, alpha test, fog) in `video_raylib.cpp`; `set_render_state` in `video.h`; demo exercises fog+alpha test. MinGW now links libgcc/libstdc++ statically (Git's old libstdc++-6.dll in PATH caused 'Entry Point Not Found').
 - Raylib 5.5 (FetchContent, `RR_VIDEO_BACKEND=RAYLIB|NULL`), miniaudio 0.11.22 vendored (`RR_AUDIO_BACKEND=MINIAUDIO|NULL`).
 - Headers `video/audio/input/fs/time.h` expanded (opaque handles, pimpl); backends in `src/platform/{raylib,miniaudio,null,common}/`.
 - FS: PS2 path normalization, case-insensitive. `ctest` green; `rumble_racing_pc --platform-demo --demo-frames 120 --hidden` runs (cube, quad, RenderTarget, tone, input).
 - Build dir used: `build-ninja` (old `build/` was configured with the VS generator).
 
 ## Next step
-1. Visually confirm the demo (`build-ninja\rumble_racing_pc.exe --platform-demo`, no `--hidden`) at 1280x720@60 with the user/screenshot.
-2. Base GLSL 330 shader (PS2 colour scale 128==1.0, alpha test, fog, blend modes) in `src/platform/raylib/` + `media.h` stub; tick M0 done.
-3. Start M1: 4CC chunk dispatcher + `txf` decoder in `src/engine/` (needs `--disc-dir` with extracted retail files).
+1. User: run `build-ninjaumble_racing_pc.exe --platform-demo` (no `--hidden`) and confirm cube fades into fog, quad, RT preview, tone. Then tick M0 done criteria.
+2. Start M1: 4CC chunk dispatcher + `txf` decoder in `src/engine/` (needs `--disc-dir` with extracted retail files).
 
 ## Open questions / blockers
 - None. (Need the user's extracted disc dir path for M1 asset work.)

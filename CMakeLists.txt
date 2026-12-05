@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 project(rumble_racing_pc VERSION 0.1.0 LANGUAGES C CXX)
 
+# MinGW: link the GCC runtime statically so a different libstdc++-6.dll earlier in PATH
+# (e.g. Git for Windows) cannot shadow the toolchain's own and cause "Entry Point Not Found".
+if(MINGW)
+    add_link_options(-static-libgcc -static-libstdc++)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 20)

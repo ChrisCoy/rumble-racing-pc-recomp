@@ -103,6 +103,14 @@ int main(int argc, char** argv) {
         video.end_render_target();
 
         video.begin_frame();
+        rr::platform::RenderState rs; // exercise base shader: fog + alpha test
+        rs.fog = true;
+        rs.fog_color = {20, 24, 32, 255};
+        rs.fog_near = 5.0f;
+        rs.fog_far = 12.0f;
+        rs.alpha_test = rr::platform::AlphaTest::Greater;
+        rs.alpha_ref = 0.5f;
+        video.set_render_state(rs);
         video.draw_debug_cube(angle);
         video.draw_quad_2d(20, 20, 120, 60, {80, 200, 120, 255});
         video.draw_texture_2d(tex, 160, 20, 64, 64);

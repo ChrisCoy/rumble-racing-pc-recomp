@@ -19,3 +19,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Toolchain: MinGW g++ 16 + Ninja + CMake 4.3; use `build-ninja` (`build/` was VS-generator). Raylib FetchContent configure takes ~95s first time.
 - On Windows `fs::exists` is case-insensitive but preserves caller casing; resolve paths by scanning directory entries.
 - `rr::platform::Audio::Impl` is public only so the miniaudio callback can name it.
+- (2026-12-05) Windows: Git's `mingw64/bin/libstdc++-6.dll` can shadow the toolchain's -> 0xc0000139 'Entry Point Not Found'. Fixed with `-static-libgcc -static-libstdc++` in CMake.
+- Raylib custom shader: attributes `vertexPosition/vertexTexCoord/vertexColor`, uniforms `mvp/colDiffuse/texture0` are auto-bound; fog uses `gl_Position.w` as view depth.

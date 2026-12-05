@@ -7,6 +7,7 @@ struct Video::Impl {
     uint32_t w = 0, h = 0;
     uint32_t next_id = 1;
     bool ready = false;
+    RenderState rs;
 };
 
 Video::Video() : impl_(new Impl) {}
@@ -37,6 +38,8 @@ void Video::end_render_target() {}
 TextureHandle Video::render_target_texture(RenderTargetHandle rt) const { return {rt.id}; }
 void Video::draw_quad_2d(float, float, float, float, Color8) {}
 void Video::draw_texture_2d(TextureHandle, float, float, float, float, Color8) {}
+void Video::set_render_state(const RenderState& rs) { impl_->rs = rs; }
+const RenderState& Video::render_state() const { return impl_->rs; }
 void Video::draw_debug_cube(float) {}
 uint32_t Video::width() const { return impl_->w; }
 uint32_t Video::height() const { return impl_->h; }
