@@ -78,3 +78,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-05 N2 slice 3 (iter 46): cdrom_load_file uses game heap; ipu_decode_image/audio_iop_is_idle overrides; host COP0 clock; real game now runs frontend_update_frame, new fault div0 in frontend_build_race_roster (pad_get_type stub); 9/9 ctest.
 - 2026-12-05 N2 slice 4 (iter 47): div-by-zero (R5900 semantics) prep fix + pad_get_type override + libgcc helpers unstubbed; real game runs ~3600 frontend frames/20s without fault; 9/9 ctest.
 - 2026-12-05 N2 slice 5 (iter 48): gs OT/payload compiled real + gs_ot_kick chain walker + host packet overrides; ~3600 kicks/15 s, 2.5M qwords, no fault, 74 stubs; gs_vram/spr_vif/quad_batch stay stubbed (break boot test / segv); 9/9 ctest.
+- 2026-12-05 N2 slice 6 (iter 49): VIF1 parser in gs_ot_kick walker: frontend REF data = UNPACK(2.5M qw)+MSCAL/MSCNT only, DIRECT=0 -> GIF only via VU1 XGKICK; next is VU1 execution; 9/9 ctest.

@@ -73,9 +73,14 @@ Still excluded/stubbed (each breaks if made real unmodified): gs_vram_* (breaks 
 gs_quad_batch_* (scratchpad 0x70000000 + uncached alias -> silent SEGFAULT, vectored handler prints nothing), gs_display_*, gs_swap_buffers.
 Debug tip: a silent rc=139 with no [game] FAULT line = stack/EIP garbage (here jump to 0x36); bisect by excluding gs files, lldb can't read it.
 
+## N2 slice 6 result (iter 49): VIF1 decode of REF data
+gs_ot_kick.c now parses VIF codes in each REF payload (+GIF parser for DIRECT, unused so far). RR_GS_TRACE=1 prints [vif] counters.
+Result (rr_game 8 s, ~3600 kicks): MSCAL=9843 MSCNT=45934 UNPACK=2.5M qw, DIRECT=0, MPG=0, bad=0. So the real game's frontend feeds VU1 only
+(UNPACK vertex data + microprogram calls); GIF packets come from VU1 XGKICK, hence NO GIF visible without running VU1. 9/9 ctest.
+
 ## Next
-1. The real game's REF packets are decoded: walk each REF (src,qwc) in the walker, parse VIF1 tags (MSCAL/UNPACK/DIRECT) and GIF tags
-   (PACKED/REGLIST/IMAGE, A+D regs); count by GIF prim type + texture uploads. Needs spr_vif_*/prim_draw to emit (stubbed now): make the scratchpad
-   (0x70000000) + uncached alias (0x30000000|p) work on the host (arena maps/aliases) so spr_vif_*, gs_quad_batch_* and gs_vram_* can be real.
-2. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
-3. `fptoui` stub (PS2 float->u32 helper, returns 0) still wrong: implement as override.
+1. The real game reaches VU1 execution: on MSCAL/MSCNT in the walker, run the VU1 microprogram (needs VU1 mem 16KB data + micro mem; MPG=0 so
+   microcode is uploaded elsewhere - find where (DMA to 0x11008000 / vu1 upload fn, likely stubbed) and capture it), using the ps2-decomp/ps2tr VU
+   interpreter if it supports VU1; collect XGKICK output as GIF packets and run gif_parse on them (already written) -> prim counts + A+D regs.
+2. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
+3. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
