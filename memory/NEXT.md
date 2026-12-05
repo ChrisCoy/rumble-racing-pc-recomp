@@ -118,9 +118,17 @@ New trace fact (RR_VU1_TRACE=5): at 1d7 vf26 == 0 (all lanes), clipf=0, vi1=0 at
 constant): so the real question is the branch at 1de (IBEQ/IBNE vi1,vi0 `5a0067e9`): check branch polarity/target; an ISW.w of vi10 in the delay slot 1df
 (`0a2a27ff`) executes always, the branch should skip the NEXT stores, i.e. verify branch target = pc+1+imm11 (signed) and delay-slot semantics. Also vf26=0 means the matrix rows vf5-8 are not loaded for this batch.
 
+## N2 slice 13 result (iter 56): branch/ADC logic cleared; zero positions are INPUT data
+Verified by trace (RR_VU1_TRACE=5 now also prints `D` microcode dump 1c8-1df, vi4/vi2): IBGTZ at 1de is a loop (vi12 counter), 1d9 IBGTZ vi2 skips the clip test only for the
+first 2 strip vertices (ADC=0x8000 start-up is CORRECT), later vertices go 1db IBEQ vi1,vi0 -> 1e2 non-clip path. So branches/delay slots/ISW are right; stop suspecting them.
+New fact (RR_GS_TRACE=1 prints `[xgk]` per XGKICK + first 20 XYZF words of the 3rd): packets are real fans/strips (nloop 18/56/66, nreg 2 = RGBAQ+XYZF, colour 0x59,0x59,0x66 sane)
+but XYZF x/y/z words are 0 for almost all vertices => the transform input is zero: vf5-vf8 (matrix rows, LQ at pc 274-280) / vf23 and circle points read zero from rr_vu1_data.
+9/9 ctest.
+
 ## Next
-1. The real game reaches drawable (ADC=0) VU1 triangles: resolve why 99.9% of verts get ADC=0x8000 (see slice 12: check IBEQ at 1de / delay slot at 1df first). Compare with the oracle idea: run the same MSCAL on PCSX2 (mcp pcsx2 read VU1 mem) or re-derive from ps2tr/vu0.py; check CLIP (op2 0x1F: |w| compare, flag shift <<6), FCAND, delay slots, denormal handling of vf8.w=3 (HW flushes only on arithmetic results, LQ keeps the bits; MULAw by 1.0 may keep 3 as denormal->0 on HW too).
-   Success = [gs] tris/frame non-zero with sane xy.
+1. The real game reaches non-zero VU1 vertex positions: find why LQ at pc 274-280 (rows q4..q7 relative to ITOP/TOPS) reads zeros: dump rr_vu1_data qw 0..20 of both buffers right at MSCAL (RR_VU1_DUMP exists)
+   and compare with the UNPACK addr/FLG/TOPS used (maybe UNPACK writes to the other buffer, DBF flip order, or ILW/LQ uses XITOP/ITOP offset my interpreter ignores: `itop` at 1b2 entry).
+   Success = [xyzf] words non-zero and [gs] tris/frame sane.
 2. Then draw the vertex list (flat triangles) via rr::platform raylib.
 3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.

@@ -115,6 +115,7 @@ void rr_gif_xgkick(const uint32_t *p) {
         if ((lo >> 15) & 1) break;
     }
     if (q > end) { rr_vif_bad++; return; }
+    { static int dbg; if (dbg < 25 && getenv("RR_GS_TRACE")) { dbg++; uint64_t t0 = ((const uint64_t *)p)[0]; fprintf(stderr, "[xgk] qoff=%u qw=%u nloop=%u nreg=%u v0=%08x %08x %08x %08x", (unsigned)((p - rr_vu1_data) / 4), qw, (unsigned)(t0 & 0x7FFF), (unsigned)((t0 >> 60) & 15), p[4*3+0], p[4*3+1], p[4*3+2], p[4*3+3]); fputc(10, stderr); if (dbg == 2) for (uint32_t k = 0; k < 20; k++) fprintf(stderr, "  xyzf[%u] %08x %08x %08x %08x%c", k, p[(2+2*k)*4], p[(2+2*k)*4+1], p[(2+2*k)*4+2], p[(2+2*k)*4+3], 10); } }
     gif_parse(p, qw);
 }
 static void vu1_start(int cont, uint32_t imm) {

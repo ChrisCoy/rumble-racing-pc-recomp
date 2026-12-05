@@ -223,6 +223,7 @@ void rr_vu1_run(uint32_t pc, int cont) {
     itop = rr_vu1_top;
     static unsigned long long runs; runs++; int tracing = getenv("RR_VU1_TRACE") && runs == (unsigned long long)atoi(getenv("RR_VU1_TRACE"));
     uint32_t ring[64] = {0};
+    if (tracing) for (uint32_t a = 0x1c8; a < 0x1e0; a++) fprintf(stderr, "D %03x: %08x %08x%c", a, rr_vu1_micro[a*2], rr_vu1_micro[a*2+1], 10);
     int end_after = 0, have_branch = 0; uint32_t branch_to = 0;
     for (unsigned n = 0; n < 200000; n++) {
         uint32_t lo = rr_vu1_micro[pc * 2], up = rr_vu1_micro[pc * 2 + 1];
