@@ -435,6 +435,9 @@ int main(int argc, char** argv) {
                     if (f % 100 == 0 || f == 1) std::fprintf(stderr, "[exp] cam f=%d pos=(%.3f %.3f %.3f) car=(%.3f %.3f %.3f)\n", f, cp[0], cp[1], cp[2], m[16], m[17], m[18]);
                     if (f == kRaceFrames && std::hypot(cp[0] - m[16], cp[2] - m[18]) > 10.0f) { std::fprintf(stderr, "[exp] FAIL: chase camera not following car\n"); g_result = 1; }
                     if (!std::isfinite(cp[0] + cp[1] + cp[2])) { std::fprintf(stderr, "[exp] FAIL: camera pos not finite\n"); g_result = 1; }
+                    if (const char* vd = std::getenv("RR_VIEW_DUMP")) { // renderer feed: CSV row per frame (frame, cam xyz, car xyz)
+                        if (FILE* vf = std::fopen(vd, f == 1 ? "w" : "a")) { std::fprintf(vf, "%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n", f, cp[0], cp[1], cp[2], m[16], m[17], m[18]); std::fclose(vf); }
+                    }
                 }
                 if (f % 30 == 0 || f == 1) {
                     const uint32_t se = *rr::compat::ptr<uint32_t>(car + 0xEC);

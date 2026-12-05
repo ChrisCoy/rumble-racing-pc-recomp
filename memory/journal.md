@@ -46,3 +46,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | chase camera runs in --race (slot 3 + cam_bind_target_car), follows car, asserted; 8/8 ctest. | (this commit) | --quick-race
 2026-12-05 | M3 | --quick-race flag (alias of --race: straight into SE1.TRK, car + camera); 8/8 ctest. | (this commit) | ControllerState -> car controls
 2026-12-05 | M3 | ControllerState->game button word mapping in --race (mask tables), car accelerates; 8/8 ctest. | (this commit) | renderer/live input hookup
+2026-12-05 | M3 | RR_VIEW_DUMP per-frame cam/car CSV feed in --race (600 rows); 8/8 ctest. | (this commit) | raylib viewer or Input::poll
