@@ -34,6 +34,19 @@ void dump_code_addrs(const CONTEXT& c, const char* why) {
         std::fprintf(stderr, "[game]   frame ret=%p\n", reinterpret_cast<void*>(fp[1]));
         fp = reinterpret_cast<const uintptr_t*>(fp[0]);
     }
+    // Stopped outside this exe (a Windows DLL without frame pointers): scan the stack for return addresses into the exe.
+    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
+    if (c.Eip < base || c.Eip >= end) {
+        const auto* sp = reinterpret_cast<const uintptr_t*>(uintptr_t(c.Esp));
+        unsigned shown = 0;
+        for (unsigned i = 0; i < 4096 && shown < 16 && !IsBadReadPtr(sp + i, sizeof(uintptr_t)); ++i)
+            if (sp[i] > base + 0x1000 && sp[i] < end) {
+                std::fprintf(stderr, "[game]   stack ret=%p\n", reinterpret_cast<void*>(sp[i]));
+                ++shown;
+            }
+    }
 }
 
 void dump_all(const CONTEXT* c, const char* why) {

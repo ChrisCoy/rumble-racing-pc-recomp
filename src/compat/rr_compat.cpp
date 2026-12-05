@@ -281,8 +281,10 @@ void rr_fn_clear(void) {
     index().clear();
 }
 
-static std::map<std::string, uint64_t>& stub_hits() {
-    static std::map<std::string, uint64_t> s;
+// Keyed by the stub's name pointer (string literals in the generated stubs): no allocation per hit, so the hot
+// per-frame stubs stay cheap and a watchdog snapshot lands in game code, not in the allocator.
+static std::unordered_map<const char*, uint64_t>& stub_hits() {
+    static std::unordered_map<const char*, uint64_t> s;
     return s;
 }
 static const char* g_last_stub = nullptr;
@@ -295,7 +297,7 @@ void rr_stub_hit(const char* name) {
 unsigned rr_stub_report(const char** names, unsigned max) {
     unsigned n = 0;
     for (const auto& s : stub_hits()) {
-        if (names && n < max) names[n] = s.first.c_str();
+        if (names && n < max) names[n] = s.first;
         ++n;
     }
     return n;
@@ -303,12 +305,12 @@ unsigned rr_stub_report(const char** names, unsigned max) {
 void rr_stub_reset(void) { stub_hits().clear(); g_last_stub = nullptr; }
 const char* rr_stub_last(void) { return g_last_stub ? g_last_stub : ""; }
 void rr_stub_dump_ranked(FILE* out, unsigned top) {
-    std::vector<std::pair<uint64_t, const std::string*>> v;
-    for (const auto& s : stub_hits()) v.push_back({s.second, &s.first});
+    std::vector<std::pair<uint64_t, const char*>> v;
+    for (const auto& s : stub_hits()) v.push_back({s.second, s.first});
     std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     std::fprintf(out, "[rr] %zu distinct stubs hit (top %u by count):\n", v.size(), top);
     for (unsigned i = 0; i < v.size() && i < top; ++i)
-        std::fprintf(out, "[rr]   %10llu  %s\n", static_cast<unsigned long long>(v[i].first), v[i].second->c_str());
+        std::fprintf(out, "[rr]   %10llu  %s\n", static_cast<unsigned long long>(v[i].first), v[i].second);
     std::fflush(out);
 }
 }
