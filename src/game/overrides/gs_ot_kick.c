@@ -50,13 +50,28 @@ static uint32_t vif_cl = 1, vif_wl = 1, vif_base, vif_offset, vif_tops, vif_itop
 uint32_t rr_vu1_top;
 unsigned long long rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_unpack_fmt[16], rr_vu1_mode_nz, rr_vu1_entry[256];
 
+extern void rr_vu1_run(uint32_t pc, int cont);
+static void gif_parse(const uint32_t *p, uint32_t qw);
+/* XGKICK: GIF packet in VU1 data memory, runs until a tag with EOP (bounded by memory end). */
+void rr_gif_xgkick(const uint32_t *p) {
+    const uint32_t *end = rr_vu1_data + 4096; const uint32_t *q = p; uint32_t qw = 0;
+    while (q < end) {
+        uint64_t lo = ((const uint64_t *)q)[0];
+        uint32_t nloop = lo & 0x7FFF, flg = (lo >> 58) & 3, nreg = (lo >> 60) & 15; if (!nreg) nreg = 16;
+        uint32_t n = 1 + (flg == 0 ? nloop * nreg : flg == 1 ? (nloop * nreg + 1) / 2 : nloop);
+        q += n * 4; qw += n;
+        if ((lo >> 15) & 1) break;
+    }
+    if (q > end) { rr_vif_bad++; return; }
+    gif_parse(p, qw);
+}
 static void vu1_start(int cont, uint32_t imm) {
     rr_vu1_starts++;
     if (!cont) rr_vu1_entry[(imm >> 3) & 255]++;
     rr_vu1_top = vif_tops;
     vif_dbf ^= 1;
     vif_tops = vif_base + (vif_dbf ? vif_offset : 0);
-    /* TODO: run rr_vu1_micro from imm (MSCAL) / current PC (MSCNT) */
+    rr_vu1_run(imm & 0x7FF, cont);
 }
 
 static void vu1_unpack(uint32_t fmt, uint32_t cnt, uint32_t imm, const uint32_t *src) {
@@ -165,6 +180,9 @@ void gs_ot_kick(void) {
         for (int i = 0; i < 256; i++) if (rr_gif_ad_regs[i]) fprintf(stderr, " %02x=%llu", i, rr_gif_ad_regs[i]);
         fprintf(stderr, "\n[vu1] starts=%llu unpack_oob=%llu mode_nz=%llu entries:", rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_mode_nz);
         for (int i = 0; i < 256; i++) if (rr_vu1_entry[i]) fprintf(stderr, " %x=%llu", i * 8, rr_vu1_entry[i]);
+        { extern unsigned long long rr_vu1_insns, rr_vu1_xgkicks, rr_vu1_runaway, rr_vu1_unsup_op[256];
+          fprintf(stderr, "\n[vu1x] insns=%llu xgkick=%llu runaway=%llu unsup:", rr_vu1_insns, rr_vu1_xgkicks, rr_vu1_runaway);
+          for (int i = 0; i < 256; i++) if (rr_vu1_unsup_op[i]) fprintf(stderr, " %x=%llu", i, rr_vu1_unsup_op[i]); }
         fprintf(stderr, "\n[gs] kicks=%llu tags=%llu refs=%llu qwords=%llu\n",rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords);
     }
 }

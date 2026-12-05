@@ -88,3 +88,7 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 
 - Editing C with Python heredocs: a "
 " inside a non-raw triple-quoted string becomes a real newline in the C string literal; use the Edit tool for C string literals.
+
+- VU1 E-bit: program ends after the delay slot; MSCNT must resume at the NEXT pc (branch target if the E instruction branched), not the last executed pc.
+- Editing C via python heredocs here turns '\n' in string literals into real newlines: use the Edit tool for C patches containing 
+.

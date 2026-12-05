@@ -90,10 +90,16 @@ gs_ot_kick.c: VIF1 CL/WL, BASE/OFFSET/TOPS(double buffer)/ITOP/MODE, UNPACK (all
 vu1_start(MSCAL/MSCNT) latches rr_vu1_top and flips DBF (no execution yet). RR_GS_TRACE prints [vu1] line.
 Result (rr_game 8 s, 3600 kicks): 55777 starts, unpack_oob=0, MODE always 0 (no row-add), ALL MSCAL entries = 0x1b0 (9843x; MSCNT 45934x continue it). 9/9 ctest.
 
+## N2 slice 9 result (iter 52): VU1 interpreter runs the real game's microcode
+src/game/overrides/vu1_exec.c = functional VU1 (no pipeline timing; float ops flush denormals/clamp; MAC/status/clip, Q/I/R, VI ops, branches
+w/ delay slot, XTOP/XITOP, XGKICK -> rr_gif_xgkick in gs_ot_kick.c which scans to EOP and calls gif_parse). Key bug found: after an E-bit the
+saved PC for MSCNT must be the NEXT pc (branch target if the E instr branched), not the last executed one (gave 28k-iteration runaway).
+Result (rr_game 10 s, ~3000 kicks): 30.9M VU1 insns, XGKICK=29134 (all PACKED GIF, prim type 4 = tri strip), runaway=0, unsupported ops=0, 9/9 ctest.
+Not modelled: P/EFU ops (op2>=0x70 are no-ops), exact FP rounding (host float, round-nearest), pipeline stalls.
+
 ## Next
-1. The real game's VU1 programs execute: write src/engine/gs/vu1 interpreter (or src/game/overrides/vu1_exec.c) running rr_vu1_micro on rr_vu1_data from
-   vu1_start (MSCAL pc=imm*8 bytes -> instr index imm; MSCNT resumes saved PC), VF0-31/VI0-15/ACC/MAC/status/Q/P, upper+lower pair per 64-bit word, E-bit end,
-   XGKICK(vi) -> gif_parse on rr_vu1_data[vi*4]. Port opcode decode from ps2-decomp/ps2tr/vu0.py. Entry is always 0x1b0 so disassemble from there first (vudis).
-   Success = XGKICK count > 0 and gif prims/A+D regs histogram printed by RR_GS_TRACE.
+1. The real game's GIF output is decoded into draws: in rr_gif_xgkick/gif_parse decode PACKED regs (PRIM, RGBAQ, ST, UV, XYZ2/XYZF2, TEX0, A+D) to a vertex
+   list per frame (src/engine/gs/), print histogram of A+D regs/TEX0 usage with RR_GS_TRACE, then draw triangle strips via rr::platform (raylib) untextured.
+   Success = a window shows frontend geometry (even flat) from the real game, or at least per-frame triangle count printed.
 2. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 3. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
