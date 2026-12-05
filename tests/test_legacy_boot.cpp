@@ -32,10 +32,13 @@ int main() {
         return 0;
     }
     std::string err;
-    RR_CHECK(rr::compat::arena_init(&err));
     rr::platform::FileSystem fs;
     std::vector<uint8_t> elf;
-    RR_CHECK(fs.mount_dir(dir) && fs.read_all("SLUS_201.74", elf));
+    if (!fs.mount_dir(dir) || !fs.read_all("SLUS_201.74", elf)) {
+        std::cout << "rr_legacy_boot: SKIP (cannot read SLUS_201.74 from RR_DISC_DIR=" << dir << ")\n";
+        return 0;
+    }
+    RR_CHECK(rr::compat::arena_init(&err));
     RR_CHECK(rr::compat::arena_load_elf(elf.data(), elf.size(), nullptr, &err));
 
     std::cerr << "[boot] calling engine_init\n";
