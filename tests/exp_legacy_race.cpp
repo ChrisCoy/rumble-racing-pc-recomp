@@ -357,6 +357,7 @@ int main(int argc, char** argv) {
         if (car && rr::compat::in_arena(car, 0xF0)) { // step the sim with the car alive; actor position @+0x40, previous @+0x50
             const float* m = rr::compat::ptr<float>(car);
             const float p0[3] = {m[16], m[17], m[18]};
+            float r0[16]; std::memcpy(r0, m, sizeof r0);
             std::fprintf(stderr, "[exp] car t=0 pos=(%.3f, %.3f, %.3f) phys=%08x\n", p0[0], p0[1], p0[2], *rr::compat::ptr<uint32_t>(car + 0xA8));
             if (const uint32_t cfg = gp32(0xAD0)) *rr::compat::ptr<uint32_t>(cfg + 0xC) = 3; // race config: lap count (0 => every car "finishes" at once)
             GP8W(0xa55) = 0xff; // race-running state (game_mode_init sets -1); gp+0x9e0 (pause) stays 0
@@ -405,6 +406,7 @@ int main(int argc, char** argv) {
             const bool finite = std::isfinite(m[16]) && std::isfinite(m[17]) && std::isfinite(m[18]);
             if (!finite) g_result = 1;
             if (!std::getenv("RR_NO_THROTTLE") && std::hypot(m[16] - p0[0], m[18] - p0[2]) < 0.3f) { std::fprintf(stderr, "[exp] FAIL: throttle did not move the car"); g_result = 1; }
+            for (int r = 0; r < 3; ++r) std::fprintf(stderr, "[exp] rot row%d start=(%.3f %.3f %.3f) end=(%.3f %.3f %.3f)\n", r, r0[r*4], r0[r*4+1], r0[r*4+2], m[r*4], m[r*4+1], m[r*4+2]);
             std::fprintf(stderr, "[exp] car moved dx=%.3f dz=%.3f\n", m[16] - p0[0], m[18] - p0[2]);
             std::fprintf(stderr, "[exp] car stepped 120 frames: %s\n", finite ? "finite" : "NaN/inf");
         }

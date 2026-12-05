@@ -12,9 +12,7 @@
 - 794+ legacy files compile (fx dirs added, 987 total).
 
 ## Next
-1. DONE: --race runs 600 frames (RR_FRAMES to override), throttle only: stable, car moves dx=8.3 dz=22 (speed ~0.04u/frame at end, finite).
-   RR_STEER=<mask table addr> holds a button (seeded 0x1F2804=0x8000, 0x1F2808=0x2000): car nearly stops (moved ~1.2u) -> those table slots are probably NOT steer (maybe brake/reverse).
-   Next: find which mask slots mean steer (read car_process_player_input / table users) and check heading change; then camera / oracle compare (difftest) / --quick-race.
+1. --race now prints rot rows (car+0..0x30) start/end. Findings: masks 0x1F2804 (+steer -1.0 -> out+4) / 0x1F2808 (steer +1.0) ARE the steer slots per car_process_player_input (the "brake" guess was wrong). Held steer => f38=+-1, car moves only ~1.2u and row0 flips heading; but throttle-only ALSO flips row0 (-0.36,-0.93)->(0.30,0.94) while moving 23u: the car turns ~180deg with no steer. Investigate: is row0 the forward axis? why does it yaw w/o steering (AI-list unlink, slope, missing wheel contact)? Compare against ps2tr oracle (difftest) for same frames.
 2. Commit generated32 regen when sources change (gen_link_support with RR_NM/RR_SYM_PREFIX=_).
 3. Remaining skipped: VU0 lqc2/sqc2 files (phys_solve_wall_contacts, math_euler_to_matrix, track_collide_obb_terrain, shadow collect) -> C equivalents.
 4. Camera, oracle compare (difftest), --quick-race.
