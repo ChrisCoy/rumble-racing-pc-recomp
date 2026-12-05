@@ -49,3 +49,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-05 | M3 | RR_VIEW_DUMP per-frame cam/car CSV feed in --race (600 rows); 8/8 ctest. | (this commit) | raylib viewer or Input::poll
 2026-12-05 | M3 | RR_LIVE_INPUT hooks Input::poll into --race button word | see git | raylib viewer
 2026-12-05 | M3 | viewer --replay <RR_VIEW_DUMP csv>: recorded chase cam + car box marker over SE1.TRK; headless screenshot ok, 8/8 ctest. | (this commit) | human visual check of axes
+2026-12-05 | M3 | viewer --replay car box rotated by motion heading; 8/8 ctest. | (this commit) | steer car along road

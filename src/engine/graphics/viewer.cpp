@@ -315,6 +315,9 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
         std::cout << "[viewer] replay " << replay.size() << " frames from " << opt.replay << "\n";
     }
     rr::platform::MeshHandle car_mesh{};
+    std::vector<rr::platform::MeshVertex> car_base_v;
+    std::vector<uint32_t> car_idx;
+    float car_heading = 0.0f;
     if (!replay.empty()) {
         const float hx = 0.9f, hy = 0.5f, hz = 2.0f;
         std::vector<rr::platform::MeshVertex> bv;
@@ -336,6 +339,8 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
                 }
                 for (uint32_t t : {0u, 1u, 2u, 1u, 3u, 2u, 0u, 2u, 1u, 1u, 2u, 3u}) bi.push_back(base + t);
             }
+        car_base_v = bv;
+        car_idx = bi;
         car_mesh = video.create_mesh(bv.data(), bv.size(), bi.data(), bi.size());
     }
 
@@ -376,6 +381,17 @@ int run_viewer(const rr::platform::FileSystem& fs, const char* game_path, const 
             }
         }
         if (rp && car_mesh.id) {
+            // Heading from motion (XZ plane, +Z = box length axis); keep last when stationary.
+            const size_t fi = std::min(size_t(frame), replay.size() - 1);
+            const auto& a = replay[fi > 0 ? fi - 1 : 0];
+            const auto& b = replay[std::min(fi + 1, replay.size() - 1)];
+            const float dx = b[3] - a[3], dz = b[5] - a[5];
+            if (dx * dx + dz * dz > 1e-6f) car_heading = std::atan2(dx, dz);
+            const float c = std::cos(car_heading), sn = std::sin(car_heading);
+            auto rv = car_base_v;
+            for (auto& v : rv) { const float x = v.x, z = v.z; v.x = c * x + sn * z; v.z = -sn * x + c * z; }
+            video.destroy_mesh(car_mesh);
+            car_mesh = video.create_mesh(rv.data(), rv.size(), car_idx.data(), car_idx.size());
             rs.blend = rr::platform::BlendMode::Opaque;
             rs.depth_test = rs.depth_write = true;
             video.set_render_state(rs);

@@ -1,4 +1,4 @@
-# NEXT (updated 2026-12-05, iter 20)
+# NEXT (updated 2026-12-05, iter 21)
 
 **Phase:** M3 (race sim on legacy decomp), 32-bit build (`build-32`, cmake/toolchain-i686-llvm-mingw.cmake).
 
@@ -21,5 +21,7 @@
 7. PARTIAL: `RR_VIEW_DUMP=<file>` in --race writes per-frame CSV (frame, cam xyz, car xyz) = headless renderer feed; 600 rows verified, 8/8 ctest.
 8. DONE: `RR_LIVE_INPUT=1` in --race polls rr::platform::Input (steer/throttle -> Cross/Left/Right -> button word); headless = neutral, throttle assert skipped; 8/8 ctest.
 9. PARTIAL: `rumble_racing_pc --viewer DATA/LOCSE/SE1.TRK --replay <RR_VIEW_DUMP csv> [--hidden --demo-frames N --screenshot f.png]` replays recorded chase cam + box marker at car (headless verified; screenshot saved). Axis/handedness vs the PS2 world NOT visually checked.
-10. NEXT (needs human): run `RR_VIEW_DUMP=build-32/rp.csv build-32/rr_legacy_exp.exe --race` then the viewer with --replay in a window; confirm track/car orientation (may need axis flip). Then live-sim-in-viewer (run legacy sim in-process, needs 32-bit link of exp into viewer).
+10. DONE (human-checked 2026-12-05): replay axes/orientation CORRECT - car spawns exactly on the SE1 start line (checkered), camera faces travel dir, sky up. Car drifts onto the grass shoulder only because --race holds throttle with NO steering while the road curves (not an axis bug). Car box marker is axis-aligned (not rotated by heading).
+11. DONE (iter 21): viewer --replay box marker now rotated by heading (atan2 of car XZ motion, mesh rebuilt per frame); 8/8 ctest. Not visually checked.
+12. NEXT: steer the car along the road (AI driver for the spawned car, or RR_LIVE_INPUT in a live viewer); then live-sim-in-viewer (32-bit link of exp into viewer).
 Notes: pass `RR_DISC_DIR` as `$(cygpath -m "$(pwd)")/...` when MSYS_NO_PATHCONV=1. Re-probe: RR_LEGACY_MODE32=1 RR_CC=<i686 clang> python tools/probe_legacy.py build-32/host_shim/inc build-32/p.txt <dirs> (relative out path; /tmp differs between msys and python).
