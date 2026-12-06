@@ -294,6 +294,10 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
   (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
 
 ## Next
-1. The real game draws the decoded `.LSC` loadscreen quad in `frontend_show_loadscreen` (frame=10 should have tex_tris>0): locate the original draw of GP32(0x142c) in func_00183440 asm, restore it via an override (src/game/overrides + legacy_exclude.txt + delete from legacy_sources32.txt).
+1. The real game shows the `.LSC` loadscreen image: iter 88 found NO textured draw exists in the decomp loop (frontend_show_loadscreen only
+   issues prim_draw(6,...) black fade quads + frontend_draw_load_progress; gfx_screen_fade_loop likewise; GP32(0x142c) has no consumer besides the
+   store). So the original shows the image via the GS VRAM upload (ipu_decode_image dbp=0x1549 / sceGsExecLoadImage) being scanned out as display
+   buffer. Implement in the GS backend: at gs_swap_buffers / display, when no VU1-drawn geometry covers the frame, present the VRAM region of the
+   last uploaded image (or DISPFB1 base) instead of the cleared target; check what DISPFB/dbp gfx_enter_frontend_display programs.
 2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
 3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.
