@@ -12,6 +12,16 @@ typedef struct { uint32_t layers, kick_tags, current; int32_t layer, layer_offse
 extern RrOtHead *g_gs_ot;
 
 unsigned long long rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords;
+static int rr_gs_trace_flag = -1;
+static int rr_vu1_dump_flag = -1;
+static inline int rr_gs_trace_on(void) {
+    if (rr_gs_trace_flag < 0) rr_gs_trace_flag = getenv("RR_GS_TRACE") ? 1 : 0;
+    return rr_gs_trace_flag;
+}
+static inline int rr_vu1_dump_on(void) {
+    if (rr_vu1_dump_flag < 0) rr_vu1_dump_flag = getenv("RR_VU1_DUMP") ? 1 : 0;
+    return rr_vu1_dump_flag;
+}
 
 
 /* ---- VIF1 / GIF decode (statistics only for now) ---- */
@@ -66,7 +76,7 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     if (!tme) {
         rr_gs_tme0++;
         static int d0 = 0;
-        if (rr_gs_kicks >= 1150 && d0 < 12 && getenv("RR_GS_TRACE")) {
+        if (rr_gs_trace_on() && rr_gs_kicks >= 1150 && d0 < 12) {
             d0++;
             fprintf(stderr, "[tme0] kick=%llu pmc=%u prim=0x%x prm=0x%x ctxt=%u tex0=0x%llx\n",
                     rr_gs_kicks, gsx.prmodecont, gsx.prim, gsx.prmode, ctxt, (unsigned long long)gsx.tex0[ctxt]);
@@ -74,7 +84,7 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     } else if (!tex0) rr_gs_tme1_z++; else {
         rr_gs_tme1_nz++;
         static int d1 = 0;
-        if (rr_gs_kicks >= 1170 && d1 < 10 && getenv("RR_GS_TRACE")) {
+        if (rr_gs_trace_on() && rr_gs_kicks >= 1170 && d1 < 10) {
             d1++;
             fprintf(stderr, "[st-dbg] fst=%d tex0=0x%llx a=(s=%.6g t=%.6g q=%.6g rgba=%u,%u,%u,%u) b=(s=%.6g t=%.6g q=%.6g)\n",
                     fst, (unsigned long long)tex0, a->s, a->t, a->q, a->r, a->g, a->b, a->a, b->s, b->t, b->q);
@@ -229,7 +239,7 @@ static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
     case 1: gsx.r = d[0]; gsx.g = d[1]; gsx.b = d[2]; gsx.a = d[3]; break;
     case 2: { float f[3]; memcpy(f, d, 12); gsx.s = f[0]; gsx.t = f[1]; gsx.q = f[2]; break; }
     case 3: gsx.u = (d[0] & 0x3FFFu) / 16.0f; gsx.v = (d[1] & 0x3FFFu) / 16.0f; break;
-    case 4: { static int dbg; if (dbg < 12 && getenv("RR_GS_TRACE")) { dbg++; fprintf(stderr, "[xyzf] %08x %08x %08x %08x\n", d[0], d[1], d[2], d[3]); } } gs_vertex(d[0], d[1], (d[2] >> 4) & 0xFFFFFF, (d[3] >> 15) & 1); break;
+    case 4: { static int dbg; if (rr_gs_trace_on() && dbg < 12) { dbg++; fprintf(stderr, "[xyzf] %08x %08x %08x %08x\n", d[0], d[1], d[2], d[3]); } } gs_vertex(d[0], d[1], (d[2] >> 4) & 0xFFFFFF, (d[3] >> 15) & 1); break;
     case 5: gs_vertex(d[0], d[1], d[2], (d[3] >> 15) & 1); break;
     case 6: gsx.tex0[0] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
     case 7: gsx.tex0[1] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
@@ -300,12 +310,12 @@ void rr_gif_xgkick(const uint32_t *p) {
         if ((lo >> 15) & 1) break;
     }
     if (q > end) { rr_vif_bad++; return; }
-    { static int dbg; if (dbg < 25 && getenv("RR_GS_TRACE")) { dbg++; uint64_t t0 = ((const uint64_t *)p)[0]; fprintf(stderr, "[xgk] qoff=%u qw=%u nloop=%u nreg=%u v0=%08x %08x %08x %08x", (unsigned)((p - rr_vu1_data) / 4), qw, (unsigned)(t0 & 0x7FFF), (unsigned)((t0 >> 60) & 15), p[4*3+0], p[4*3+1], p[4*3+2], p[4*3+3]); fputc(10, stderr); if (dbg == 2) for (uint32_t k = 0; k < 20; k++) fprintf(stderr, "  xyzf[%u] %08x %08x %08x %08x%c", k, p[(2+2*k)*4], p[(2+2*k)*4+1], p[(2+2*k)*4+2], p[(2+2*k)*4+3], 10); } }
+    { static int dbg; if (rr_gs_trace_on() && dbg < 25) { dbg++; uint64_t t0 = ((const uint64_t *)p)[0]; fprintf(stderr, "[xgk] qoff=%u qw=%u nloop=%u nreg=%u v0=%08x %08x %08x %08x", (unsigned)((p - rr_vu1_data) / 4), qw, (unsigned)(t0 & 0x7FFF), (unsigned)((t0 >> 60) & 15), p[4*3+0], p[4*3+1], p[4*3+2], p[4*3+3]); fputc(10, stderr); if (dbg == 2) for (uint32_t k = 0; k < 20; k++) fprintf(stderr, "  xyzf[%u] %08x %08x %08x %08x%c", k, p[(2+2*k)*4], p[(2+2*k)*4+1], p[(2+2*k)*4+2], p[(2+2*k)*4+3], 10); } }
     gif_parse(p, qw);
 }
 static void vu1_start(int cont, uint32_t imm) {
     rr_vu1_starts++;
-    if (getenv("RR_VU1_DUMP") && rr_vu1_starts >= 5000 && rr_vu1_starts < 5003) {
+    if (rr_vu1_dump_on() && rr_vu1_starts >= 5000 && rr_vu1_starts < 5003) {
         int nz = 0; for (int i = 0; i < 4096; i++) nz += rr_vu1_data[i] != 0;
         fprintf(stderr, "[vu1dump] start=%llu cont=%d imm=%x tops=%x base=%x off=%x itop=%x nz=%d\n", rr_vu1_starts, cont, imm, vif_tops, vif_base, vif_offset, vif_itop, nz);
         for (int q = 0; q < 1024; q++) { const uint32_t *d = &rr_vu1_data[q*4]; if (d[0]|d[1]|d[2]|d[3]) { static int c; if (c++ < 40) fprintf(stderr, " q%d: %08x %08x %08x %08x\n", q, d[0], d[1], d[2], d[3]); } }
@@ -436,7 +446,7 @@ void gs_ot_kick(void) {
     rr_gs_ntriv = 0;
     gsx.prmodecont = 0;
     rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
-    if (getenv("RR_GS_TRACE") && (rr_gs_kicks % 600) == 1) {
+    if (rr_gs_trace_on() && (rr_gs_kicks % 600) == 1) {
         fprintf(stderr, "[vif] MSCAL=%llu MSCNT=%llu DIRECT=%llu UNPACK_qw=%llu MPG=%llu bad=%llu | gif PACKED=%llu REGLIST=%llu IMAGE=%llu prims:",
                 rr_vif_cmds[0x14], rr_vif_cmds[0x17], rr_vif_cmds[0x50] + rr_vif_cmds[0x51], rr_vif_unpack_qw, rr_vif_cmds[0x4A],
                 rr_vif_bad, rr_gif_tags[0], rr_gif_tags[1], rr_gif_tags[2] + rr_gif_tags[3]);

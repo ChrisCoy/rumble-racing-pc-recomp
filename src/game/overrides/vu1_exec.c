@@ -59,10 +59,12 @@ static uint32_t fpmin(uint32_t a, uint32_t b) { int32_t x = a & 0x80000000 ? -(i
  * 2 = acc, 3 = vf dest ft(no flags) , 4 = clip. */
 typedef struct { int kind, reg, dest; uint32_t v[4]; } Up;
 static void upper(uint32_t ins, Up *o) {
+    o->kind = 0;
+    if ((ins & 0x7FFu) == 0x2FFu) return; /* NOP fast path */
     int fn = ins & 63, dest = (ins >> 21) & 15, ft = (ins >> 16) & 31, fs = (ins >> 11) & 31, fd = (ins >> 6) & 31;
     const uint32_t *S = vf[fs], *T = vf[ft];
     uint32_t r[4]; int ov[4] = {0}, ud[4] = {0}; int toacc = 0, flags = 1, d = dest, clear = 1;
-    o->kind = 0; o->reg = fd; o->dest = dest;
+    o->reg = fd; o->dest = dest;
     float A[4], Sf[4], Tf[4];
     for (int i = 0; i < 4; i++) { A[i] = F(acc[i]); Sf[i] = F(S[i]); Tf[i] = F(T[i]); }
     float If = F(ireg), Qf = F(qreg);
@@ -222,13 +224,18 @@ void rr_vu1_run(uint32_t pc, int cont) {
     if (cont) pc = saved_pc;
     pc &= 0x7FF; uint32_t start_pc = pc;
     itop = rr_vu1_itop;
-    static unsigned long long runs; runs++; int tracing = getenv("RR_VU1_TRACE") && runs == (unsigned long long)atoi(getenv("RR_VU1_TRACE"));
-    uint32_t ring[64] = {0};
+    static unsigned long long runs; runs++;
+    static int64_t trace_target = -2;
+    if (trace_target == -2) {
+        const char *e = getenv("RR_VU1_TRACE");
+        trace_target = e ? (int64_t)strtoll(e, NULL, 10) : -1;
+    }
+    int tracing = (trace_target >= 0 && runs == (unsigned long long)trace_target);
     if (tracing) for (uint32_t a = 0x26c; a < 0x290; a++) fprintf(stderr, "D %03x: %08x %08x%c", a, rr_vu1_micro[a*2], rr_vu1_micro[a*2+1], 10);
     int end_after = 0, have_branch = 0; uint32_t branch_to = 0;
     for (unsigned n = 0; n < 200000; n++) {
         uint32_t lo = rr_vu1_micro[pc * 2], up = rr_vu1_micro[pc * 2 + 1];
-        rr_vu1_insns++; ring[n & 63] = pc;
+        rr_vu1_insns++;
         if (tracing && n < 500) fprintf(stderr, "T %03x: %08x %08x q=%08x vf25=%08x %08x %08x %08x clip=%x vi1=%x vi10=%x vi12=%x\n", pc, lo, up, qreg, vf[25][0], vf[25][1], vf[25][2], vf[25][3], clipf, vi[1], vi[10], vi[12]);
         if (tracing && pc == 0x1d3 && n < 400) { for (int r = 5; r <= 8; r++) fprintf(stderr, "M vf%d=%08x %08x %08x %08x%c", r, vf[r][0], vf[r][1], vf[r][2], vf[r][3], 10); fprintf(stderr, "M vf23=%08x %08x %08x %08x%c", vf[23][0], vf[23][1], vf[23][2], vf[23][3], 10); }
         if (tracing && pc == 0x1d7 && n < 400) fprintf(stderr, "C vf26=%08x %08x %08x %08x clipf=%x%c", vf[26][0], vf[26][1], vf[26][2], vf[26][3], clipf, 10);
@@ -247,12 +254,4 @@ void rr_vu1_run(uint32_t pc, int cont) {
         if (br) { have_branch = 1; branch_to = tgt; }
     }
     rr_vu1_runaway++;
-    if (0) 
-    if (dbg_runs < 4) {
-        dbg_runs++;
-        fprintf(stderr, "[vu1x] RUNAWAY start=%x cont=%d pc_now=%x\n", start_pc, cont, pc);
-        for (int k = 0; k < 40; k++) { uint32_t q = ring[(199960 + k) & 63]; fprintf(stderr, " ring %03x: %08x %08x\n", q, rr_vu1_micro[q*2], rr_vu1_micro[q*2+1]); }
-        for (int k = 0; k < 0; k++) fprintf(stderr, " %03x: %08x %08x\n", start_pc + k, rr_vu1_micro[(start_pc + k) * 2], rr_vu1_micro[(start_pc + k) * 2 + 1]);
-        fprintf(stderr, " vi:"); for (int k = 0; k < 16; k++) fprintf(stderr, " %x", vi[k]); fprintf(stderr, "\n");
-    }
 }
