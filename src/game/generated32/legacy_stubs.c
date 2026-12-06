@@ -84,11 +84,6 @@ rr_u64 memcard_request_rescan(void) { rr_stub_hit("memcard_request_rescan"); ret
 rr_u64 memcard_shutdown(void) { rr_stub_hit("memcard_shutdown"); return 0; }
 rr_u64 memcard_ui_poll_state(void) { rr_stub_hit("memcard_ui_poll_state"); return 0; }
 rr_u64 memcard_ui_update_dialogs(void) { rr_stub_hit("memcard_ui_update_dialogs"); return 0; }
-rr_u64 minimap_build_track_geometry(void) { rr_stub_hit("minimap_build_track_geometry"); return 0; }
-rr_u64 minimap_render_player(void) { rr_stub_hit("minimap_render_player"); return 0; }
-rr_u64 minimap_set_rect(void) { rr_stub_hit("minimap_set_rect"); return 0; }
-rr_u64 minimap_sys_init(void) { rr_stub_hit("minimap_sys_init"); return 0; }
-rr_u64 minimap_sys_shutdown(void) { rr_stub_hit("minimap_sys_shutdown"); return 0; }
 rr_u64 mpeg_on_stream_chunk(void) { rr_stub_hit("mpeg_on_stream_chunk"); return 0; }
 rr_u64 mpeg_play_file(void) { rr_stub_hit("mpeg_play_file"); return 0; }
 rr_u64 mpeg_sys_init(void) { rr_stub_hit("mpeg_sys_init"); return 0; }
@@ -404,12 +399,6 @@ rr_u64 memcard_read(void) { rr_stub_hit("memcard_read"); return 0; }
 rr_u64 memcard_start_get_info(void) { rr_stub_hit("memcard_start_get_info"); return 0; }
 rr_u64 memcard_validate_port_slot(void) { rr_stub_hit("memcard_validate_port_slot"); return 0; }
 rr_u64 memcard_write(void) { rr_stub_hit("memcard_write"); return 0; }
-rr_u64 minimap_build_rect_quads(void) { rr_stub_hit("minimap_build_rect_quads"); return 0; }
-rr_u64 minimap_draw_car_markers(void) { rr_stub_hit("minimap_draw_car_markers"); return 0; }
-rr_u64 minimap_draw_rect_quads(void) { rr_stub_hit("minimap_draw_rect_quads"); return 0; }
-rr_u64 minimap_draw_track_outline(void) { rr_stub_hit("minimap_draw_track_outline"); return 0; }
-rr_u64 minimap_emit_marker_quad(void) { rr_stub_hit("minimap_emit_marker_quad"); return 0; }
-rr_u64 minimap_find_active_track(void) { rr_stub_hit("minimap_find_active_track"); return 0; }
 rr_u64 mpeg_bind_slot(void) { rr_stub_hit("mpeg_bind_slot"); return 0; }
 rr_u64 mpeg_bs_buf_add_ref(void) { rr_stub_hit("mpeg_bs_buf_add_ref"); return 0; }
 rr_u64 mpeg_bs_buf_release_ref(void) { rr_stub_hit("mpeg_bs_buf_release_ref"); return 0; }

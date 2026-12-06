@@ -1350,3 +1350,14 @@ game/ui/ui_text_set_outline.c
 game/ui/ui_text_set_shadow.c
 engine/audio/RR_HandleCtos.c
 engine/platform/pad/race_poll_player_inputs.c
+game/hud/minimap/minimap_build_rect_quads.c
+game/hud/minimap/minimap_build_track_geometry.c
+game/hud/minimap/minimap_draw_car_markers.c
+game/hud/minimap/minimap_draw_rect_quads.c
+game/hud/minimap/minimap_draw_track_outline.c
+game/hud/minimap/minimap_emit_marker_quad.c
+game/hud/minimap/minimap_find_active_track.c
+game/hud/minimap/minimap_render_player.c
+game/hud/minimap/minimap_set_rect.c
+game/hud/minimap/minimap_sys_init.c
+game/hud/minimap/minimap_sys_shutdown.c

@@ -230,6 +230,12 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe`: NO fault; headless screenshots `build-32/rr_game_hud_488.png` (`frame=488`, `tris=10,996`: `Lap: 00:00.00`, `Total: 00:00.00`, `8/8`, `1/3`, `-00.7 Van Itty`, red `2` countdown) and `build-32/rr_game_hud_driving.png` (`frame=603`, `tris=14,833`: live `Lap: 00:02.25`, `Total: 00:02.25`, `7/8`, `1/3`, `-00.1 Buck Shot`) visually verified.
 
+## N3 slice 14 result (iter 76): real `game/hud/minimap/*` compiled & minimap track outline renders
+- Probed and compiled all 11 `game/hud/minimap/*.c` files (0 skipped) into `src/game/legacy_sources32.txt` (1363 total); added `"fwrite"` to `LIBC` in `tools/gen_link_support.py` (prevents `-O2` `fprintf`->`fwrite` from being shadowed by a recursive stub) and regenerated `src/game/generated32/legacy_stubs.c` (**625 stubs**, was 636).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_MAX_FRAMES=605 RR_SCREENSHOT=build-32/rr_game_minimap.png RR_SCREENSHOT_FRAME=560`): NO fault; `frame=598 nonempty=560 tris=16218 tex_tris=3673007` (`4,534,884` total tris); headless screenshot `build-32/rr_game_minimap.png` visually verified: SE1 track minimap outline renders in the bottom-left above `1/3`.
+- Root cause found for missing tachometer (`hud_draw_element` / `hud_tach_draw_*` -> `prim_draw`): `src/game/overrides/gs_ot_kick.c:340` aligns `p` to 16 bytes on VIF `DIRECT` (`0x50`/`0x51`), which skips 8 bytes past `prim_draw`'s unaligned `FLUSH`+`DIRECT` GIFtag and drops every `prim_draw` packet. Removing that alignment enables `prim_draw` (+137k tris), but also reveals a fullscreen 512x448 white `SPRITE` quad at `x=[0,512]` (likely a post-process / VRAM self-blit or `TBP0` framebuffer copy with `z != 0`); inspect/filter that quad next.
+
 ## Next
-1. The real game renders the tachometer/speedometer + minimap (check why `hud_draw_tachometer_group` / `hud_draw_element` bezel+needle+speed digits aren't visible yet and compile `minimap_*`) and reaches Race Results cleanly.
-2. The real game renders frontend `txf`/`bimg` backgrounds and decodes `.FLM` intro movies.
+1. The real game renders the tachometer/speedometer + full minimap: remove the bogus 16-byte alignment on VIF `DIRECT` (`0x50`/`0x51`) in `src/game/overrides/gs_ot_kick.c` so `prim_draw` packets execute, and filter/fix the 512x448 white fullscreen quad (`x=[0,512]`) that appears in race frames so the tachometer bezel, RPM arc, needle, speed digits, and minimap car markers render cleanly.
+2. The real game reaches Race Results cleanly and renders frontend `txf`/`bimg` backgrounds / `.FLM` intro movies.
