@@ -152,3 +152,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 103: fmod stub -> CRT fmod (gen_link_support LIBC); 380k stub hits gone, 664 frames/15s, 21 stubs, no fault. ctest 12/12.
 - 2026-12-06 iter 104: func_001AC3F0 (audio channel volume) no-op override; 657 frames/15s no fault; func_00168170 (render obj init tail) still stub x271. ctest 12/12.
 - 2026-12-06 iter 105: func_00168170 = shadow-obj init decoded+overridden (VU0 vmulx part zeroed); stub x271 gone, 2901 frames/15s no fault. ctest 12/12.
+- 2026-12-06 iter 106: re-measured real game w/ cross script: 511 frames/15s, no fault, only one-shot stubs; next push into race load. ctest unchanged.
