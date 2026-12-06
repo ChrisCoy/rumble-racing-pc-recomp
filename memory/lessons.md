@@ -38,7 +38,7 @@ Older frozen M1/M3 scaffold notes were archived verbatim in `memory/archive/less
   - Always call `rlBegin(RL_TRIANGLES)` **before** `rlSetTexture(id)` (`rlDrawRenderBatchActive()` resets `draws[0].mode` to `RL_QUADS`), and flush `rlDrawRenderBatchActive()` before `save_screenshot()`.
   - Raylib 2D `BeginDrawing()` uses `rlOrtho(0,w,h,0,0,1)` -> valid `z_eye` is `[-1.0, 0.0]`; map PS2 24-bit reverse-Z to `[-0.995, -0.005]` via `((z & 0xFFFFFFu) / 16777215.0f) * 0.99f - 0.995f`.
   - Skip RGB-masked passes (`FBMSK & 0x00FFFFFF == 0x00FFFFFF`), skip un-uploaded framebuffer self-blits (`t0 != 0 && th.id == 0`, e.g. motion-blur `TBP0=0x0700`), and handle `ALPHA` `C==2` (`FIX` alpha in bits 32..39).
-  - Field mode Y is 2x (`640x224` -> `640x448`); scale X by `640.0f / (fbw * 64u)` when `0 < FBW < 10` (`FBW=8` 512px race FB -> `1.25x`, 640px frontend -> `1.0x`); `SCISSOR` inclusive 11-bit coords need `+1` on `SCAX1`/`SCAY1` before `BeginScissorMode`.
+  - Field mode Y is 2x (`640x224` -> `640x448`, `scay1 <= 224`); frame mode (`scay1 > 224`, e.g. `447`) uses `y_scale = 1.0f`; scale X by `640.0f / (fbw * 64u)` when `0 < FBW < 10` (`FBW=8` 512px race FB -> `1.25x`, 640px frontend -> `1.0x`); `SCISSOR` inclusive 11-bit coords need `+1` on `SCAX1`/`SCAY1` before `BeginScissorMode`.
 - `gs_swap_buffers()` (not `gs_wait_vsync()`) is the per-frame present boundary in frontend/race loops — pump `rr_cd_poll()` there (and inside `stream_sys_shutdown`/`stream_drain_reads` spin loops) so CD streaming never stalls at `D_001EF9D5 == 1`.
 
 ## IPU, Audio, Memcard & Input

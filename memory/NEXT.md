@@ -16,15 +16,13 @@ Progress = how far the real game gets and what it draws/plays itself. Do NOT ext
   - **2P Split-Screen SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Address resolution: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (needs `llvm-nm` on PATH).
 
-## Last Step (iter 120)
-Wired `.FLM` `MGAV` stereo PS2 SPU2 ADPCM audio into `miniaudio` during `host_play_flm` playback and fixed `VAGM` stream rate against `MODULES/AUDIO.IRX` ground truth (`0x7e7c`, `0x81ec` -> 22,050 Hz stereo `2 * 0x2fc0` B):
-- Added `MGAV` chunk span tracking + stereo VAG decoder in `include/rr/engine/flm_demux.hpp` (`rr_flm_demux` verifies `EAGAMES.FLM`: `5` chunks, `106,960` stereo frames = `4.85s` @ `22,050 Hz`, `peak_l=32480`, `peak_r=32371`, `stereo_diff=106099`), `g_flm_ring` + 22,050 Hz `g_music_ring` / stereo `VAGM-A` in `src/game/overrides/audio_iop_host.c`, and progressive `MGAV` streaming + 29.97 fps pacing in `tests/rr_game.cpp`.
-- **13/13 ctest** pass, **469 stubs**; verified in `rr_game.exe` (`RR_PLAY_MOVIES=1`, `RR_MAX_FRAMES=320`, 0 faults): `EAGAMES.FLM` (`145`f, `mgav=5/5`, `106,960`f, `pcm_out=16,800`) + `INTRO.FLM` (`1,492`f, `mgav=52/52`, `1,112,384`f, `pcm_out=150,720`) -> Main Menu (`FE2.TRK` `music=10/213920f`, `271,754` tris).
+## Last Step (iter 121)
+Restored `SPLASH1.LSC` IPU splash playback in `src/game/overrides/frontend_play_intro_movies.c` and added frame-mode `y_scale` (`scay1 > 224` -> `1.0f`, else `2.0f`) in `src/game/overrides/gs_ot_kick.c`:
+- Verified `frontend_show_loadscreen` (`func_00183440`) already draws `FE.LSC` via `ui_clear_state_flag_800` -> `ui_draw_wave_background(0x800)` + `frontend_draw_load_progress` (plus VRAM scanout during `gfx_screen_fade_loop`); screenshot-verified full `FE.LSC` artwork + loading bar.
+- Restored `EAGAMES.FLM` -> `SPLASH1.LSC` (`\DATA\OPENING\SPLASH1.LSC`, `512x448`, `896/896 mbs`, `err=0`, `RR_MAX_SPLASH_FRAMES` cap for headless runs) -> `INTRO.FLM` -> `FE.LSC` -> Main Menu in `rr_game.exe` (`RR_PLAY_MOVIES=1`, `380`f, `398,484` tris, 0 faults) and verified 1P SE1 race (`820`f, `6.34M` tris, 0 faults). **13/13 ctest**, **469 stubs**.
 
 ## Next
-0. Fix dropped IPU loadscreen quad draw in `frontend_show_loadscreen` (`func_00183440`) and restore `SPLASH1.LSC` in `frontend_play_intro_movies` so the real game reaches Main Menu and SE1 race displaying full `SPLASH1.LSC` / `FE.LSC` / `SE1.LSC` artwork.
-1. (optional N5/M7) Add GLSL shaders for hot VU1 microprograms or begin M7 (Emscripten/WASM build, multiplayer, alt backends).
+0. (optional N5/M7) Add GLSL shaders for hot VU1 microprograms or begin M7 (Emscripten/WASM build, multiplayer, alt backends).
 
 ## Open Notes
-- Iter 87 finding: `FE.LSC` decodes fine (`896/896 mbs`), but `frontend_show_loadscreen` frame 10 only emitted 2 untextured tris (likely dropped textured-quad draw consuming `GP32(0x142c)` in `func_00183440` decomp).
 - Revisit with the oracle (`ps2-decomp/ps2tr/` / PCSX2) if any subtle race camera or rendering parity diffs appear in playtesting.

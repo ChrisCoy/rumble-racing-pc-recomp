@@ -55,7 +55,7 @@ static struct {
     int skip, tme, fst, use_fix;
     uint32_t ctxt;
     uint8_t flags, fix_a;
-    float x_scale, ox, oy, inv_tw, inv_th;
+    float x_scale, y_scale, ox, oy, inv_tw, inv_th;
     uint64_t tex0, sc_packed;
 } gsc;
 static RrGsVert gsq[3];
@@ -93,6 +93,7 @@ static void gs_update_cached_state(void) {
     if (th > 10) th = 10;
     gsc.inv_tw = inv_pow2[tw];
     gsc.inv_th = inv_pow2[th];
+    float y_scale = 2.0f;
     uint64_t sc_packed = 0;
     if (gsx.scissor[ctxt] != 0) {
         uint64_t sc = gsx.scissor[ctxt];
@@ -100,10 +101,11 @@ static void gs_update_cached_state(void) {
         uint32_t scax1 = (uint32_t)((sc >> 16) & 0x7FFu);
         uint32_t scay0 = (uint32_t)((sc >> 32) & 0x7FFu);
         uint32_t scay1 = (uint32_t)((sc >> 48) & 0x7FFu);
+        if (scay1 > 224u) y_scale = 1.0f;
         int sx0 = (int)(scax0 * gsc.x_scale);
         int sx1 = (int)((scax1 + 1u) * gsc.x_scale);
-        int sy0 = (int)(scay0 * 2u);
-        int sy1 = (int)((scay1 + 1u) * 2u);
+        int sy0 = (int)(scay0 * y_scale);
+        int sy1 = (int)((scay1 + 1u) * y_scale);
         if (sx0 < 0) sx0 = 0;
         if (sx1 > 640) sx1 = 640;
         if (sy0 < 0) sy0 = 0;
@@ -115,6 +117,7 @@ static void gs_update_cached_state(void) {
                         ((uint64_t)(uint16_t)sw << 32) | ((uint64_t)(uint16_t)sh << 48);
         }
     }
+    gsc.y_scale = y_scale;
     gsc.sc_packed = sc_packed;
     uint8_t flags = 0;
     uint32_t zte = (uint32_t)((gsx.test[ctxt] >> 16) & 1u);
@@ -145,7 +148,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     if (gsc.skip) return;
     const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix;
     const uint8_t fix_a = gsc.fix_a;
-    const float x_scale = gsc.x_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
+    const float x_scale = gsc.x_scale, y_scale = gsc.y_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
     const uint64_t tex0 = gsc.tex0;
     if (__builtin_expect(rr_gs_trace_on(), 0)) {
         if (!tme) {
@@ -176,7 +179,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     const float z_scale = 0.99f / 16777215.0f;
     for (int i = 0; i < 3; i++) {
         RrGsTriVert *o = &out[i];
-        o->x = (vs[i]->x - ox) * x_scale; o->y = (vs[i]->y - oy) * 2.0f;
+        o->x = (vs[i]->x - ox) * x_scale; o->y = (vs[i]->y - oy) * y_scale;
         o->z = (float)(vs[i]->z & 0xFFFFFFu) * z_scale - 0.995f;
         if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
