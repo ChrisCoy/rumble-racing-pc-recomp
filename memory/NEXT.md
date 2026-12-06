@@ -294,6 +294,6 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
   (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
 
 ## Next
-1. (iter 92) gs_wait_vsync now paces to 60 Hz when RR_PACE=1 (cdrom_host.c; off by default). Next: the real game reaches a visible loadscreen: run `RR_PACE=1 RR_SCREENSHOT` at present ~#31+ (now ~0.5s in) and check the image shows; if it is still black, check the loadscreen quad verts (xy=1792,3872 looked off-screen).
+1. (iter 93, verified) The real game's loadscreen (Rumble Racing logo + progress bar) renders correctly at present #31-32 (RR_SCREENSHOT_FRAME=31); main menu from #34 (4000 tris). Loadscreen lasts only ~3 presents: it is frame-count based (RR_PACE doesn't lengthen it) and #33 is 0 tris. Next: the real game reaches the race: drive menu with RR_INPUT_SCRIPT (1 Player -> race) and record first fault/stub delta.
 2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
 3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.

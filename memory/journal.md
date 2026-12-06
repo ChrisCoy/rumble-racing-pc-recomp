@@ -139,3 +139,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 90: added RR_PRESENT_TRACE; loadscreen image uploaded at present #31-32 under 2 black fade tris; visible only ~3 presents. 10/10 ctest.
 - 2026-12-06 iter 91: RR_PRESENT_TRACE now dumps tiny-frame tri flags/colour; fade quad is alpha-blended (198->0), loadscreen short only due to unpaced loop. 10/10 ctest.
 - 2026-12-06 iter 92: RR_PACE=1 60Hz pacing in gs_wait_vsync (cdrom_host.c); not yet screenshot-verified. 10/10 ctest.
+- 2026-12-06 iter 93: screenshot-verified loadscreen image at present #31 (logo+bar), menu from #34; no code change; frame-count based, not time. 10/10 ctest.
