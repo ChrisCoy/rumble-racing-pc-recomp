@@ -249,6 +249,10 @@ if(RR_BUILD_TESTS)
     target_link_libraries(rr_txf_tests PRIVATE rr_engine)
     add_test(NAME rr_engine_txf COMMAND rr_txf_tests)
 
+    add_executable(rr_flm_tests tests/test_flm.cpp)
+    target_include_directories(rr_flm_tests PRIVATE include)
+    add_test(NAME rr_flm_demux COMMAND rr_flm_tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
     add_executable(rr_obf_tests tests/test_obf.cpp)
     target_link_libraries(rr_obf_tests PRIVATE rr_engine)
     add_test(NAME rr_engine_obf COMMAND rr_obf_tests)
