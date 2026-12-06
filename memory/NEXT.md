@@ -294,10 +294,10 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
   (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
 
 ## Next
-1. (iter 89) Added GS-VRAM scanout fallback: gs_load_image.c keeps the last >=320x224 PSMCT32 upload (loadscreen = #9, dbp 0x1549 512x448),
-   rr_game.cpp present draws it fullscreen when no textured tri is in the frame. RESULT: screenshots of nonempty frames 2..20 are still BLACK
-   (black fade quads cover it or image is shown only for frames before first nonempty frame); menu is fully drawn by frame ~40 (screenshots
-   local/s40.png). Next: the real game reaches the loadscreen image visible: log per-present (ntris, any_tex, image gen, fade alpha) for the first 30
-   presents with RR_GS_TRACE to see whether the image is uploaded before those frames and what prim covers it; screenshot counter uses nonempty frames only.
+1. (iter 90) RR_PRESENT_TRACE=1 (rr_game.cpp) logs first 60 presents. RESULT: presents #1-30 have 2 tris, no image (gen 0: image not uploaded yet);
+   image upload #1 lands at present #31-32 (still 2 tris = black fade quads drawn OVER the image), #33 ntris=0 with 2nd upload (gen 2), menu geometry
+   (3952 tris textured) from #34. So the loadscreen is visible only ~2-3 presents, under a fade quad. Next: the real game reaches the loadscreen image
+   visible: dump fade quad vertex color/alpha at presents #31-33 (gs_ot_kick prim colour, ABE flag) and honor GS alpha blending (fade quad should be
+   semi-transparent, not opaque black); screenshot at present #32 via RR_SCREENSHOT with presents counted (not nonempty).
 2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
 3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.

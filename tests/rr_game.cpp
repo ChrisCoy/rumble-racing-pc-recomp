@@ -190,6 +190,10 @@ void gs_present_frame() {
         for (uint32_t k = 0; k < ntris && !any_tex; ++k) any_tex = tri_tex0[k] != 0;
         uint32_t iw = 0, ih = 0, igen = 0;
         const uint8_t* ipx = any_tex ? nullptr : rr_gs_get_last_big_image(&iw, &ih, &igen);
+        if (std::getenv("RR_PRESENT_TRACE")) {
+            static int s_n = 0;
+            if (s_n++ < 60) std::fprintf(stderr, "[present] #%d ntris=%u any_tex=%d img_gen=%u\n", s_n, ntris, any_tex ? 1 : 0, igen);
+        }
         if (ipx) {
             static uint32_t s_gen = 0;
             static rr::platform::TextureHandle s_th{};
