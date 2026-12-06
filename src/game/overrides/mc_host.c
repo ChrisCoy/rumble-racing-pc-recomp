@@ -20,8 +20,7 @@ static FILE *g_fd[MC_MAXFD];
 static int g_last_cmd = 0, g_last_res = 0, g_pending = 0;
 static char g_cwd[256] = "/";
 
-static int done(int cmd, int res) { g_last_cmd = cmd; g_last_res = res; g_pending = 1; return 0; }
-
+static int done(int cmd, int res) { g_last_cmd = cmd; g_last_res = res; g_pending = 1; if (getenv("RR_MC_TRACE")) fprintf(stderr, "[mc] cmd=%d res=%d\n", cmd, res); return 0; }
 static void host_path(int port, int slot, const char *name, char *out, size_t n) {
     const char *base = getenv("RR_MC_DIR");
     char rel[512];
