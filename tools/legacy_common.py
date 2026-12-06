@@ -1239,6 +1239,10 @@ def prep(text, mode32=False):
             '#define ARGS_HI0() __asm__ volatile("pcpyld $4,$0,$4\\n\\tpcpyld $5,$0,$5\\n\\tpcpyld $6,$0,$6" ::: "$4", "$5", "$6")',
             '#define ARGS_HI0() ((void)0)',
         )
+        text = text.replace(
+            'extern void strcpy(u64 dst, u32 src);',
+            'extern void strcpy(u32 dst, u32 src);',
+        )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
         text = _GLOBAL_REG.sub(
