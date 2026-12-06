@@ -31,6 +31,7 @@ const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
 const uint64_t* rr_gs_get_tri_tex0(void);
 const uint64_t* rr_gs_get_tri_scissor(void);
 const uint8_t* rr_gs_get_tri_flags(void);
+double rr_gs_take_kick_ms(void);
 uint32_t rr_gs_get_vram_gen(void);
 const uint8_t* rr_gs_get_last_big_image(uint32_t* w, uint32_t* h, uint32_t* gen);
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
@@ -299,9 +300,10 @@ void gs_present_frame() {
                 cy = *reinterpret_cast<const float*>(car + 0x44);
                 cz = *reinterpret_cast<const float*>(car + 0x48);
             }
-            std::fprintf(stderr, "[prof] f=%llu tris=%u game=%.1fms/f present=%.1fms/f batches=%.0f/f flushes=%llu uploads=%llu | 9e0=%d a55=%d af4=%u bc4=%d bc8=%d 21bc=%d hud=(%x,%u,%u,0x%x) car=(%.1f,%.1f,%.1f)\n",
+            const double kick_ms = rr_gs_take_kick_ms();
+            std::fprintf(stderr, "[prof] f=%llu tris=%u game=%.1fms/f (kick=%.1f) present=%.1fms/f batches=%.0f/f flushes=%llu uploads=%llu | 9e0=%d a55=%d af4=%u bc4=%d bc8=%d 21bc=%d hud=(%x,%u,%u,0x%x) car=(%.1f,%.1f,%.1f)\n",
                          static_cast<unsigned long long>(f), ntris,
-                         g_prof_game_ms / 30.0, g_prof_present_ms / 30.0,
+                         g_prof_game_ms / 30.0, kick_ms / 30.0, g_prof_present_ms / 30.0,
                          static_cast<double>(g_prof_batches) / 30.0,
                          static_cast<unsigned long long>(g_prof_tex_flushes),
                          static_cast<unsigned long long>(g_prof_tex_uploads),

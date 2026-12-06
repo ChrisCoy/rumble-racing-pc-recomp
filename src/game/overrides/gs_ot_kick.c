@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 extern void gs_ot_finalize_frame(void);
 typedef struct { uint32_t layers, kick_tags, current; int32_t layer, layer_offset, frame; } RrOtHead;
@@ -32,9 +35,8 @@ unsigned long long rr_vif_cmds[128], rr_vif_unpack_qw, rr_gif_tags[4], rr_gif_pr
 unsigned long long rr_gs_packed_regs[16];
 typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q, u, v; uint8_t prim, kick; uint64_t tex0; } RrGsVert;
 typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } RrGsTriVert;
-#define RR_GS_MAXV (1u << 20)
 #define RR_GS_MAX_TRIV (1u << 20)
-RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
+uint32_t rr_gs_nverts;
 RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
 uint64_t rr_gs_tri_tex0[RR_GS_MAX_TRIV / 3];
 uint64_t rr_gs_tri_scissor[RR_GS_MAX_TRIV / 3];
@@ -47,7 +49,15 @@ static struct {
     uint64_t tex0[2];
     uint32_t ofx[2], ofy[2];
     uint64_t test[2], zbuf[2], alpha[2], frame[2], scissor[2];
-} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}};
+    int dirty;
+} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, 1};
+static struct {
+    int skip, tme, fst, use_fix;
+    uint32_t ctxt;
+    uint8_t flags, fix_a;
+    float x_scale, ox, oy, inv_tw, inv_th;
+    uint64_t tex0, sc_packed;
+} gsc;
 static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
@@ -61,40 +71,28 @@ const uint64_t *rr_gs_get_tri_scissor(void) { return rr_gs_tri_scissor; }
 const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
 static uint64_t rr_gs_tme0, rr_gs_tme1_z, rr_gs_tme1_nz;
-static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c) {
-    if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
+static void gs_update_cached_state(void) {
+    static const float inv_pow2[11] = {
+        1.0f, 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f,
+        0.015625f, 0.0078125f, 0.00390625f, 0.001953125f, 0.0009765625f
+    };
     const uint32_t eff_prim = (gsx.prim & 7u) | ((gsx.prmodecont ? gsx.prim : gsx.prmode) & 0x7F8u);
     const uint32_t ctxt = (eff_prim >> 9) & 1u;
+    gsc.ctxt = ctxt;
     const uint32_t fbmsk = (uint32_t)((gsx.frame[ctxt] >> 32) & 0x00FFFFFFu);
-    if (fbmsk == 0x00FFFFFFu) return;
+    gsc.skip = (fbmsk == 0x00FFFFFFu);
     const uint32_t fbw = (uint32_t)((gsx.frame[ctxt] >> 16) & 0x3Fu);
-    const float x_scale = (fbw > 0u && fbw < 10u) ? (640.0f / (float)(fbw * 64u)) : 1.0f;
-    const float ox = gsx.ofx[ctxt] / 16.0f, oy = gsx.ofy[ctxt] / 16.0f;
-    const int tme = (eff_prim >> 4) & 1;
-    const int fst = (eff_prim >> 8) & 1;
-    const uint64_t tex0 = tme ? gsx.tex0[ctxt] : 0ull;
-    if (!tme) {
-        rr_gs_tme0++;
-        static int d0 = 0;
-        if (rr_gs_trace_on() && rr_gs_kicks >= 1150 && d0 < 12) {
-            d0++;
-            fprintf(stderr, "[tme0] kick=%llu pmc=%u prim=0x%x prm=0x%x ctxt=%u tex0=0x%llx\n",
-                    rr_gs_kicks, gsx.prmodecont, gsx.prim, gsx.prmode, ctxt, (unsigned long long)gsx.tex0[ctxt]);
-        }
-    } else if (!tex0) rr_gs_tme1_z++; else {
-        rr_gs_tme1_nz++;
-        static int d1 = 0;
-        if (rr_gs_trace_on() && rr_gs_kicks >= 1170 && d1 < 10) {
-            d1++;
-            fprintf(stderr, "[st-dbg] fst=%d tex0=0x%llx a=(s=%.6g t=%.6g q=%.6g rgba=%u,%u,%u,%u) b=(s=%.6g t=%.6g q=%.6g)\n",
-                    fst, (unsigned long long)tex0, a->s, a->t, a->q, a->r, a->g, a->b, a->a, b->s, b->t, b->q);
-        }
-    }
-    uint32_t tw = (uint32_t)((tex0 >> 26) & 0xFu), th = (uint32_t)((tex0 >> 30) & 0xFu);
+    gsc.x_scale = (fbw > 0u && fbw < 10u) ? (640.0f / (float)(fbw * 64u)) : 1.0f;
+    gsc.ox = gsx.ofx[ctxt] * (1.0f / 16.0f);
+    gsc.oy = gsx.ofy[ctxt] * (1.0f / 16.0f);
+    gsc.tme = (eff_prim >> 4) & 1;
+    gsc.fst = (eff_prim >> 8) & 1;
+    gsc.tex0 = gsc.tme ? gsx.tex0[ctxt] : 0ull;
+    uint32_t tw = (uint32_t)((gsc.tex0 >> 26) & 0xFu), th = (uint32_t)((gsc.tex0 >> 30) & 0xFu);
     if (tw > 10) tw = 10;
     if (th > 10) th = 10;
-    const float inv_tw = 1.0f / (float)(1u << tw), inv_th = 1.0f / (float)(1u << th);
-    rr_gs_tri_tex0[rr_gs_ntriv / 3] = tex0;
+    gsc.inv_tw = inv_pow2[tw];
+    gsc.inv_th = inv_pow2[th];
     uint64_t sc_packed = 0;
     if (gsx.scissor[ctxt] != 0) {
         uint64_t sc = gsx.scissor[ctxt];
@@ -102,8 +100,8 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
         uint32_t scax1 = (uint32_t)((sc >> 16) & 0x7FFu);
         uint32_t scay0 = (uint32_t)((sc >> 32) & 0x7FFu);
         uint32_t scay1 = (uint32_t)((sc >> 48) & 0x7FFu);
-        int sx0 = (int)(scax0 * x_scale);
-        int sx1 = (int)((scax1 + 1u) * x_scale);
+        int sx0 = (int)(scax0 * gsc.x_scale);
+        int sx1 = (int)((scax1 + 1u) * gsc.x_scale);
         int sy0 = (int)(scay0 * 2u);
         int sy1 = (int)((scay1 + 1u) * 2u);
         if (sx0 < 0) sx0 = 0;
@@ -117,14 +115,14 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
                         ((uint64_t)(uint16_t)sw << 32) | ((uint64_t)(uint16_t)sh << 48);
         }
     }
-    rr_gs_tri_scissor[rr_gs_ntriv / 3] = sc_packed;
+    gsc.sc_packed = sc_packed;
     uint8_t flags = 0;
     uint32_t zte = (uint32_t)((gsx.test[ctxt] >> 16) & 1u);
     uint32_t ztst = (uint32_t)((gsx.test[ctxt] >> 17) & 3u);
     if (zte && ztst >= 2u) flags |= 1u; /* depth_test */
     if (!((gsx.zbuf[ctxt] >> 32) & 1u)) flags |= 2u; /* depth_write */
-    int use_fix = 0;
-    uint8_t fix_a = 0;
+    gsc.use_fix = 0;
+    gsc.fix_a = 0;
     if ((eff_prim >> 6) & 1u) {
         flags |= 4u; /* alpha_blend */
         uint32_t a_sel = (uint32_t)(gsx.alpha[ctxt] & 3u);
@@ -133,26 +131,63 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
         uint32_t d_sel = (uint32_t)((gsx.alpha[ctxt] >> 6) & 3u);
         if (a_sel == 0u && b_sel == 2u && d_sel == 1u) flags |= 8u; /* additive */
         if (c_sel == 2u) {
-            use_fix = 1;
-            fix_a = gs_col((uint8_t)((gsx.alpha[ctxt] >> 32) & 0xFFu));
+            gsc.use_fix = 1;
+            gsc.fix_a = gs_col((uint8_t)((gsx.alpha[ctxt] >> 32) & 0xFFu));
         }
     }
-    rr_gs_tri_flags[rr_gs_ntriv / 3] = flags;
+    gsc.flags = flags;
+    gsx.dirty = 0;
+}
+
+static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c) {
+    if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
+    if (__builtin_expect(gsx.dirty, 0)) gs_update_cached_state();
+    if (gsc.skip) return;
+    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix;
+    const uint8_t fix_a = gsc.fix_a;
+    const float x_scale = gsc.x_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
+    const uint64_t tex0 = gsc.tex0;
+    if (__builtin_expect(rr_gs_trace_on(), 0)) {
+        if (!tme) {
+            rr_gs_tme0++;
+            static int d0 = 0;
+            if (rr_gs_kicks >= 1150 && d0 < 12) {
+                d0++;
+                fprintf(stderr, "[tme0] kick=%llu pmc=%u prim=0x%x prm=0x%x ctxt=%u tex0=0x%llx\n",
+                        rr_gs_kicks, gsx.prmodecont, gsx.prim, gsx.prmode, gsc.ctxt, (unsigned long long)gsx.tex0[gsc.ctxt]);
+            }
+        } else if (!tex0) rr_gs_tme1_z++; else {
+            rr_gs_tme1_nz++;
+            static int d1 = 0;
+            if (rr_gs_kicks >= 1170 && d1 < 10) {
+                d1++;
+                fprintf(stderr, "[st-dbg] fst=%d tex0=0x%llx a=(s=%.6g t=%.6g q=%.6g rgba=%u,%u,%u,%u) b=(s=%.6g t=%.6g q=%.6g)\n",
+                        fst, (unsigned long long)tex0, a->s, a->t, a->q, a->r, a->g, a->b, a->a, b->s, b->t, b->q);
+            }
+        }
+    }
+    const uint32_t ti = rr_gs_ntriv / 3u;
+    rr_gs_tri_tex0[ti] = tex0;
+    rr_gs_tri_scissor[ti] = gsc.sc_packed;
+    rr_gs_tri_flags[ti] = gsc.flags;
     const RrGsVert *vs[3] = {a, b, c};
+    RrGsTriVert *out = &rr_gs_tri_verts[rr_gs_ntriv];
+    rr_gs_ntriv += 3u;
+    const float z_scale = 0.99f / 16777215.0f;
     for (int i = 0; i < 3; i++) {
-        RrGsTriVert *o = &rr_gs_tri_verts[rr_gs_ntriv++];
+        RrGsTriVert *o = &out[i];
         o->x = (vs[i]->x - ox) * x_scale; o->y = (vs[i]->y - oy) * 2.0f;
-        o->z = ((float)(vs[i]->z & 0xFFFFFFu) / 16777215.0f) * 0.99f - 0.995f;
+        o->z = (float)(vs[i]->z & 0xFFFFFFu) * z_scale - 0.995f;
         if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
-            else { float q = vs[i]->q != 0.0f ? vs[i]->q : 1.0f; o->u = vs[i]->s / q; o->v = vs[i]->t / q; }
+            else { float q = vs[i]->q; if (q != 0.0f && q != 1.0f) { float iq = 1.0f / q; o->u = vs[i]->s * iq; o->v = vs[i]->t * iq; } else { o->u = vs[i]->s; o->v = vs[i]->t; } }
         } else {
             o->u = 0.0f; o->v = 0.0f;
         }
         o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = use_fix ? fix_a : gs_col(vs[i]->a);
     }
 }
-static void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; }
+static inline void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; gsx.dirty = 1; }
 static uint64_t rr_gs_stat_n, rr_gs_stat_in; static uint32_t rr_gs_stat_minx = 0xFFFF, rr_gs_stat_maxx, rr_gs_stat_miny = 0xFFFF, rr_gs_stat_maxy;
 static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
     uint32_t type = gsx.prim & 7, need = type == 3 ? 3 : type == 6 ? 2 : type >= 4 ? 3 : type == 2 ? 2 : 1;
@@ -168,9 +203,12 @@ static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
     }
     gsx.nv++; rr_gs_packed_regs[adc ? 8 : 9]++;
     if (adc) return;
-    { uint32_t X = xw & 0xFFFF, Y = yw & 0xFFFF; rr_gs_stat_n++; if (X >= 0x6C00 && X < 0x9400 && Y >= 0x7000 && Y < 0x9000) rr_gs_stat_in++;
-      if (X < rr_gs_stat_minx) rr_gs_stat_minx = X; if (X > rr_gs_stat_maxx) rr_gs_stat_maxx = X;
-      if (Y < rr_gs_stat_miny) rr_gs_stat_miny = Y; if (Y > rr_gs_stat_maxy) rr_gs_stat_maxy = Y; }
+    if (__builtin_expect(rr_gs_trace_on(), 0)) {
+        uint32_t X = xw & 0xFFFF, Y = yw & 0xFFFF; rr_gs_stat_n++;
+        if (X >= 0x6C00 && X < 0x9400 && Y >= 0x7000 && Y < 0x9000) rr_gs_stat_in++;
+        if (X < rr_gs_stat_minx) rr_gs_stat_minx = X; if (X > rr_gs_stat_maxx) rr_gs_stat_maxx = X;
+        if (Y < rr_gs_stat_miny) rr_gs_stat_miny = Y; if (Y > rr_gs_stat_maxy) rr_gs_stat_maxy = Y;
+    }
     if (gsx.nv >= need && type >= 3) {
         int tri = 0;
         if (type == 3) { if ((gsx.nv % 3) == 0) { tri = 1; gs_emit_tri(&gsq[0], &gsq[1], &gsq[2]); } }
@@ -188,22 +226,20 @@ static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
         rr_gs_tris += tri; rr_gs_prim_tris[type] += tri;
     }
 push:
-    if (rr_gs_nverts < RR_GS_MAXV) {
-        rr_gs_verts[rr_gs_nverts++] = cur;
-    } else rr_gs_vert_drop++;
+    rr_gs_nverts++;
 }
 static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     if (addr == 0) gs_set_prim(d[0]);
-    else if (addr == 6 || addr == 7) { gsx.tex0[addr - 6] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; }
+    else if (addr == 6 || addr == 7) { gsx.tex0[addr - 6] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; gsx.dirty = 1; }
     else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
-    else if (addr == 0x18 || addr == 0x19) { gsx.ofx[addr - 0x18] = d[0] & 0xFFFF; gsx.ofy[addr - 0x18] = d[1] & 0xFFFF; }
-    else if (addr == 0x1A) { gsx.prmodecont = d[0] & 1u; }
-    else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.prmodecont = 0; }
-    else if (addr == 0x40 || addr == 0x41) { gsx.scissor[addr - 0x40] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
-    else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
-    else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
-    else if (addr == 0x4C || addr == 0x4D) { gsx.frame[addr - 0x4C] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
-    else if (addr == 0x4E || addr == 0x4F) { gsx.zbuf[addr - 0x4E] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x18 || addr == 0x19) { gsx.ofx[addr - 0x18] = d[0] & 0xFFFF; gsx.ofy[addr - 0x18] = d[1] & 0xFFFF; gsx.dirty = 1; }
+    else if (addr == 0x1A) { gsx.prmodecont = d[0] & 1u; gsx.dirty = 1; }
+    else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.prmodecont = 0; gsx.dirty = 1; }
+    else if (addr == 0x40 || addr == 0x41) { gsx.scissor[addr - 0x40] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
+    else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
+    else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
+    else if (addr == 0x4C || addr == 0x4D) { gsx.frame[addr - 0x4C] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
+    else if (addr == 0x4E || addr == 0x4F) { gsx.zbuf[addr - 0x4E] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
 }
 
 static void gs_reglist(uint32_t reg, uint64_t val) {
@@ -224,8 +260,8 @@ static void gs_reglist(uint32_t reg, uint64_t val) {
     case 3: gsx.u = (val & 0x3FFFu) / 16.0f; gsx.v = ((val >> 16) & 0x3FFFu) / 16.0f; break;
     case 4: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)((val >> 32) & 0xFFFFFFu), 0); break;
     case 5: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)(val >> 32), 0); break;
-    case 6: gsx.tex0[0] = val; rr_gs_tex0_writes++; break;
-    case 7: gsx.tex0[1] = val; rr_gs_tex0_writes++; break;
+    case 6: gsx.tex0[0] = val; rr_gs_tex0_writes++; gsx.dirty = 1; break;
+    case 7: gsx.tex0[1] = val; rr_gs_tex0_writes++; gsx.dirty = 1; break;
     case 0xC: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)((val >> 32) & 0xFFFFFFu), 1); break;
     case 0xD: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)(val >> 32), 1); break;
     default: break;
@@ -241,8 +277,8 @@ static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
     case 3: gsx.u = (d[0] & 0x3FFFu) / 16.0f; gsx.v = (d[1] & 0x3FFFu) / 16.0f; break;
     case 4: { static int dbg; if (rr_gs_trace_on() && dbg < 12) { dbg++; fprintf(stderr, "[xyzf] %08x %08x %08x %08x\n", d[0], d[1], d[2], d[3]); } } gs_vertex(d[0], d[1], (d[2] >> 4) & 0xFFFFFF, (d[3] >> 15) & 1); break;
     case 5: gs_vertex(d[0], d[1], d[2], (d[3] >> 15) & 1); break;
-    case 6: gsx.tex0[0] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
-    case 7: gsx.tex0[1] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
+    case 6: gsx.tex0[0] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; gsx.dirty = 1; break;
+    case 7: gsx.tex0[1] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; gsx.dirty = 1; break;
     case 0xE: gs_write_reg(d[2] & 0xFF, d); break;
     default: break;
     }
@@ -298,6 +334,7 @@ uint32_t rr_vu1_itop;
 unsigned long long rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_unpack_fmt[16], rr_vu1_mode_nz, rr_vu1_entry[256];
 
 extern void rr_vu1_run(uint32_t pc, int cont);
+extern void rr_vu1_invalidate_micro(void);
 static void gif_parse(const uint32_t *p, uint32_t qw);
 /* XGKICK: GIF packet in VU1 data memory, runs until a tag with EOP (bounded by memory end). */
 void rr_gif_xgkick(const uint32_t *p) {
@@ -338,15 +375,41 @@ static void vu1_unpack(uint32_t fmt, uint32_t m_bit, uint32_t cnt, uint32_t imm,
     static const uint8_t width[16] = {32, 16, 8, 0, 32, 16, 8, 0, 32, 16, 8, 0, 32, 16, 8, 5};
     uint32_t vn = comps[fmt], w = width[fmt];
     if (!vn) return;
-    uint32_t bitpos = 0, dst = addr, written = 0, rd = 0;
+    if (!m_bit && cl <= wl && w == 32) {
+        if (addr + cnt > 1024) {
+            if (addr >= 1024) { rr_vu1_unpack_oob++; return; }
+            cnt = 1024 - addr;
+            rr_vu1_unpack_oob++;
+        }
+        uint32_t *out = &rr_vu1_data[addr * 4];
+        if (vn == 4) {
+            memcpy(out, src, cnt * 16u);
+        } else if (vn == 3) {
+            for (uint32_t i = 0; i < cnt; i++, out += 4, src += 3) {
+                out[0] = src[0]; out[1] = src[1]; out[2] = src[2]; out[3] = 0;
+            }
+        } else if (vn == 2) {
+            for (uint32_t i = 0; i < cnt; i++, out += 4, src += 2) {
+                out[0] = src[0]; out[1] = src[1]; out[2] = 0; out[3] = 0;
+            }
+        } else {
+            for (uint32_t i = 0; i < cnt; i++, out += 4, src += 1) {
+                uint32_t x = src[0];
+                out[0] = x; out[1] = x; out[2] = x; out[3] = x;
+            }
+        }
+        return;
+    }
+    uint32_t bitpos = 0, dst = addr, cyc = 0;
+    const uint32_t skip = (cl > wl) ? (cl - wl) : 0u;
     for (uint32_t i = 0; i < cnt; i++) {
         uint32_t v[4] = {0, 0, 0, 0};
         for (uint32_t c = 0; c < vn; c++) {
             uint32_t x;
-            if (w == 32) x = src[bitpos / 32];
-            else if (w == 16) { x = (src[bitpos / 32] >> (bitpos & 31)) & 0xFFFF; if (!usn) x = (uint32_t)(int32_t)(int16_t)x; }
-            else if (w == 8) { x = (src[bitpos / 32] >> (bitpos & 31)) & 0xFF; if (!usn) x = (uint32_t)(int32_t)(int8_t)x; }
-            else { uint32_t q = (src[bitpos / 32] >> (bitpos & 31)) & 0xFFFF; /* RGBA5551 */
+            if (w == 32) x = src[bitpos >> 5];
+            else if (w == 16) { x = (src[bitpos >> 5] >> (bitpos & 31)) & 0xFFFF; if (!usn) x = (uint32_t)(int32_t)(int16_t)x; }
+            else if (w == 8) { x = (src[bitpos >> 5] >> (bitpos & 31)) & 0xFF; if (!usn) x = (uint32_t)(int32_t)(int8_t)x; }
+            else { uint32_t q = (src[bitpos >> 5] >> (bitpos & 31)) & 0xFFFF; /* RGBA5551 */
                    x = (c == 0) ? (q & 31) << 3 : (c == 1) ? ((q >> 5) & 31) << 3 : (c == 2) ? ((q >> 10) & 31) << 3 : ((q >> 15) & 1) << 7; }
             bitpos += (w == 5) ? (c == 3 ? 16 : 0) : w;
             v[c] = x;
@@ -355,25 +418,21 @@ static void vu1_unpack(uint32_t fmt, uint32_t m_bit, uint32_t cnt, uint32_t imm,
         else if (vn == 2) { v[2] = v[3] = 0; }
         else if (vn == 3) v[3] = 0;
         if (dst >= 1024) { rr_vu1_unpack_oob++; return; }
-        /* cl >= wl: write wl qw then skip (cl-wl); cl < wl (filling write): treated as plain write */
+        uint32_t *out = &rr_vu1_data[dst * 4];
         if (!m_bit) {
-            memcpy(&rr_vu1_data[dst * 4], v, 16);
+            out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3];
         } else {
-            uint32_t cyc = (written % wl);
-            if (cyc > 3) cyc = 3;
-            uint32_t *out = &rr_vu1_data[dst * 4];
+            uint32_t mc = cyc > 3 ? 3 : cyc;
+            uint32_t mask = vif_mask >> (mc * 8u);
             for (uint32_t c = 0; c < 4; c++) {
-                uint32_t m = (vif_mask >> (cyc * 8u + c * 2u)) & 3u;
+                uint32_t m = (mask >> (c * 2u)) & 3u;
                 if (m == 0u) out[c] = v[c];
                 else if (m == 1u) out[c] = vif_row[c];
-                else if (m == 2u) out[c] = vif_col[cyc];
-                /* m == 3: write-protected */
+                else if (m == 2u) out[c] = vif_col[mc];
             }
         }
-        dst++; written++;
-        if (cl > wl && (written % wl) == 0) dst += cl - wl;
-        rd++;
-        /* word-align each qw only matters for packed sub-word runs; PS2 pads the whole UNPACK to 32 bits */
+        dst++;
+        if (++cyc == wl) { cyc = 0; dst += skip; }
     }
 }
 
@@ -403,6 +462,7 @@ static void vif_parse_w(const uint32_t *p, uint32_t words) {
             uint32_t n = (num ? num : 256) * 2, dst = imm * 2;   /* imm = dest in 64-bit instr units */
             if (p + n > end) { rr_vif_bad++; return; }
             for (uint32_t i = 0; i < n; i++) rr_vu1_micro[(dst + i) & 4095] = p[i];
+            rr_vu1_invalidate_micro();
             rr_vu1_mpg_words += n; rr_vu1_mpg_blocks++; p += n;
         }
         else if (cmd == 0x20) { if (p < end) vif_mask = *p++; }               /* STMASK */
@@ -436,7 +496,14 @@ void rr_vif_walk(uint32_t tadr) {
     }
 }
 
+static double rr_gs_kick_ms_accum = 0.0;
+double rr_gs_take_kick_ms(void) { double v = rr_gs_kick_ms_accum; rr_gs_kick_ms_accum = 0.0; return v; }
+
 void gs_ot_kick(void) {
+#ifdef _WIN32
+    LARGE_INTEGER t0, t1, fq;
+    QueryPerformanceCounter(&t0);
+#endif
     gs_ot_finalize_frame();
     if (!g_gs_ot) return;
     rr_gs_kicks++;
@@ -445,7 +512,13 @@ void gs_ot_kick(void) {
     rr_gs_nverts = 0;
     rr_gs_ntriv = 0;
     gsx.prmodecont = 0;
+    gsx.dirty = 1;
     rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
+#ifdef _WIN32
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&fq);
+    rr_gs_kick_ms_accum += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart;
+#endif
     if (rr_gs_trace_on() && (rr_gs_kicks % 600) == 1) {
         fprintf(stderr, "[vif] MSCAL=%llu MSCNT=%llu DIRECT=%llu UNPACK_qw=%llu MPG=%llu bad=%llu | gif PACKED=%llu REGLIST=%llu IMAGE=%llu prims:",
                 rr_vif_cmds[0x14], rr_vif_cmds[0x17], rr_vif_cmds[0x50] + rr_vif_cmds[0x51], rr_vif_unpack_qw, rr_vif_cmds[0x4A],

@@ -180,7 +180,7 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
             "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/gs_ot_kick.c"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/gs_load_image.c"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/ipu_decode_image.c"
-            PROPERTIES COMPILE_OPTIONS "-O2"
+            PROPERTIES COMPILE_OPTIONS "-O3;-msse2;-mfpmath=sse"
         )
         add_library(rr_game_legacy STATIC ${RR_LEGACY_ALL_SOURCES} ${RR_LEGACY_OVERRIDES})
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
