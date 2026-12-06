@@ -153,6 +153,11 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - `tests/rr_game.cpp`: initializes `rr::platform::Video` (640x448, hidden by default unless `RR_WINDOW=1`; supports `RR_SCREENSHOT`, `RR_SCREENSHOT_FRAME`, `RR_MAX_FRAMES`, `RR_NO_VIDEO`) and presents each frame's VU1/GS triangles.
 - Result (`RR_MAX_FRAMES=60 RR_SCREENSHOT=build-32/rr_game_frame.png`): NO fault, 9/9 ctest; `frame=38 nonempty=5 tris=608`, total 60 frames / 27 nonempty / 16,416 tris drawn; headless PNG visually verified (two glowing frontend VU1 circle-fan rings rendered on screen); 64 distinct stubs (was 65; `gs_swap_buffers` now real).
 
+## N3 slice 2 result (iter 64): real `prim_draw`, `gs_quad_batch_*`, and `gs_vram_*`
+- Un-excluded and compiled 20 pure-C files in `src/game/legacy_sources32.txt` / `src/game/legacy_exclude.txt`: `engine/graphics/prim/prim_draw.c`, `engine/graphics/gs/gs_quad_batch_*.c` (5 files), and `engine/graphics/gs/gs_vram_*.c` (14 files); regenerated `src/game/generated32/legacy_stubs.c` (689 stubs).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed (including `rr_legacy_boot`).
+- `rr_game.exe`: NO fault; `RR_MAX_FRAMES=60` -> `nonempty=27 tris_drawn=16484` (was `16416`, +68 tris from `prim_draw`); 5 s run -> `frames=818 nonempty=785 tris_drawn=481338`, **59 distinct stubs** (was 64; `prim_draw`, `gs_vram_init/alloc/alloc_texture/shutdown_noop` are now real).
+
 ## Next
-1. The real game draws 2D UI quads/text and uploads textures: make `gs_quad_batch_*` and `gs_vram_*` real (or host-overridden) so 2D UI quads/text and textures flow into GS local memory and `rr_gs_tri_verts` / screen.
+1. The real game draws 2D UI text/fonts and uploads textures: compile `engine/graphics/text/*` (currently top stubs: `text_draw` 106k, `text_locate_char` 102k, `text_manager_init`, `text_load_default_font`) and implement `sceGsSetDefLoadImage`/`sceGsExecLoadImage` (GS local memory texture upload) so 2D UI text and textures render on screen.
 2. vsync pacing in `gs_swap_buffers`/`gs_wait_vsync` (60 Hz) and `pad_poll_all`/`pad_get_buttons` -> `rr::platform` input so menus can be navigated.

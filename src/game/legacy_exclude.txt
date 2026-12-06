@@ -10,7 +10,7 @@ engine/graphics/gs/gs_reset_display_*.c
 engine/graphics/vu/*
 # engine/graphics/renderer/render_flush_dirty_state.c
 engine/graphics/renderer/gfx_submit_prim_stream.c
-engine/graphics/prim/prim_draw.c
+# engine/graphics/prim/prim_draw.c
 engine/graphics/scene/o3d_part_link_trees.c
 engine/graphics/texture/tex_bank_load.c
 game/track/track_query_ground.c
@@ -31,5 +31,5 @@ engine/graphics/gs/gs_ot_add_copy.c
 engine/graphics/gs/gs_payload_copy.c
 engine/graphics/gs/gs_payload_cursor.c
 engine/graphics/gs/spr_vif_*.c
-engine/graphics/gs/gs_quad_batch_*.c
-engine/graphics/gs/gs_vram_*.c
+# engine/graphics/gs/gs_quad_batch_*.c
+# engine/graphics/gs/gs_vram_*.c

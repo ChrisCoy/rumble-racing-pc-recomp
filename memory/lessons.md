@@ -103,3 +103,4 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - Count of tris is not evidence of correct VU1 output: check vertex coordinate stats ([gsv] line) too.
 - (2026-12-06) `render_flush_dirty_state` is pure C (no HW/asm) and emits both VU1 constant UNPACKs (matrices/params) and GS A+D DIRECT packets; keeping it excluded leaves VU1 transform matrices zeroed and hides all GS register state.
 - (2026-12-06) `gs_swap_buffers` (not `gs_wait_vsync`) is the per-frame present boundary in the frontend loop. When drawing via `rlBegin(RL_TRIANGLES)` in `video_raylib.cpp`, call `rlDrawRenderBatchActive()` before `save_screenshot()` so the batch flushes to the framebuffer before readback.
+- (2026-12-06) `prim_draw.c`, `gs_quad_batch_*.c`, and `gs_vram_*.c` are pure C and compile/run cleanly in `build-32` (including `rr_legacy_boot`).
