@@ -100,3 +100,4 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - VU SQ is `sq vfs, imm(vit)` (base=IT) but LQ/ISW/ILW base=IS; interpreter bugs show as zero output. RR_VU1_TRACE=<run#> prints per-insn trace; avoid getenv in per-instruction paths.
 
 - When replacing a sub-init with an override (vu1_init_all), check which side effects (scratchpad VIF packets: BASE/OFFSET) the original did; skipping them silently zeroes VU1 state. Also add any CRT fn the build newly uses (atoi) to gen_link_support.py exclusions.
+- Count of tris is not evidence of correct VU1 output: check vertex coordinate stats ([gsv] line) too.

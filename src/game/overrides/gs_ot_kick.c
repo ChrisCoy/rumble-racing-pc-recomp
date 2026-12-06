@@ -26,10 +26,14 @@ RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
 static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q; uint32_t tex0lo; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0};
 static void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; }
+static uint64_t rr_gs_stat_n, rr_gs_stat_in; static uint32_t rr_gs_stat_minx = 0xFFFF, rr_gs_stat_maxx, rr_gs_stat_miny = 0xFFFF, rr_gs_stat_maxy;
 static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
     uint32_t type = gsx.prim & 7, need = type == 3 ? 3 : type == 6 ? 2 : type >= 4 ? 3 : type == 2 ? 2 : 1;
     gsx.nv++; rr_gs_packed_regs[adc ? 8 : 9]++;
     if (adc) return;
+    { uint32_t X = xw & 0xFFFF, Y = yw & 0xFFFF; rr_gs_stat_n++; if (X >= 0x6C00 && X < 0x9400 && Y >= 0x7000 && Y < 0x9000) rr_gs_stat_in++;
+      if (X < rr_gs_stat_minx) rr_gs_stat_minx = X; if (X > rr_gs_stat_maxx) rr_gs_stat_maxx = X;
+      if (Y < rr_gs_stat_miny) rr_gs_stat_miny = Y; if (Y > rr_gs_stat_maxy) rr_gs_stat_maxy = Y; }
     if (gsx.nv >= need && type >= 3) {
         int tri = 0;
         if (type == 3) { tri = (gsx.nv % 3) == 0; }
@@ -249,6 +253,7 @@ void gs_ot_kick(void) {
         { extern unsigned long long rr_vu1_insns, rr_vu1_xgkicks, rr_vu1_runaway, rr_vu1_unsup_op[256];
           fprintf(stderr, "\n[vu1x] insns=%llu xgkick=%llu runaway=%llu unsup:", rr_vu1_insns, rr_vu1_xgkicks, rr_vu1_runaway);
           for (int i = 0; i < 256; i++) if (rr_vu1_unsup_op[i]) fprintf(stderr, " %x=%llu", i, rr_vu1_unsup_op[i]); }
+        fprintf(stderr, "\n[gsv] nonadc=%llu inscreen=%llu x=[%x,%x] y=[%x,%x]", (unsigned long long)rr_gs_stat_n, (unsigned long long)rr_gs_stat_in, rr_gs_stat_minx, rr_gs_stat_maxx, rr_gs_stat_miny, rr_gs_stat_maxy);
         fprintf(stderr, "\n[gs] tris/frame(last)=%llu total=%llu verts(last)=%u tex0=%llu by prim: tri=%llu strip=%llu fan=%llu sprite=%llu",
                 rr_gs_frame_tris, rr_gs_tris_total, rr_gs_nverts, rr_gs_tex0_writes, rr_gs_prim_tris[3], rr_gs_prim_tris[4], rr_gs_prim_tris[5], rr_gs_prim_tris[6]);
         fprintf(stderr, "\n[gs] packed regs:"); for (int i = 0; i < 16; i++) if (rr_gs_packed_regs[i]) fprintf(stderr, " %x=%llu", i, rr_gs_packed_regs[i]);

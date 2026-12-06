@@ -138,7 +138,7 @@ Result (rr_game 8 s, 1800 kicks): strip tris 544 -> 899,840; ADC verts 982,840 -
 Remaining: the logged [xyzf] first words still print 0 (that sample may be the ADC start-up verts / pre-fix print); verify XYZF values are sane screen coords.
 
 ## Next
-1. The real game reaches sane VU1 screen-space vertices: check [xyzf]/[xgk] xyzf words in the non-ADC verts (x,y in 12.4 around 0x6c00-0x9400 for 2048-centred), tris/frame(last)=608 per frame.
-2. Then draw the vertex list via rr::platform raylib (rr_gs_verts: strips, RGBAQ colour).
+1. The real game reaches NON-ZERO VU1 XYZF: the 2D circle-fan batch stores x=y=0 for all non-ADC verts. Trace RR_VU1_TRACE=<run#> at the MUL/MADD/FTOI4 + SQ (pc ~1e2..1f0) path: print vf of circle point (q7+), vf scale/centre (q0-q3) and the result before FTOI4; check MADD/MULA accumulator, FTOI4 and the vf25*16 scaling in vu1_exec.c.
+2. Then draw the vertex list via rr::platform raylib (rr_gs_verts).
 3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
