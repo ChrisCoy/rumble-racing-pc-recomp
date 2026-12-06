@@ -146,3 +146,4 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - sceMc writes via mc_host need 64-aligned buffers (use _aligned_malloc); memcard icon buffers come from 'ico ' chunks in DATA/FEND/FE2.TRK (RR_HandleIco -> D_001F28FC+0x97C[idx]).
 
 - Headless real-game runs stall on the memcard boot screen until Cross is pressed: use RR_INPUT_SCRIPT="300-304:cross,400-404:cross,..." (frames:button) to reach FE2.TRK/FE.LSC loading.
+- (2026-12-06) `SLUS_201.74` ELF `.text` program header has `p_vaddr=0x100000`, `p_off=0x100` (so file offset = `vaddr - 0x100000 + 0x100`, not `+0x1000`). `func_001CB780` (`0x001CB780..0x001CB85F`) is the O3D license plate texture hook installed at `*D_001E9AB8` by `gfx_set_o3d_hook`, matching `a1==0 && a2==0x1420` and building `TEX0` from `*(u8**)0x001EDAA0 + slot*0x30`.

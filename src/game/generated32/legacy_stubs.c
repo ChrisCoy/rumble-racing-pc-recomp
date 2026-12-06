@@ -16,7 +16,6 @@ rr_u64 func_0014A580(void) { rr_stub_hit("func_0014A580"); return 0; }
 rr_u64 func_0014A590(void) { rr_stub_hit("func_0014A590"); return 0; }
 rr_u64 func_0015A5F0(void) { rr_stub_hit("func_0015A5F0"); return 0; }
 rr_u64 func_001817D0(void) { rr_stub_hit("func_001817D0"); return 0; }
-rr_u64 func_001CB780(void) { rr_stub_hit("func_001CB780"); return 0; }
 rr_u64 gfx_submit_prim_stream(void) { rr_stub_hit("gfx_submit_prim_stream"); return 0; }
 rr_u64 gs_display_init(void) { rr_stub_hit("gs_display_init"); return 0; }
 rr_u64 gs_display_shutdown(void) { rr_stub_hit("gs_display_shutdown"); return 0; }
