@@ -45,6 +45,7 @@ s32 cdrom_open(const char *path) {
     snprintf(full, sizeof full, "%s/%s", dir ? dir : ".", path);
     for (char *p = full; *p; p++) if (*p == 0x5C) *p = '/';
     FILE *f = fopen(full, "rb");
+    if (getenv("RR_CD_TRACE")) fprintf(stderr, "[cd] open %s -> %s\n", full, f ? "ok" : "FAIL");
     if (!f) {
         fprintf(stderr, "[cd] open failed: %s\n", full);
         return -1;

@@ -147,3 +147,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 98: RR_FORCE_SAVE hook: real game code mkdir'd BASLUS-20174RUMRAC in local/memcard0; write states reset by frontend memcard_ui_poll_state each frame (next: suppress poll). No fault. ctest 12/12.
 - 2026-12-06 iter 99: RR_FORCE_SAVE holds state across frontend poll; real game now writes icon.sys to host card; icon1.ico write is 0 bytes (ctx icon buffers unpopulated). RR_MC_TRACE added. ctest 12/12.
 - 2026-12-06 iter 100: RR_FORCE_SAVE save completes: icon.sys+3 icons+save file written; zero-length icon was unaligned/NULL ico buffers (stubbed aligned in hook; real source FE2.TRK 'ico ' chunks). ctest 12/12.
+- 2026-12-06 iter 101: RR_CD_TRACE added; real game opens only MC_STATE.LSC, FE2.TRK never requested (frontend_run_screen stub). ctest 12/12.
