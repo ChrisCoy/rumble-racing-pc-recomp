@@ -104,4 +104,25 @@ void rr_cd_poll(void) {
 }
 
 /* gs_wait_vsync: the host frame boundary; also where CD completions are delivered. */
-void gs_wait_vsync(void) { rr_cd_poll(); }
+#ifdef _WIN32
+#include <windows.h>
+/* RR_PACE=1: hold each frame to 60 Hz so timed screens (loadscreen) stay visible. Off by default (tests/headless). */
+static void rr_pace_60hz(void) {
+    static int mode = -1;
+    static LARGE_INTEGER freq, next;
+    LARGE_INTEGER now;
+    if (mode < 0) { const char *e = getenv("RR_PACE"); mode = (e && e[0] == '1'); QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&next); }
+    if (!mode) return;
+    next.QuadPart += freq.QuadPart / 60;
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart > next.QuadPart + freq.QuadPart / 10) { next = now; return; }
+    while (now.QuadPart < next.QuadPart) {
+        if (next.QuadPart - now.QuadPart > freq.QuadPart / 500) Sleep(1);
+        QueryPerformanceCounter(&now);
+    }
+}
+#else
+static void rr_pace_60hz(void) {}
+#endif
+
+void gs_wait_vsync(void) { rr_pace_60hz(); rr_cd_poll(); }

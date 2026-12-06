@@ -294,6 +294,6 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
   (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
 
 ## Next
-1. (iter 91) RESULT: fade quad is alpha-blended (flags=0x6, rgba 0,0,0,198 at #1-30 then a=0 at #31-32), so image at #31-32 is NOT covered; GS alpha already honored. Loadscreen shows only ~2 presents because the game loop is unpaced (no 60Hz vsync pacing). Quad vertex xy=1792,3872 looks off-screen (v0 only; check all 3 verts / draw offset). Next: the real game reaches paced presents: make gs_wait_vsync / present sleep to 60Hz (RR_PACE=1 default for windowed) so loadscreen stays visible ~seconds, then verify with RR_SCREENSHOT at present #31.
+1. (iter 92) gs_wait_vsync now paces to 60 Hz when RR_PACE=1 (cdrom_host.c; off by default). Next: the real game reaches a visible loadscreen: run `RR_PACE=1 RR_SCREENSHOT` at present ~#31+ (now ~0.5s in) and check the image shows; if it is still black, check the loadscreen quad verts (xy=1792,3872 looked off-screen).
 2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
 3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.
