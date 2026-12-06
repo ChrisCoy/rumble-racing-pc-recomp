@@ -143,3 +143,4 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - memcard layer: status byte 4=done, 3=error(code in D_00245435), memcard_write/read buffer must be 64B-aligned (err 0x15).
 
 - memcard_ui_poll_state resets D_0022B1D9/D_0022B1CC to 0 every frame when no card UI is active; host-driven save state machines must run after/instead of it.
+- sceMc writes via mc_host need 64-aligned buffers (use _aligned_malloc); memcard icon buffers come from 'ico ' chunks in DATA/FEND/FE2.TRK (RR_HandleIco -> D_001F28FC+0x97C[idx]).
