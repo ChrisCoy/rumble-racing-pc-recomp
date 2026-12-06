@@ -98,3 +98,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - N3 slice 22 (2026-12-06): pumped `rr_cd_poll()` in `gs_swap_buffers()` (`gs_ot_kick.c`) and implemented stereo `VAGM` music (`kind=3`) + `VAGB`/`VAGM-A` speech (`kinds=4/7`) streaming VAG decoders & PCM ring buffers in `audio_iop_host.c` (with `stream_chunk_release_enqueue` + `0x01`/`0x02`/`0x18` opcodes); verified 86 stereo music chunks (`1,839,712` frames) streaming across frontend and SE1 race (0 faults), 9/9 ctest.
 
 - N2 iter 95 (2026-12-06): memcard layer real (engine/platform/memcard, 37 files) + mc_host.c sceMc* directory backend (local/memcard0); rr_game 20 s no fault, 11 distinct stubs (was 74).
+- iter 97: real memcard layer round-trip verified by ctest rr_memcard_layer (12/12).

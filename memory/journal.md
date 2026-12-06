@@ -143,3 +143,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 94: no code change; NEXT item 1 was stale (race reached in iter 80); analysed memcard layer (37 files over 19 sceMc* calls) and wrote concrete plan. 10/10 ctest.
 - 2026-12-06 iter 95: memcard layer real (37 files) + mc_host.c sceMc* host dir backend; 11 distinct stubs left, no fault; gen_link_support CRT exclusions (fflush/dirent/stdio). 10/10 ctest.
 - 2026-12-06 iter 96: mc_host fixed (stat/opendir were link stubs -> Win32 API) + ctest rr_mc_host; still no save written in game. 11/11 ctest.
+- 2026-12-06 iter 97: ctest rr_memcard_layer: real memcard_* layer full write/read round-trip over mc_host works (aligned buf needed); game itself still doesn't trigger a save. 12/12 ctest.
