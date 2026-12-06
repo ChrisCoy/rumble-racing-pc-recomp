@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run  # noqa: E402  (shared gate/prompt/status/ledger helpers)
+import timing  # noqa: E402
 
 DEFAULT_MODEL = "gemini-4-neon-low"
 SAFETY_NOTE = ("\n\nRunner safety rules (not enforced by the CLI, follow them): never run `git push`, "
@@ -147,6 +148,12 @@ def main() -> int:
                     help="agy --mode (default: none; `auto` needs the Win11 24H2 sandbox)")
     ap.add_argument("--gate", action="append")
     ap.add_argument("--no-gate", action="store_true")
+    ap.add_argument("--compact-kb", type=float, default=run.DEFAULT_COMPACT_KB,
+                    help="auto-compact memory/ when NEXT+progress+lessons exceeds this KB (0 = off; default 25)")
+    ap.add_argument("--compact-next-kb", type=float, default=run.DEFAULT_COMPACT_NEXT_KB,
+                    help="auto-compact when memory/NEXT.md exceeds this KB (0 = off; default 8)")
+    ap.add_argument("--compact-now", action="store_true",
+                    help="force a compact iteration on the first green iteration")
     ap.add_argument("--stop-file")
     ap.add_argument("--agy", default=shutil.which("agy") or "agy")
     ap.add_argument("--dry-run", action="store_true")
@@ -171,25 +178,48 @@ def main() -> int:
     stop_file = stop_file if stop_file.is_absolute() else repo / stop_file
     fingerprint = run.head_sha if prof["progress"] == "commit" else run.tree_fingerprint
 
+    compact_t = run.PROMPTS / prof["compact"] if prof.get("compact") else None
+    compact_cfg = (f"NEXT>{a.compact_next_kb:g}KB|total>{a.compact_kb:g}KB"
+                   if (compact_t and (a.compact_kb > 0 or a.compact_next_kb > 0)) else "off")
     print(f"[gemini] profile={a.profile}  MODEL={a.model}  EFFORT={a.effort or 'from model id'}  "
-          f"permission={a.permission}  mode={a.mode or 'default'}  iters<={a.iters}")
+          f"permission={a.permission}  mode={a.mode or 'default'}  iters<={a.iters}  compact={compact_cfg}")
     print(f"[gemini] repo={repo}  gate={'; '.join(gate) or 'none'}  stop-file={stop_file}")
 
     stale, red = 0, 0
+    compacted_prev = False
     start_n = 1 + (sum(1 for _ in ledger.open(encoding="utf-8")) if ledger.exists() else 0)
     for n in range(start_n, start_n + a.iters):
         if stop_file.exists():
             print(f"[gemini] {stop_file} present: stopping (delete it to resume)")
             break
-        ok, gate_summary = run.run_gate(gate, n, repo, log_dir) if gate else (True, "none (profile has no external gate)")
-        mode = "step" if ok else "fix"
+        ok, gate_summary, gate_info = (
+            run.run_gate(gate, n, repo, log_dir) if gate
+            else (True, "none (profile has no external gate)", {"secs": 0.0, "steps": []})
+        )
         red = 0 if ok else red + 1
         if red > 2:
             print("[gemini] gate still red after 2 fix iterations: stopping for a human")
             break
-        template = run.PROMPTS / (prof["step"] if ok else prof["fix"])
-        prompt = run.build_prompt(template, n=n, gate=gate_summary, stop_file=stop_file) + SAFETY_NOTE
-        print(f"[gemini] {a.profile} #{n} {dt.datetime.now():%H:%M} gate={'ok' if ok else 'RED'} -> {mode} "
+        mem_stats = ""
+        if not ok:
+            mode = "fix"
+            prompt = run.build_prompt(run.PROMPTS / prof["fix"], n=n, gate=gate_summary, stop_file=stop_file) + SAFETY_NOTE
+        else:
+            need_c, mem_stats = (run.needs_compact(repo, a.compact_kb, a.compact_next_kb)
+                                 if compact_t else (False, ""))
+            force_c = bool(compact_t and a.compact_now and n == start_n)
+            if compact_t and (force_c or (need_c and not compacted_prev)):
+                mode = "compact"
+                archived = run.preview_archive_paths(repo, n) if a.dry_run else run.archive_memory_snapshot(repo, n)
+                prompt = run.build_prompt(
+                    compact_t, n=n, memory_stats=mem_stats, archive_paths=", ".join(archived),
+                    stop_file=stop_file, next_limit_kb=f"{a.compact_next_kb:g}", total_limit_kb=f"{a.compact_kb:g}",
+                ) + SAFETY_NOTE
+            else:
+                mode = "step"
+                prompt = run.build_prompt(run.PROMPTS / prof["step"], n=n, gate=gate_summary, stop_file=stop_file) + SAFETY_NOTE
+        extra = f" ({mem_stats})" if mode == "compact" else ""
+        print(f"[gemini] {a.profile} #{n} {dt.datetime.now():%H:%M} gate={'ok' if ok else 'RED'}({gate_info['secs']:.1f}s) -> {mode}{extra} "
               f"(model={a.model})")
         if a.dry_run:
             print(prompt)
@@ -202,11 +232,16 @@ def main() -> int:
         status, detail = run.parse_status(res["text"])
         if res["is_error"] and status == "unknown":
             status, detail = "error", res["text"].strip()[-200:]
+        tm = timing.analyze_agy_session(res["session"], res["secs"], gate_info=gate_info)
+        timing_log = log_dir / f"iter-{n:03d}.timing.txt"
+        timing.write_timing_log(timing_log, n, tm)
         row = {
             "ts": dt.datetime.now().isoformat(timespec="seconds"), "n": n, "profile": a.profile, "mode": mode,
             "status": status, "detail": detail, "model": a.model, "effort": a.effort or "model-id",
-            "models_used": res["models"], "cost_usd": round(res["cost"] or 0, 4), "turns": res["turns"],
-            "secs": res["secs"], "in_tokens": res["tokens"], "out_tokens": res["out_tokens"],
+            "models_used": res["models"], "cost_usd": round(res["cost"] or 0, 4),
+            "turns": tm["llm_turns"] or res["turns"],
+            "secs": res["secs"], "gate_secs": gate_info["secs"], "timing": timing.compact_dict(tm),
+            "in_tokens": res["tokens"], "out_tokens": res["out_tokens"],
             "session": res["session"], "snapshot": snap[:12], "denied": res["denied"],
             "before": before[:12], "after": after[:12], "progressed": before != after, "agent": "agy",
         }
@@ -214,6 +249,14 @@ def main() -> int:
             f.write(json.dumps(row) + "\n")
         print(f"[gemini] #{n} {status} {detail[:80]} | {row['secs']}s "
               f"{'progress' if row['progressed'] else 'NO change'} | ran on: {', '.join(res['models']) or a.model}")
+        print(f"[gemini] #{n} timing: {timing.format_line(tm)} | {timing_log.name}")
+        if mode == "compact":
+            compacted_prev = True
+            post_b, post_sizes = run.memory_boot_stats(repo)
+            print(f"[gemini] #{n} memory after compact: total={post_b / 1024:.1f}KB "
+                  f"(NEXT={post_sizes.get('memory/NEXT.md', 0) / 1024:.1f}KB)")
+        elif mode == "step":
+            compacted_prev = False
 
         if status in ("done", "blocked", "need-user", "error"):
             print(f"[gemini] stopping: {status} {detail}")

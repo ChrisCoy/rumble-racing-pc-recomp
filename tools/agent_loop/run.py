@@ -48,6 +48,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PROMPTS = HERE / "prompts"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import timing  # noqa: E402
 
 # Rule lists are ";"-separated: a rule can contain spaces (`Bash(git reset --hard:*)`).
 BASE_DENY = ("Bash(git push:*);Bash(git reset --hard:*);Bash(git clean:*);"
@@ -58,7 +61,7 @@ PROFILES = {
     "port": {
         "repo": ".",
         "gate": ["cmake --build build-32", "ctest --test-dir build-32 --output-on-failure"],
-        "step": "step.md", "fix": "fix.md",
+        "step": "step.md", "fix": "fix.md", "compact": "compact.md",
         "stop_file": str(ROOT / "local" / "agent_loop" / "STOP"),
         "progress": "commit",
         "model": "sonnet", "effort": "low",
@@ -79,6 +82,71 @@ PROFILES = {
     },
 }
 STATUS_RE = re.compile(r"^\s*STATUS:\s*(progress|blocked|done|need-user)\b(.*)$", re.I | re.M)
+MEMORY_BOOT_FILES = ("memory/NEXT.md", "memory/progress.md", "memory/lessons.md")
+DEFAULT_COMPACT_KB = 25.0
+DEFAULT_COMPACT_NEXT_KB = 8.0
+
+
+def memory_boot_stats(repo: Path) -> tuple[int, dict[str, int]]:
+    """Return (total_bytes, {rel_path: size_bytes}) for existing boot memory files."""
+    sizes: dict[str, int] = {}
+    total = 0
+    for rel in MEMORY_BOOT_FILES:
+        p = repo / rel
+        if p.is_file():
+            sz = p.stat().st_size
+            sizes[rel] = sz
+            total += sz
+    return total, sizes
+
+
+def format_memory_stats(total_b: int, sizes: dict[str, int], max_total_kb: float, max_next_kb: float) -> str:
+    parts = [f"{Path(rel).name}={sz / 1024:.1f}KB" for rel, sz in sizes.items()]
+    lim_parts = []
+    if max_next_kb > 0:
+        lim_parts.append(f"NEXT<={max_next_kb:g}KB")
+    if max_total_kb > 0:
+        lim_parts.append(f"total<={max_total_kb:g}KB")
+    lim_str = ", ".join(lim_parts) if lim_parts else "off"
+    return f"{', '.join(parts)} (total={total_b / 1024:.1f}KB; limits: {lim_str})"
+
+
+def needs_compact(repo: Path, max_total_kb: float, max_next_kb: float) -> tuple[bool, str]:
+    """Check whether boot memory files exceed size thresholds."""
+    total_b, sizes = memory_boot_stats(repo)
+    stats_str = format_memory_stats(total_b, sizes, max_total_kb, max_next_kb)
+    if max_total_kb <= 0 and max_next_kb <= 0:
+        return False, stats_str
+    over_total = max_total_kb > 0 and total_b > max_total_kb * 1024
+    over_next = max_next_kb > 0 and sizes.get("memory/NEXT.md", 0) > max_next_kb * 1024
+    return (over_total or over_next), stats_str
+
+
+def preview_archive_paths(repo: Path, n: int) -> list[str]:
+    today = dt.date.today().isoformat()
+    return [f"memory/archive/{Path(rel).stem}-{today}-iter{n:03d}.md"
+            for rel in MEMORY_BOOT_FILES if (repo / rel).is_file()]
+
+
+def archive_memory_snapshot(repo: Path, n: int) -> list[str]:
+    """Copy existing boot memory files verbatim into memory/archive/ before compaction."""
+    arch_dir = repo / "memory" / "archive"
+    arch_dir.mkdir(parents=True, exist_ok=True)
+    today = dt.date.today().isoformat()
+    created: list[str] = []
+    for rel in MEMORY_BOOT_FILES:
+        src = repo / rel
+        if not src.is_file():
+            continue
+        stem = src.stem
+        dst = arch_dir / f"{stem}-{today}-iter{n:03d}.md"
+        suffix = 2
+        while dst.exists():
+            dst = arch_dir / f"{stem}-{today}-iter{n:03d}-{suffix}.md"
+            suffix += 1
+        shutil.copy2(src, dst)
+        created.append(dst.relative_to(repo).as_posix())
+    return created
 
 
 def sh(cmd: str, timeout: int, cwd: Path) -> tuple[int, str]:
@@ -118,19 +186,27 @@ def orphan_sessions() -> list[str]:
     return [l for l in out.splitlines() if l.strip()]
 
 
-def run_gate(cmds: list[str], n: int, repo: Path, log_dir: Path) -> tuple[bool, str]:
-    """Run gate commands in order; return (ok, short summary for the prompt)."""
+def run_gate(cmds: list[str], n: int, repo: Path, log_dir: Path) -> tuple[bool, str, dict]:
+    """Run gate commands in order; return (ok, short summary for the prompt, timing info)."""
     log = log_dir / f"gate-{n:03d}.log"
     full = []
+    steps = []
+    t_total = time.perf_counter()
     for c in cmds:
+        t0 = time.perf_counter()
         rc, out = sh(c, 1800, repo)
-        full.append(f"$ {c}\n{out}\n[rc={rc}]\n")
+        dt_s = round(time.perf_counter() - t0, 2)
+        steps.append({"cmd": c, "secs": dt_s, "rc": rc})
+        full.append(f"$ {c}\n{out}\n[rc={rc}, {dt_s:.1f}s]\n")
         if rc != 0:
             log.write_text("".join(full), encoding="utf-8")
             tail = "\n".join(out.splitlines()[-80:])
-            return False, f"FAILED: `{c}` (rc={rc}). Full log: {log}\nLast lines:\n```\n{tail}\n```"
+            gate_info = {"secs": round(time.perf_counter() - t_total, 1), "steps": steps}
+            return False, f"FAILED: `{c}` (rc={rc}). Full log: {log}\nLast lines:\n```\n{tail}\n```", gate_info
+    gate_info = {"secs": round(time.perf_counter() - t_total, 1), "steps": steps}
+    full.append(f"[gate total: {gate_info['secs']:.1f}s]\n")
     log.write_text("".join(full), encoding="utf-8")
-    return True, "PASSED (" + "; ".join(f"`{c}`" for c in cmds) + ")"
+    return True, "PASSED (" + "; ".join(f"`{c}`" for c in cmds) + ")", gate_info
 
 
 def build_prompt(template: Path, **kw) -> str:
@@ -190,9 +266,10 @@ def report(ledger: Path) -> None:
     print(f"{len(rows)} iterations, {prog} with progress, ${cost:.2f} total, "
           f"${cost / max(prog, 1):.2f} per productive iteration")
     for r in rows[-15:]:
-        print(f"  {r['ts'][:16]} #{r['n']:<3} {r['mode']:<4} {r['status']:<9} ${r.get('cost_usd') or 0:>6.2f} "
+        t_tag = (" " + timing.format_report_tag(r["timing"])) if isinstance(r.get("timing"), dict) else ""
+        print(f"  {r['ts'][:16]} #{r['n']:<3} {r['mode']:<7} {r['status']:<9} ${r.get('cost_usd') or 0:>6.2f} "
               f"{r.get('turns') or 0:>3}t {r.get('in_tokens') or 0:>9}in {r['secs']:>5}s "
-              f"{'yes' if r.get('progressed') else '-':<3} {r.get('model') or 'default':<7} {r.get('detail', '')[:50]}")
+              f"{'yes' if r.get('progressed') else '-':<3} {r.get('model') or 'default':<7}{t_tag} {r.get('detail', '')[:50]}")
 
 
 def main() -> int:
@@ -207,6 +284,13 @@ def main() -> int:
     ap.add_argument("--effort", help="effort level for the iterations (default: from the profile)")
     ap.add_argument("--step-prompt")
     ap.add_argument("--fix-prompt")
+    ap.add_argument("--compact-prompt")
+    ap.add_argument("--compact-kb", type=float, default=DEFAULT_COMPACT_KB,
+                    help="auto-compact memory/ when NEXT+progress+lessons exceeds this KB (0 = off; default 25)")
+    ap.add_argument("--compact-next-kb", type=float, default=DEFAULT_COMPACT_NEXT_KB,
+                    help="auto-compact when memory/NEXT.md exceeds this KB (0 = off; default 8)")
+    ap.add_argument("--compact-now", action="store_true",
+                    help="force a compact iteration on the first green iteration")
     ap.add_argument("--gate", action="append", help="gate command (repeatable; default: from the profile)")
     ap.add_argument("--no-gate", action="store_true")
     ap.add_argument("--stop-file", help="relative to --repo, or absolute")
@@ -238,12 +322,15 @@ def main() -> int:
     gate = [] if a.no_gate else (a.gate or prof["gate"])
     step_t = Path(a.step_prompt or PROMPTS / prof["step"])
     fix_t = Path(a.fix_prompt or PROMPTS / prof["fix"])
+    compact_t = Path(a.compact_prompt or PROMPTS / prof["compact"]) if (a.compact_prompt or prof.get("compact")) else None
     stop_file = Path(a.stop_file or prof["stop_file"])
     stop_file = stop_file if stop_file.is_absolute() else repo / stop_file
     fingerprint = head_sha if prof["progress"] == "commit" else tree_fingerprint
 
+    compact_cfg = (f"NEXT>{a.compact_next_kb:g}KB|total>{a.compact_kb:g}KB"
+                   if (compact_t and (a.compact_kb > 0 or a.compact_next_kb > 0)) else "off")
     print(f"[loop] profile={a.profile}  MODEL={a.model or 'default (settings.json)'}  EFFORT={a.effort or 'default'}  "
-          f"iters<={a.iters}  budget={'$%.2f' % a.total_budget if a.total_budget else 'off'}")
+          f"iters<={a.iters}  budget={'$%.2f' % a.total_budget if a.total_budget else 'off'}  compact={compact_cfg}")
     print(f"[loop] repo={repo}  gate={'; '.join(gate) or 'none'}  stop-file={stop_file}")
 
     if not a.dry_run:
@@ -256,19 +343,40 @@ def main() -> int:
             return 3
 
     spent, stale, red = 0.0, 0, 0
+    compacted_prev = False
     start_n = 1 + (sum(1 for _ in ledger.open(encoding="utf-8")) if ledger.exists() else 0)
     for n in range(start_n, start_n + a.iters):
         if stop_file.exists():
             print(f"[loop] {stop_file} present: stopping (delete it to resume)")
             break
-        ok, gate_summary = run_gate(gate, n, repo, log_dir) if gate else (True, "none (profile has no external gate)")
-        mode = "step" if ok else "fix"
+        ok, gate_summary, gate_info = (
+            run_gate(gate, n, repo, log_dir) if gate
+            else (True, "none (profile has no external gate)", {"secs": 0.0, "steps": []})
+        )
         red = 0 if ok else red + 1
         if red > 2:
             print("[loop] gate still red after 2 fix iterations: stopping for a human")
             break
-        prompt = build_prompt(step_t if ok else fix_t, n=n, gate=gate_summary, stop_file=stop_file)
-        print(f"[loop] {a.profile} #{n} {dt.datetime.now():%H:%M} gate={'ok' if ok else 'RED'} -> {mode} "
+        mem_stats = ""
+        if not ok:
+            mode = "fix"
+            prompt = build_prompt(fix_t, n=n, gate=gate_summary, stop_file=stop_file)
+        else:
+            need_c, mem_stats = (needs_compact(repo, a.compact_kb, a.compact_next_kb)
+                                 if compact_t else (False, ""))
+            force_c = bool(compact_t and a.compact_now and n == start_n)
+            if compact_t and (force_c or (need_c and not compacted_prev)):
+                mode = "compact"
+                archived = preview_archive_paths(repo, n) if a.dry_run else archive_memory_snapshot(repo, n)
+                prompt = build_prompt(
+                    compact_t, n=n, memory_stats=mem_stats, archive_paths=", ".join(archived),
+                    stop_file=stop_file, next_limit_kb=f"{a.compact_next_kb:g}", total_limit_kb=f"{a.compact_kb:g}",
+                )
+            else:
+                mode = "step"
+                prompt = build_prompt(step_t, n=n, gate=gate_summary, stop_file=stop_file)
+        extra = f" ({mem_stats})" if mode == "compact" else ""
+        print(f"[loop] {a.profile} #{n} {dt.datetime.now():%H:%M} gate={'ok' if ok else 'RED'}({gate_info['secs']:.1f}s) -> {mode}{extra} "
               f"(model={a.model or 'default'} effort={a.effort or 'default'})")
         if a.dry_run:
             print(prompt)
@@ -286,10 +394,14 @@ def main() -> int:
         # models the session actually billed (main model first; helpers like haiku may appear too)
         mu = res.get("modelUsage") or {}
         used = sorted(mu, key=lambda m: -(mu[m].get("costUSD") or 0))
+        tm = timing.analyze_claude_session(res.get("session_id"), repo, res["_secs"], res=res, gate_info=gate_info)
+        timing_log = log_dir / f"iter-{n:03d}.timing.txt"
+        timing.write_timing_log(timing_log, n, tm)
         row = {
             "ts": dt.datetime.now().isoformat(timespec="seconds"), "n": n, "profile": a.profile, "mode": mode,
             "status": status, "detail": detail, "model": a.model, "effort": a.effort, "models_used": used,
             "cost_usd": round(cost, 4), "turns": res.get("num_turns"), "secs": res["_secs"],
+            "gate_secs": gate_info["secs"], "timing": timing.compact_dict(tm),
             "in_tokens": (usage.get("input_tokens") or 0) + (usage.get("cache_read_input_tokens") or 0)
                          + (usage.get("cache_creation_input_tokens") or 0),
             "out_tokens": usage.get("output_tokens"), "session": res.get("session_id"),
@@ -299,7 +411,15 @@ def main() -> int:
             f.write(json.dumps(row) + "\n")
         print(f"[loop] #{n} {status} {detail[:80]} | ${cost:.2f} (total ${spent:.2f}) "
               f"{row['turns']} turns {row['secs']}s {'progress' if row['progressed'] else 'NO change'}")
+        print(f"[loop] #{n} timing: {timing.format_line(tm)} | {timing_log.name}")
         print(f"[loop] #{n} ran on: {', '.join(used) or 'unknown'} (effort={a.effort or 'default'})")
+        if mode == "compact":
+            compacted_prev = True
+            post_b, post_sizes = memory_boot_stats(repo)
+            print(f"[loop] #{n} memory after compact: total={post_b / 1024:.1f}KB "
+                  f"(NEXT={post_sizes.get('memory/NEXT.md', 0) / 1024:.1f}KB)")
+        elif mode == "step":
+            compacted_prev = False
 
         if status in ("done", "blocked", "need-user", "error"):
             print(f"[loop] stopping: {status} {detail}")

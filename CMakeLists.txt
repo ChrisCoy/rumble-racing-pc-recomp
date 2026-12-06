@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 project(rumble_racing_pc VERSION 0.1.0 LANGUAGES C CXX ASM)
 
+# Default to RelWithDebInfo (-O2 -g) for single-config generators (e.g. Ninja) when unset,
+# so native code, tests, and legacy game code aren't silently built at -O0.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+endif()
+
 # MinGW: link the GCC runtime statically so a different libstdc++-6.dll earlier in PATH
 # (e.g. Git for Windows) cannot shadow the toolchain's own and cause "Entry Point Not Found".
 if(MINGW)
@@ -186,7 +192,7 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
         target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)
         # int<->pointer conversions are intentional: legacy pointers are 32-bit arena addresses (zero-extend / truncate)
-        target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off -fno-omit-frame-pointer
+        target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off -fwrapv -fno-omit-frame-pointer
             -Wno-error=int-conversion -Wno-error=incompatible-pointer-types)
         if(RR_LEGACY_TRACE)
             target_compile_options(rr_game_legacy PRIVATE -finstrument-functions)
