@@ -64,7 +64,29 @@ void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
 void rr_gs_present(void) { if (rr_gs_present_cb) rr_gs_present_cb(); }
 extern void rr_cd_poll(void);
 extern void rr_force_save_tick(void);
-void gs_swap_buffers(void) { rr_cd_poll(); rr_force_save_tick(); rr_gs_present(); }
+static void gs_write_reg(uint32_t addr, const uint32_t *d);
+/* The original gs_swap_buffers ends in sceGsSwapDBuffDc, which re-sends the double-buffer draw environment built by
+ * gs_display_init's sceGsSetDefDBuffDc(db, CT24, 512, 224, ZGEQUAL, Z24, 0) for both contexts on every swap. Screens
+ * that never set XYOFFSET/FRAME through the render shadow (render_init flushes them as 0) rely on it; without it the
+ * first frontend screens land off-screen (black). Only the registers the backend consumes are replayed. */
+static void gs_put_dbuff_draw_env(void) {
+    static const struct { uint32_t addr, lo, hi; } env[] = {
+        {0x4C, 0x01080000u, 0}, {0x4D, 0x01080000u, 0},                   /* FRAME: FBW 8, CT24, FBMSK 0 */
+        {0x18, 0x7000u, 0x7900u}, {0x19, 0x7000u, 0x7900u},               /* XYOFFSET: 2048-256, 2048-112 */
+        {0x40, 0x01FF0000u, 0x00DF0000u}, {0x41, 0x01FF0000u, 0x00DF0000u}, /* SCISSOR: 0..511 x 0..223 */
+        {0x47, 0x00050000u, 0}, {0x48, 0x00050000u, 0},                   /* TEST: ZTE 1, ZTST GEQUAL */
+        {0x1A, 1u, 0},                                                    /* PRMODECONT: AC 1 */
+    };
+    for (unsigned i = 0; i < sizeof(env) / sizeof(env[0]); i++) {
+        const uint32_t d[2] = {env[i].lo, env[i].hi};
+        gs_write_reg(env[i].addr, d);
+    }
+    for (int c = 0; c < 2; c++) { /* ZBUF: keep ZBP/PSM, ZMSK 0 */
+        const uint32_t d[2] = {(uint32_t)gsx.zbuf[c], (uint32_t)(gsx.zbuf[c] >> 32) & ~1u};
+        gs_write_reg(0x4E + c, d);
+    }
+}
+void gs_swap_buffers(void) { rr_cd_poll(); rr_force_save_tick(); rr_gs_present(); gs_put_dbuff_draw_env(); }
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 const uint64_t *rr_gs_get_tri_scissor(void) { return rr_gs_tri_scissor; }
