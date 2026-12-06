@@ -224,12 +224,13 @@ void rr_vu1_run(uint32_t pc, int cont) {
     itop = rr_vu1_itop;
     static unsigned long long runs; runs++; int tracing = getenv("RR_VU1_TRACE") && runs == (unsigned long long)atoi(getenv("RR_VU1_TRACE"));
     uint32_t ring[64] = {0};
-    if (tracing) for (uint32_t a = 0x1c8; a < 0x1e0; a++) fprintf(stderr, "D %03x: %08x %08x%c", a, rr_vu1_micro[a*2], rr_vu1_micro[a*2+1], 10);
+    if (tracing) for (uint32_t a = 0x26c; a < 0x290; a++) fprintf(stderr, "D %03x: %08x %08x%c", a, rr_vu1_micro[a*2], rr_vu1_micro[a*2+1], 10);
     int end_after = 0, have_branch = 0; uint32_t branch_to = 0;
     for (unsigned n = 0; n < 200000; n++) {
         uint32_t lo = rr_vu1_micro[pc * 2], up = rr_vu1_micro[pc * 2 + 1];
         rr_vu1_insns++; ring[n & 63] = pc;
-        if (tracing && n < 150) fprintf(stderr, "T %03x: %08x %08x q=%08x vf25=%08x %08x %08x %08x clip=%x vi1=%x vi10=%x vi12=%x\n", pc, lo, up, qreg, vf[25][0], vf[25][1], vf[25][2], vf[25][3], clipf, vi[1], vi[10], vi[12]);
+        if (tracing && n < 500) fprintf(stderr, "T %03x: %08x %08x q=%08x vf25=%08x %08x %08x %08x clip=%x vi1=%x vi10=%x vi12=%x\n", pc, lo, up, qreg, vf[25][0], vf[25][1], vf[25][2], vf[25][3], clipf, vi[1], vi[10], vi[12]);
+        if (tracing && pc == 0x1d3 && n < 400) { for (int r = 5; r <= 8; r++) fprintf(stderr, "M vf%d=%08x %08x %08x %08x%c", r, vf[r][0], vf[r][1], vf[r][2], vf[r][3], 10); fprintf(stderr, "M vf23=%08x %08x %08x %08x%c", vf[23][0], vf[23][1], vf[23][2], vf[23][3], 10); }
         if (tracing && pc == 0x1d7 && n < 400) fprintf(stderr, "C vf26=%08x %08x %08x %08x clipf=%x%c", vf[26][0], vf[26][1], vf[26][2], vf[26][3], clipf, 10);
         Up u; upper(up & 0x07FFFFFF, &u);
         uint32_t tgt = 0; int br = 0;

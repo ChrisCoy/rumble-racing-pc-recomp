@@ -204,6 +204,9 @@ static void vif_parse_w(const uint32_t *p, uint32_t words) {
     }
 }
 
+/* Host equivalent of the scratchpad VIF1 packet BASE/OFFSET sent by vu1_init_double_buffer. */
+void rr_vif_set_double_buffer(uint32_t base, uint32_t off) { vif_base = base & 0x3FF; vif_offset = off & 0x3FF; vif_tops = vif_base; vif_dbf = 0; }
+
 static void vif_parse(const uint32_t *p, uint32_t qw) { vif_parse_w(p, qw * 4); }
 /* Chain tag with inline data (CNT/NEXT/CALL/END): TTE VIF codes in tag words 2-3, then qwc quadwords right after the tag. */
 static void tag_payload(const uint32_t *t, uint32_t qwc) { vif_parse_w(t + 2, 2 + qwc * 4); }

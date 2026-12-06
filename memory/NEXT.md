@@ -130,9 +130,15 @@ RR_VU1_DUMP at starts 5000-5002 (MSCNT cont=1, tops=base=off=0): rr_vu1_data is 
 q6 GIF tag, q7+ = unit-circle points. So this batch is a 2D circle fan (pos = circle*scale/rot + centre from q0-q3), NOT a vf5-8 4x4 matrix (earlier hypothesis wrong).
 Fixed XITOP to read VIF ITOP (rr_vu1_itop) instead of TOP; no delta (still 544 tris, xyzf zero). 9/9 ctest.
 
+## N2 slice 15 result (iter 59): VIF1 BASE/OFFSET were never set -> VU1 batches clobbered the constant area
+Root cause of "zero transform input": vu1_init_double_buffer (sends BASE=0x80/OFFSET=0x1C0 via scratchpad VIF packet) was a stub and our vu1_init_all override
+skipped it, so base=off=0 and every TOPS-relative UNPACK overwrote absolute q0-q11 (matrix rows vf5-8 that microcode 0x274 LQs). Fix: override
+vu1_init_double_buffer.c -> rr_vif_set_double_buffer(0x80,0x1C0) in gs_ot_kick.c, called from vu1_init_all. Also gen_link_support.py now excludes `atoi`.
+Result (rr_game 8 s, 1800 kicks): strip tris 544 -> 899,840; ADC verts 982,840 -> 82,936 (of 983k). 733 stubs/74 hit. 9/9 ctest.
+Remaining: the logged [xyzf] first words still print 0 (that sample may be the ADC start-up verts / pre-fix print); verify XYZF values are sane screen coords.
+
 ## Next
-1. The real game reaches non-zero VU1 vertex positions: RR_VU1_TRACE=<run#> on a circle-layout run; follow how xyz derives from q0-q3 + circle points
-   (MUL/MADD bc forms, FTOI4/FTOI0, ACC ops, dest masks in vu1_exec.c); find the op that yields 0. Success = [xyzf] non-zero, sane [gs] tris/frame.
-2. Then draw the vertex list via rr::platform raylib.
+1. The real game reaches sane VU1 screen-space vertices: check [xyzf]/[xgk] xyzf words in the non-ADC verts (x,y in 12.4 around 0x6c00-0x9400 for 2048-centred), tris/frame(last)=608 per frame.
+2. Then draw the vertex list via rr::platform raylib (rr_gs_verts: strips, RGBAQ colour).
 3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
 4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.

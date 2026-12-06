@@ -19,4 +19,5 @@ void vu1_upload_microcode(void) {
 
 /* Override of vu1_init_all (0x001B9BC0): the original = upload + double-buffer setup + MMIO pokes at 0x1100Cxxx
  * (VU1 data-mem init, no host meaning). Only the microcode capture is needed for now. */
-void vu1_init_all(void) { vu1_upload_microcode(); }
+extern void vu1_init_double_buffer(void);
+void vu1_init_all(void) { vu1_upload_microcode(); vu1_init_double_buffer(); }

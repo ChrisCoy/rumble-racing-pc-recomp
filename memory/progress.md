@@ -69,3 +69,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - 2026-12-05 (iter 50): N2 slice 7: VU1 microcode (2880 words) captured via vu1_upload_microcode override + chain inline-data parsing; next: VU1 interpreter.
 - 2026-12-05 (iter 51): N2 slice 8: VIF1 state + UNPACK into VU1 data mem; 55777 MSCAL/MSCNT starts, all entry 0x1b0; next: VU1 interpreter.
 - 2026-12-06 (iter 52): N2 slice 9: functional VU1 interpreter runs the game's microcode; 29134 XGKICK tri-strip GIF packets/10 s, 0 unsupported ops; next: decode GIF PACKED to draws.
+- N2 slice 15 (2026-12-06): VIF1 BASE/OFFSET set via vu1_init_double_buffer override; real game VU1 now emits ~900k strip tris (was 544).
