@@ -205,6 +205,12 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_MAX_FRAMES=475 RR_SCREENSHOT=build-32/rr_game_race_tex6.png`): NO fault; `tex_tris` jumped from `633,922` to **`2,679,868` / `3,027,723` (88.5% overall, ~100% of race triangles)**; sky/cloud textures visibly render in `rr_game_race_tex6.png`, while track/car triangles still appear bright/solid (investigate `q` in `ST` + `rr_gs_decode_tex0` `PSMT4`/`PSMT8` CLUT/pixel decode).
 
+## N3 slice 10 result (iter 72): crisp textured SE1 track, fences, hills, and cars via `rlBegin`/`rlSetTexture` + `PSMT8` 16-bit CLUT fix
+- `src/platform/raylib/video_raylib.cpp`: fixed `rlSetTexture(rl_tex_id)` being called before `rlBegin(RL_TRIANGLES)` right after `rlDrawRenderBatchActive()` (which resets batch mode to `RL_QUADS`, so `rlBegin(RL_TRIANGLES)` started a new draw call bound to Raylib's default 1x1 white texture). Swapping to `rlBegin(RL_TRIANGLES); rlSetTexture(rl_tex_id);` binds the decoded GS texture to every 3D triangle batch.
+- `src/game/overrides/gs_load_image.c`: added `cpsm == 2` (16-bit `PSMCT16` CLUT) decoding for `PSMT8` (`0x13`/`0x1B`), `TEXA` alpha (`TA0=0x80` opaque, `TA1=0x40` half, `AEM=1` black=0), and `TEX0.TCC == 0` opaque alpha override.
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_GAME_SECONDS=35 RR_MAX_FRAMES=475 RR_SCREENSHOT=build-32/rr_game_race_tex8.png`): NO fault; `frame=468 nonempty=430 tris=27734 tex_tris=2,451,886` (`2,640,011` / `2,989,729` total); headless screenshot `build-32/rr_game_race_tex8.png` visually verified: crisp textured asphalt road with lane markings, grass hills, wooden fences, utility poles, and colored cars on the SE1 starting grid.
+
 ## Next
-1. The real game renders crisp textured track/cars in SE1 race (inspect why `tex_tris` track/car quads still look bright/solid in `rr_game_race_tex6.png` — check `s,t,q` values in `gs_ot_kick.c`, `rr_gs_decode_tex0` pixels/CLUTs for `PSMT4`/`PSMT8` `txf` uploads, and `TEX0` `TFX`/wrap) and fixes font alpha / CLUT rendering in Car Select / Track Select.
-2. The real game runs a full drivable lap on SE1 (pad throttle/steer in `game_run_race_mode`, HUD rendering, and frontend `txf`/`bimg` backgrounds).
+1. The real game runs a full drivable lap on SE1 (verify pad throttle/steer in `game_run_race_mode` via `RR_INPUT_SCRIPT`, check what causes the large white foreground quad on the left of `rr_game_race_tex8.png` — likely an untextured/alpha-tested HUD or start-gate sprite — and fix HUD/font alpha).
+2. The real game renders frontend `txf`/`bimg` backgrounds and reaches Race Results cleanly.

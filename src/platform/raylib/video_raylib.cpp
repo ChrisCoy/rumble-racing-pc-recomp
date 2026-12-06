@@ -208,8 +208,8 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
         case BlendMode::Multiply: rlEnableColorBlend(); BeginBlendMode(BLEND_MULTIPLIED); break;
     }
     rlDisableBackfaceCulling();
-    rlSetTexture(rl_tex_id);
     rlBegin(RL_TRIANGLES);
+    rlSetTexture(rl_tex_id);
     for (size_t i = 0; i < n; i += 3) {
         rlCheckRenderBatchLimit(3);
         for (size_t k = 0; k < 3; ++k) {

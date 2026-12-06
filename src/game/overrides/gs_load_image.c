@@ -180,6 +180,16 @@ static uint8_t ps2_alpha(uint8_t a) {
     return a >= 128 ? 255 : (uint8_t)(a << 1);
 }
 
+static void decode_ct16(uint16_t c16, uint8_t *dst) {
+    dst[0] = (uint8_t)((c16 & 31u) << 3);
+    dst[1] = (uint8_t)(((c16 >> 5) & 31u) << 3);
+    dst[2] = (uint8_t)(((c16 >> 10) & 31u) << 3);
+    /* PS2 TEXA from render_init: TA0=0x80 (opaque), TA1=0x40 (half), AEM=1 (black=0) */
+    if (c16 & 0x8000u) dst[3] = 128;
+    else if ((c16 & 0x7FFFu) == 0u) dst[3] = 0;
+    else dst[3] = 255;
+}
+
 uint32_t rr_gs_get_vram_gen(void) {
     return rr_gs_vram_gen;
 }
@@ -190,6 +200,7 @@ int rr_gs_decode_tex0(uint64_t tex0, uint32_t *out_w, uint32_t *out_h, uint8_t *
     uint16_t psm  = (uint16_t)((tex0 >> 20) & 0x3Fu);
     uint32_t tw   = (uint32_t)((tex0 >> 26) & 0x0Fu);
     uint32_t th   = (uint32_t)((tex0 >> 30) & 0x0Fu);
+    uint32_t tcc  = (uint32_t)((tex0 >> 34) & 1u);
     uint16_t cbp  = (uint16_t)((tex0 >> 37) & 0x3FFFu);
     uint16_t cpsm = (uint16_t)((tex0 >> 51) & 0x0Fu);
     uint32_t csa  = (uint32_t)((tex0 >> 56) & 0x1Fu);
@@ -245,24 +256,30 @@ int rr_gs_decode_tex0(uint64_t tex0, uint32_t *out_w, uint32_t *out_h, uint8_t *
                 } else {
                     if ((ci + 1u) * 2u <= clut_bytes) {
                         uint16_t c16 = (uint16_t)(clut[ci * 2] | (clut[ci * 2 + 1] << 8));
-                        drow[x * 4 + 0] = (uint8_t)((c16 & 31) << 3);
-                        drow[x * 4 + 1] = (uint8_t)(((c16 >> 5) & 31) << 3);
-                        drow[x * 4 + 2] = (uint8_t)(((c16 >> 10) & 31) << 3);
-                        drow[x * 4 + 3] = (c16 & 0x8000) ? 255 : 0;
+                        decode_ct16(c16, &drow[x * 4]);
                     }
                 }
+                if (!tcc) drow[x * 4 + 3] = 255;
             }
         } else if (psm == 0x13 || psm == 0x1B) {
             /* 8-bit indexed (CSM1 bit3 <-> bit4 swap) */
             for (uint32_t x = 0; x < copy_w; ++x) {
                 uint32_t raw = srow[x];
                 uint32_t idx = (raw & 0xE7u) | ((raw & 0x08u) << 1) | ((raw & 0x10u) >> 1);
-                if (cpsm == 0 && (idx + 1u) * 4u <= clut_bytes) {
-                    drow[x * 4 + 0] = clut[idx * 4 + 0];
-                    drow[x * 4 + 1] = clut[idx * 4 + 1];
-                    drow[x * 4 + 2] = clut[idx * 4 + 2];
-                    drow[x * 4 + 3] = ps2_alpha(clut[idx * 4 + 3]);
+                if (cpsm == 0) {
+                    if ((idx + 1u) * 4u <= clut_bytes) {
+                        drow[x * 4 + 0] = clut[idx * 4 + 0];
+                        drow[x * 4 + 1] = clut[idx * 4 + 1];
+                        drow[x * 4 + 2] = clut[idx * 4 + 2];
+                        drow[x * 4 + 3] = ps2_alpha(clut[idx * 4 + 3]);
+                    }
+                } else {
+                    if ((idx + 1u) * 2u <= clut_bytes) {
+                        uint16_t c16 = (uint16_t)(clut[idx * 2] | (clut[idx * 2 + 1] << 8));
+                        decode_ct16(c16, &drow[x * 4]);
+                    }
                 }
+                if (!tcc) drow[x * 4 + 3] = 255;
             }
         } else if (psm == 0x00) {
             /* 32-bit RGBA */
@@ -270,16 +287,14 @@ int rr_gs_decode_tex0(uint64_t tex0, uint32_t *out_w, uint32_t *out_h, uint8_t *
                 drow[x * 4 + 0] = srow[x * 4 + 0];
                 drow[x * 4 + 1] = srow[x * 4 + 1];
                 drow[x * 4 + 2] = srow[x * 4 + 2];
-                drow[x * 4 + 3] = ps2_alpha(srow[x * 4 + 3]);
+                drow[x * 4 + 3] = tcc ? ps2_alpha(srow[x * 4 + 3]) : 255;
             }
         } else if (psm == 0x02 || psm == 0x0A) {
             /* 16-bit RGBA5551 */
             for (uint32_t x = 0; x < copy_w; ++x) {
                 uint16_t c16 = (uint16_t)(srow[x * 2] | (srow[x * 2 + 1] << 8));
-                drow[x * 4 + 0] = (uint8_t)((c16 & 31) << 3);
-                drow[x * 4 + 1] = (uint8_t)(((c16 >> 5) & 31) << 3);
-                drow[x * 4 + 2] = (uint8_t)(((c16 >> 10) & 31) << 3);
-                drow[x * 4 + 3] = (c16 & 0x8000) ? 255 : 0;
+                decode_ct16(c16, &drow[x * 4]);
+                if (!tcc) drow[x * 4 + 3] = 255;
             }
         }
     }

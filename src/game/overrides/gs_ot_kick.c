@@ -68,8 +68,8 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
         static int d1 = 0;
         if (rr_gs_kicks >= 1170 && d1 < 10 && getenv("RR_GS_TRACE")) {
             d1++;
-            fprintf(stderr, "[st-dbg] fst=%d tex0=0x%llx a=(s=%.3f t=%.3f q=%.3f) b=(s=%.3f t=%.3f q=%.3f) c=(s=%.3f t=%.3f q=%.3f)\n",
-                    fst, (unsigned long long)tex0, a->s, a->t, a->q, b->s, b->t, b->q, c->s, c->t, c->q);
+            fprintf(stderr, "[st-dbg] fst=%d tex0=0x%llx a=(s=%.6g t=%.6g q=%.6g rgba=%u,%u,%u,%u) b=(s=%.6g t=%.6g q=%.6g)\n",
+                    fst, (unsigned long long)tex0, a->s, a->t, a->q, a->r, a->g, a->b, a->a, b->s, b->t, b->q);
         }
     }
     uint32_t tw = (uint32_t)((tex0 >> 26) & 0xFu), th = (uint32_t)((tex0 >> 30) & 0xFu);
