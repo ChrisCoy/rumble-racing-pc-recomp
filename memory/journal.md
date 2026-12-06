@@ -148,3 +148,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 99: RR_FORCE_SAVE holds state across frontend poll; real game now writes icon.sys to host card; icon1.ico write is 0 bytes (ctx icon buffers unpopulated). RR_MC_TRACE added. ctest 12/12.
 - 2026-12-06 iter 100: RR_FORCE_SAVE save completes: icon.sys+3 icons+save file written; zero-length icon was unaligned/NULL ico buffers (stubbed aligned in hook; real source FE2.TRK 'ico ' chunks). ctest 12/12.
 - 2026-12-06 iter 101: RR_CD_TRACE added; real game opens only MC_STATE.LSC, FE2.TRK never requested (frontend_run_screen stub). ctest 12/12.
+- 2026-12-06 iter 102: found boot screen needs a Cross press (not a missing loader); with RR_INPUT_SCRIPT cross pulses real game opens FE2.TRK+FE.LSC and runs frontend_update_frame, no fault; top stub fmod x380k. ctest 12/12.

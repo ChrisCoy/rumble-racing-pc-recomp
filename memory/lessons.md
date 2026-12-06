@@ -144,3 +144,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 
 - memcard_ui_poll_state resets D_0022B1D9/D_0022B1CC to 0 every frame when no card UI is active; host-driven save state machines must run after/instead of it.
 - sceMc writes via mc_host need 64-aligned buffers (use _aligned_malloc); memcard icon buffers come from 'ico ' chunks in DATA/FEND/FE2.TRK (RR_HandleIco -> D_001F28FC+0x97C[idx]).
+
+- Headless real-game runs stall on the memcard boot screen until Cross is pressed: use RR_INPUT_SCRIPT="300-304:cross,400-404:cross,..." (frames:button) to reach FE2.TRK/FE.LSC loading.

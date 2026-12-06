@@ -99,3 +99,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 
 - N2 iter 95 (2026-12-06): memcard layer real (engine/platform/memcard, 37 files) + mc_host.c sceMc* directory backend (local/memcard0); rr_game 20 s no fault, 11 distinct stubs (was 74).
 - iter 97: real memcard layer round-trip verified by ctest rr_memcard_layer (12/12).
+- iter 102: boot screen needs Cross press (RR_INPUT_SCRIPT); then real game loads FE2.TRK + FE.LSC and runs frontend_update_frame, no fault, 22 stubs (fmod x380k top).
