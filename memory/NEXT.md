@@ -158,6 +158,12 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed (including `rr_legacy_boot`).
 - `rr_game.exe`: NO fault; `RR_MAX_FRAMES=60` -> `nonempty=27 tris_drawn=16484` (was `16416`, +68 tris from `prim_draw`); 5 s run -> `frames=818 nonempty=785 tris_drawn=481338`, **59 distinct stubs** (was 64; `prim_draw`, `gs_vram_init/alloc/alloc_texture/shutdown_noop` are now real).
 
+## N3 slice 3 result (iter 65): real `engine/graphics/text/*` + GS VRAM upload (`sceGsSetDefLoadImage`/`sceGsExecLoadImage`)
+- Probed and compiled all 40 `engine/graphics/text/*.c` files (0 skipped) into `src/game/legacy_sources32.txt` (1352 total).
+- Implemented `src/game/overrides/gs_load_image.c` (`sceGsSetDefLoadImage` / `sceGsExecLoadImage` -> 4 MB host `rr_gs_vram` + per-`dbp` metadata table `rr_gs_vram_images[]`); regenerated `src/game/generated32/legacy_stubs.c` (647 stubs, was 689).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe`: NO fault; `RR_MAX_FRAMES=60` -> `nonempty=27 tris_drawn=16484`; `RR_GS_TRACE=1` shows 14 real GS uploads (66,480 bytes: font palettes `8x2`/`16x16` PSMCT32 at `0x1500..0x1503` + 6 font glyph atlases PSMT4/4HL/4HH at `0x0e00..0x1074`/`0x00db`); 5 s run -> **40 distinct stubs** (was 59). Top remaining stubs: `fptoui` (208k), `libm_fabsf` (13.7k), `strcasecmp` (1.9k), `pad_get_buttons` (1.9k).
+
 ## Next
-1. The real game draws 2D UI text/fonts and uploads textures: compile `engine/graphics/text/*` (currently top stubs: `text_draw` 106k, `text_locate_char` 102k, `text_manager_init`, `text_load_default_font`) and implement `sceGsSetDefLoadImage`/`sceGsExecLoadImage` (GS local memory texture upload) so 2D UI text and textures render on screen.
+1. The real game renders 2D UI text and textured quads on screen: implement `fptoui`, `libm_fabsf`, and `strcasecmp` (top stubs returning 0, blocking `text_draw` coordinates/layout) and bind `rr_gs_vram` textures (`TEX0.TBP0`/`CBP` + `UV`/`ST`) in `gs_ot_kick.c` / `rr::platform::Video` so the uploaded font atlases draw visibly on screen.
 2. vsync pacing in `gs_swap_buffers`/`gs_wait_vsync` (60 Hz) and `pad_poll_all`/`pad_get_buttons` -> `rr::platform` input so menus can be navigated.
