@@ -271,7 +271,15 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_MAX_FRAMES=160 RR_AUDIO_TRACE=1 RR_INPUT_SCRIPT="100:down,120:down,140:cross"`): NO fault; `[audio] miniaudio ready (48000 Hz stereo)`, `[audio-play] sfx=70 bank=0x32 idx=1 vag_off=0x5b0 samples=2408 rate=22050` (x2), `[audio] banks=(cvkh=8,cvkb=8,cshd=2) cmd_bufs=130 cmds=4 sfx2d=2 sfx3d=0 voices=2 pcm_frames=72480`.
 
+## N3 slice 21 result (iter 83): in-race 3D SFX, persistent 3D channels, and 8-car engine RPM loops
+- `src/game/overrides/audio_iop_host.c`:
+  - Added VAG loop-start/loop-end detection (`flags & 0x04`, `flags & 0x02`) in `rr_decode_vag` and seamless loop wrapping in `rr_audio_mix`.
+  - Added 3D listener tracking (`op == 0x1B`), distance attenuation + stereo panning (`rr_audio_calc_3d_gain`), one-shot 3D SFX (`op == 0x03`, `audio_cmd_play_3d_sfx`), persistent 3D looping channels (`op == 0x1C` start/update/stop), and pause/reset opcodes (`0x04`/`0x05`/`0x0F`/`0x11`).
+  - Added per-frame 8-car engine RPM loop playback from `buf[0x14] != 0` + `buf + 0xA40 + r * 0x40` (`Cvkh`/`Cvkb` engine banks `0x2..0x7`, RPM-driven pitch modulation + 3D stereo gain).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_MAX_FRAMES=580 RR_AUDIO_TRACE=1` into SE1 race): NO fault; 8 persistent 3D SE1 track SFX channels (`bank=0x33`, `sfx=229/231/233/240`, `tag=1..8`, `loop=1`) and all 8 car engine RPM loops (`racer=0..7`, `bank=0x2..0x7`, `32k-98k` samples, `loop_start=28/56/84`) decode and mix cleanly; `[audio] banks=(cvkh=16,cvkb=16,cshd=4) cmd_bufs=558 cmds=310 sfx2d=10 sfx3d=8 voices=26 pcm_frames=1290240` (was `sfx3d=1 voices=10`).
+
 ## Next
-1. The real game plays in-race 3D SFX, car engine RPM loops, and `.AV`/`.AV2` streaming music/commentary (extend `audio_iop_host.c` with engine loop opcodes, 3D panning/attenuation, and music/speech ring streaming).
+1. The real game streams `.AV`/`.AV2` background music and race commentary (`audio_iop_music_ring_*`/`audio_iop_speech_ring_*` + `audio_iop_submit` kinds `3`/`4`/`7` in `audio_iop_host.c`).
 2. The real game plays `.FLM` intro movies (`frontend_play_intro_movies` + FFmpeg/IPU) or reaches Race Results after finishing a race.
 3. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).
