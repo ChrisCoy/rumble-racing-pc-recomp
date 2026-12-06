@@ -50,6 +50,10 @@ void rr_audio_get_stats(uint32_t* cvkh, uint32_t* cvkb, uint32_t* cshd,
 void rr_audio_get_stream_stats(uint32_t* music_chunks, uint32_t* vagb_chunks,
                                uint32_t* speech_chunks, uint32_t* music_frames,
                                uint32_t* speech_frames);
+void rr_audio_flm_reset(void);
+uint32_t rr_audio_flm_submit_mgav(const uint8_t* chunk, uint32_t size);
+uint32_t rr_audio_flm_queued_frames(void);
+void rr_audio_get_flm_stats(uint32_t* chunks, uint32_t* frames);
 }
 
 namespace {
@@ -57,6 +61,7 @@ rr::platform::Video* g_video = nullptr;
 rr::platform::Input* g_input = nullptr;
 rr::platform::Audio* g_audio = nullptr;
 bool g_windowed = false;
+bool g_paced = false;
 std::atomic<uint64_t> g_frames_presented{0};
 std::atomic<uint64_t> g_frames_nonempty{0};
 std::atomic<uint64_t> g_tris_drawn_total{0};
@@ -355,11 +360,12 @@ void gs_present_frame() {
                      static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
         uint32_t cvkh = 0, cvkb = 0, cshd = 0, cbufs = 0, cmds = 0, s2d = 0, s3d = 0, voices = 0;
         rr_audio_get_stats(&cvkh, &cvkb, &cshd, &cbufs, &cmds, &s2d, &s3d, &voices);
-        uint32_t m_chk = 0, v_chk = 0, s_chk = 0, m_frm = 0, s_frm = 0;
+        uint32_t m_chk = 0, v_chk = 0, s_chk = 0, m_frm = 0, s_frm = 0, flm_chk = 0, flm_frm = 0;
         rr_audio_get_stream_stats(&m_chk, &v_chk, &s_chk, &m_frm, &s_frm);
-        std::fprintf(stderr, "[audio] banks=(cvkh=%u,cvkb=%u,cshd=%u) cmd_bufs=%u cmds=%u sfx2d=%u sfx3d=%u voices=%u streams=(music=%u/%uf,vagb=%u,speech=%u/%uf) pcm_frames=%llu\n",
+        rr_audio_get_flm_stats(&flm_chk, &flm_frm);
+        std::fprintf(stderr, "[audio] banks=(cvkh=%u,cvkb=%u,cshd=%u) cmd_bufs=%u cmds=%u sfx2d=%u sfx3d=%u voices=%u streams=(music=%u/%uf,vagb=%u,speech=%u/%uf,flm=%u/%uf) pcm_frames=%llu\n",
                      cvkh, cvkb, cshd, cbufs, cmds, s2d, s3d, voices,
-                     m_chk, m_frm, v_chk, s_chk, s_frm,
+                     m_chk, m_frm, v_chk, s_chk, s_frm, flm_chk, flm_frm,
                      static_cast<unsigned long long>(g_audio ? g_audio->frames_rendered() : 0));
         std::fflush(stderr);
 #ifdef _WIN32
@@ -445,7 +451,8 @@ static int host_play_flm(const char* ps2_path, int allow_skip) {
     }
     std::vector<uint8_t> raw((std::istreambuf_iterator<char>(f)), {});
     std::vector<uint8_t> es;
-    const auto info = rr::flm::demux_mpeg(raw.data(), raw.size(), es);
+    std::vector<rr::flm::AudioChunk> audio_chunks;
+    const auto info = rr::flm::demux_mpeg(raw.data(), raw.size(), es, &audio_chunks);
     if (es.empty()) {
         std::fprintf(stderr, "[mpeg] no 2GPM video stream in %s\n", full_path.c_str());
         return 0;
@@ -463,12 +470,24 @@ static int host_play_flm(const char* ps2_path, int allow_skip) {
     uint64_t max_movie_frames = 0;
     if (const char* mf = std::getenv("RR_MAX_MOVIE_FRAMES")) max_movie_frames = std::strtoull(mf, nullptr, 10);
 
+    size_t next_audio_idx = 0;
+    uint64_t audio_frames_submitted = 0;
+    const uint64_t pcm_before = g_audio ? g_audio->frames_rendered() : 0;
+    if (g_audio) {
+        rr_audio_flm_reset();
+        while (next_audio_idx < audio_chunks.size() && audio_chunks[next_audio_idx].picture_index == 0) {
+            const auto& ac = audio_chunks[next_audio_idx++];
+            audio_frames_submitted += rr_audio_flm_submit_mgav(raw.data() + ac.offset, ac.size);
+        }
+    }
+
     dec.feed(es.data(), es.size());
     rr::platform::VideoFrame frame{};
     uint64_t frames_played = 0;
     bool skipped = false;
     bool flushed = false;
     static bool ss_taken = false;
+    const auto movie_start = std::chrono::steady_clock::now();
 
     for (;;) {
         if (!dec.next_frame(frame)) {
@@ -480,6 +499,13 @@ static int host_play_flm(const char* ps2_path, int allow_skip) {
             break;
         }
         ++frames_played;
+        if (g_audio) {
+            while (next_audio_idx < audio_chunks.size() &&
+                   audio_chunks[next_audio_idx].picture_index <= frames_played) {
+                const auto& ac = audio_chunks[next_audio_idx++];
+                audio_frames_submitted += rr_audio_flm_submit_mgav(raw.data() + ac.offset, ac.size);
+            }
+        }
         if (g_video) {
             if (g_windowed && g_video->should_close()) {
                 skipped = true;
@@ -521,13 +547,33 @@ static int host_play_flm(const char* ps2_path, int allow_skip) {
             }
             g_video->end_frame();
             if (tex.id != 0) g_video->destroy_texture(tex);
+            if (g_paced) {
+                const auto target = movie_start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    std::chrono::duration<double>(static_cast<double>(frames_played) * (1001.0 / 30000.0)));
+                std::this_thread::sleep_until(target);
+            }
         }
         if (max_movie_frames && frames_played >= max_movie_frames) break;
     }
 
-    std::fprintf(stderr, "[mpeg] played %s (%ux%u, chunks=%zu, decoded=%llu, skipped=%d)\n",
+    if (g_audio) {
+        if (!skipped && !max_movie_frames) {
+            while (next_audio_idx < audio_chunks.size()) {
+                const auto& ac = audio_chunks[next_audio_idx++];
+                audio_frames_submitted += rr_audio_flm_submit_mgav(raw.data() + ac.offset, ac.size);
+            }
+        }
+        rr_audio_flm_reset();
+    }
+    const uint64_t pcm_played = g_audio ? (g_audio->frames_rendered() - pcm_before) : 0;
+
+    std::fprintf(stderr, "[mpeg] played %s (%ux%u, chunks=%zu, decoded=%llu, mgav=%zu/%zu, audio_frames=%llu, pcm_out=%llu, skipped=%d)\n",
                  rel.c_str(), info.width, info.height, info.chunks,
-                 static_cast<unsigned long long>(frames_played), skipped ? 1 : 0);
+                 static_cast<unsigned long long>(frames_played),
+                 next_audio_idx, audio_chunks.size(),
+                 static_cast<unsigned long long>(audio_frames_submitted),
+                 static_cast<unsigned long long>(pcm_played),
+                 skipped ? 1 : 0);
     std::fflush(stderr);
     return 1;
 }
@@ -581,6 +627,7 @@ int main() {
     if (!no_video) {
         g_windowed = (std::getenv("RR_WINDOW") != nullptr);
         const bool paced = g_windowed || (std::getenv("RR_PACING") != nullptr);
+        g_paced = paced;
         rr::platform::VideoConfig vcfg;
         vcfg.width = 640;
         vcfg.height = 448;
