@@ -74,7 +74,6 @@ rr_u64 gs_reset_display_field(void) { rr_stub_hit("gs_reset_display_field"); ret
 rr_u64 gs_reset_display_frame(void) { rr_stub_hit("gs_reset_display_frame"); return 0; }
 rr_u64 iop_reboot_and_load_modules(void) { rr_stub_hit("iop_reboot_and_load_modules"); return 0; }
 rr_u64 iop_sif_exit(void) { rr_stub_hit("iop_sif_exit"); return 0; }
-rr_u64 ipu_image_free(void) { rr_stub_hit("ipu_image_free"); return 0; }
 rr_u64 ipu_img_init(void) { rr_stub_hit("ipu_img_init"); return 0; }
 rr_u64 ipu_img_shutdown(void) { rr_stub_hit("ipu_img_shutdown"); return 0; }
 rr_u64 memcard_calc_save_clusters(void) { rr_stub_hit("memcard_calc_save_clusters"); return 0; }

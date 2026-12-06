@@ -1361,3 +1361,4 @@ game/hud/minimap/minimap_render_player.c
 game/hud/minimap/minimap_set_rect.c
 game/hud/minimap/minimap_sys_init.c
 game/hud/minimap/minimap_sys_shutdown.c
+engine/video/ipu_image_free.c
