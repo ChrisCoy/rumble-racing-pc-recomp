@@ -24,9 +24,6 @@ rr_u64 iop_sif_exit(void) { rr_stub_hit("iop_sif_exit"); return 0; }
 rr_u64 ipu_img_init(void) { rr_stub_hit("ipu_img_init"); return 0; }
 rr_u64 ipu_img_shutdown(void) { rr_stub_hit("ipu_img_shutdown"); return 0; }
 rr_u64 mpeg_on_stream_chunk(void) { rr_stub_hit("mpeg_on_stream_chunk"); return 0; }
-rr_u64 mpeg_play_file(void) { rr_stub_hit("mpeg_play_file"); return 0; }
-rr_u64 mpeg_sys_init(void) { rr_stub_hit("mpeg_sys_init"); return 0; }
-rr_u64 mpeg_sys_shutdown(void) { rr_stub_hit("mpeg_sys_shutdown"); return 0; }
 rr_u64 pad_has_vibration(void) { rr_stub_hit("pad_has_vibration"); return 0; }
 rr_u64 pad_set_large_motor(void) { rr_stub_hit("pad_set_large_motor"); return 0; }
 rr_u64 pad_set_small_motor(void) { rr_stub_hit("pad_set_small_motor"); return 0; }

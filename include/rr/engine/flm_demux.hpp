@@ -1,6 +1,8 @@
-// EA .FLM (MGAV) demuxer: extracts the MPEG-2 video elementary stream from the "2GPM" chunks.
-// Layout (from EAGAMES.FLM): 0x12000.. chunks of u32 tag '2GPM', u32 chunk_size(0x1000), u32 index, ...,
-// payload_len u32 @+0x14 (0xFC0), payload @+0x40. The stream ends at a non-2GPM tag ('LLIF').
+// EA .FLM (MGAV/2GPM/LLIF) demuxer: extracts the MPEG-2 video elementary stream from "2GPM" chunks.
+// Layout: interleaved chunks of:
+//   - "MGAV" (size 0x5fc0): stereo VAG ADPCM audio (same layout as VAGM)
+//   - "LLIF" (size 0x40):   sector padding / filler
+//   - "2GPM" (size 0x1000): u32 tag, u32 chunk_size, ..., payload_len @+0x14, MPEG-2 ES payload @+0x40
 #pragma once
 #include <cstdint>
 #include <cstring>
@@ -10,6 +12,7 @@ namespace rr::flm {
 
 struct Info {
     size_t chunks = 0;
+    size_t audio_chunks = 0;
     size_t pictures = 0;   // 00 00 01 00 start codes
     unsigned width = 0, height = 0;  // from first sequence header
     size_t pictures_i = 0, pictures_p = 0, pictures_b = 0;  // picture_coding_type counts
@@ -19,15 +22,28 @@ struct Info {
 inline Info demux_mpeg(const uint8_t *d, size_t n, std::vector<uint8_t> &es) {
     Info info;
     size_t o = 0;
-    while (o + 16 <= n && std::memcmp(d + o, "2GPM", 4) != 0) o += 16;  // skip MGAV header/audio
-    while (o + 0x40 <= n && std::memcmp(d + o, "2GPM", 4) == 0) {
-        uint32_t sz, len;
+    while (o + 8 <= n) {
+        uint32_t sz = 0;
         std::memcpy(&sz, d + o + 4, 4);
-        std::memcpy(&len, d + o + 0x14, 4);
-        if (sz < 0x40 || o + sz > n || len > sz - 0x40) break;
-        es.insert(es.end(), d + o + 0x40, d + o + 0x40 + len);
-        o += sz;
-        ++info.chunks;
+        if (std::memcmp(d + o, "2GPM", 4) == 0) {
+            uint32_t len = 0;
+            if (o + 0x40 > n || sz < 0x40 || o + sz > n) break;
+            std::memcpy(&len, d + o + 0x14, 4);
+            if (len > sz - 0x40) break;
+            es.insert(es.end(), d + o + 0x40, d + o + 0x40 + len);
+            ++info.chunks;
+            o += sz;
+        } else if (std::memcmp(d + o, "MGAV", 4) == 0) {
+            if (sz < 8 || o + sz > n) break;
+            ++info.audio_chunks;
+            o += sz;
+        } else if (std::memcmp(d + o, "LLIF", 4) == 0) {
+            if (sz < 8 || o + sz > n) break;
+            o += sz;
+        } else {
+            // Skip unknown/padding 16-byte block
+            o += 16;
+        }
     }
     for (size_t i = 0; i + 8 <= es.size(); ++i) {
         if (es[i] || es[i + 1] || es[i + 2] != 1) continue;

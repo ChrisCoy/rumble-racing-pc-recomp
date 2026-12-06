@@ -1,0 +1,20 @@
+/* Host boundary for PS2 MPEG-2 (.FLM) playback: mpeg_sys_init / mpeg_sys_shutdown / mpeg_play_file.
+ * Delegates to the host callback registered by rr_mpeg_set_play_cb (libmpeg2 + rr::platform::Video). */
+#include <stddef.h>
+
+typedef int (*rr_mpeg_play_fn)(const char* path, int allow_skip);
+static rr_mpeg_play_fn g_mpeg_play_cb = NULL;
+
+void rr_mpeg_set_play_cb(rr_mpeg_play_fn cb) {
+    g_mpeg_play_cb = cb;
+}
+
+void mpeg_sys_init(void) {}
+void mpeg_sys_shutdown(void) {}
+
+void mpeg_play_file(void* path, const void* skip_cb, int a2, int a3) {
+    (void)a2;
+    (void)a3;
+    if (!path || !g_mpeg_play_cb) return;
+    g_mpeg_play_cb((const char*)path, skip_cb != NULL ? 1 : 0);
+}

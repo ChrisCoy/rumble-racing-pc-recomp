@@ -66,12 +66,43 @@ else()
     message(FATAL_ERROR "Unknown RR_AUDIO_BACKEND '${RR_AUDIO_BACKEND}'")
 endif()
 
+include(FetchContent)
+FetchContent_Declare(libmpeg2
+    URL https://download.videolan.org/contrib/libmpeg2/libmpeg2-0.5.1.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_GetProperties(libmpeg2)
+if(NOT libmpeg2_POPULATED)
+    FetchContent_Populate(libmpeg2)
+endif()
+add_library(rr_libmpeg2 STATIC
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/alloc.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/cpu_accel.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/cpu_state.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/decode.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/header.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/idct.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/motion_comp.c"
+    "${libmpeg2_SOURCE_DIR}/libmpeg2/slice.c"
+)
+target_include_directories(rr_libmpeg2
+    PUBLIC  "${libmpeg2_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/libmpeg2" "${libmpeg2_SOURCE_DIR}/libmpeg2"
+)
+target_compile_definitions(rr_libmpeg2 PRIVATE HAVE_CONFIG_H)
+if(NOT MSVC)
+    target_compile_options(rr_libmpeg2 PRIVATE -O2 -w)
+endif()
+list(APPEND RR_PLATFORM_SOURCES src/platform/libmpeg2/media_libmpeg2.cpp)
+
 add_library(rr_platform STATIC ${RR_PLATFORM_SOURCES})
 
 target_include_directories(rr_platform
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
+
+target_link_libraries(rr_platform PRIVATE rr_libmpeg2)
 
 if(RR_VIDEO_BACKEND STREQUAL "RAYLIB")
     target_link_libraries(rr_platform PRIVATE raylib)
@@ -257,6 +288,7 @@ if(RR_BUILD_TESTS)
 
     add_executable(rr_flm_tests tests/test_flm.cpp)
     target_include_directories(rr_flm_tests PRIVATE include)
+    target_link_libraries(rr_flm_tests PRIVATE rr_platform)
     add_test(NAME rr_flm_demux COMMAND rr_flm_tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
     add_executable(rr_obf_tests tests/test_obf.cpp)

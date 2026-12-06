@@ -5,15 +5,19 @@
 // Usage: rr_game                       (RR_DISC_DIR = extracted disc, absolute; RR_GAME_SECONDS = watchdog, default 20;
 //                                       RR_STUB_QUIET=1 hides the per-stub first-hit lines)
 #include "rr/compat/rr_compat.h"
+#include "rr/engine/flm_demux.hpp"
 #include "rr/platform/audio.h"
 #include "rr/platform/fs.h"
 #include "rr/platform/input.h"
+#include "rr/platform/media.h"
 #include "rr/platform/video.h"
 
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -37,6 +41,8 @@ const uint8_t* rr_gs_get_last_big_image(uint32_t* w, uint32_t* h, uint32_t* gen)
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
 typedef uint32_t (*rr_pad_poll_fn)(int port, uint8_t analog_out[4]);
 void rr_pad_set_poll_cb(rr_pad_poll_fn cb);
+typedef int (*rr_mpeg_play_fn)(const char* path, int allow_skip);
+void rr_mpeg_set_play_cb(rr_mpeg_play_fn cb);
 void rr_audio_mix(float* out_stereo, uint32_t frame_count, uint32_t sample_rate);
 void rr_audio_get_stats(uint32_t* cvkh, uint32_t* cvkb, uint32_t* cshd,
                         uint32_t* cmd_bufs, uint32_t* cmds_total,
@@ -418,6 +424,114 @@ LONG WINAPI fault_handler(EXCEPTION_POINTERS* ep) {
 #endif
 } // namespace
 
+static int host_play_flm(const char* ps2_path, int allow_skip) {
+    if (!ps2_path) return 0;
+    const char* disc_dir = std::getenv("RR_DISC_DIR");
+    if (!disc_dir) return 0;
+
+    std::string rel = ps2_path;
+    if (rel.rfind("cdrom0:", 0) == 0) rel.erase(0, 7);
+    if (const size_t semi = rel.find(';'); semi != std::string::npos) rel.erase(semi);
+    for (char& c : rel) {
+        if (c == '\\') c = '/';
+    }
+    while (!rel.empty() && rel.front() == '/') rel.erase(0, 1);
+
+    const std::string full_path = std::string(disc_dir) + "/" + rel;
+    std::ifstream f(full_path, std::ios::binary);
+    if (!f) {
+        std::fprintf(stderr, "[mpeg] file not found: %s\n", full_path.c_str());
+        return 0;
+    }
+    std::vector<uint8_t> raw((std::istreambuf_iterator<char>(f)), {});
+    std::vector<uint8_t> es;
+    const auto info = rr::flm::demux_mpeg(raw.data(), raw.size(), es);
+    if (es.empty()) {
+        std::fprintf(stderr, "[mpeg] no 2GPM video stream in %s\n", full_path.c_str());
+        return 0;
+    }
+
+    rr::platform::Mpeg2Decoder dec;
+    if (!dec.init()) {
+        std::fprintf(stderr, "[mpeg] Mpeg2Decoder::init failed for %s\n", full_path.c_str());
+        return 0;
+    }
+
+    const char* ss_path = std::getenv("RR_MOVIE_SCREENSHOT");
+    uint64_t ss_frame = 60;
+    if (const char* sf = std::getenv("RR_MOVIE_SCREENSHOT_FRAME")) ss_frame = std::strtoull(sf, nullptr, 10);
+    uint64_t max_movie_frames = 0;
+    if (const char* mf = std::getenv("RR_MAX_MOVIE_FRAMES")) max_movie_frames = std::strtoull(mf, nullptr, 10);
+
+    dec.feed(es.data(), es.size());
+    rr::platform::VideoFrame frame{};
+    uint64_t frames_played = 0;
+    bool skipped = false;
+    bool flushed = false;
+    static bool ss_taken = false;
+
+    for (;;) {
+        if (!dec.next_frame(frame)) {
+            if (!flushed) {
+                flushed = true;
+                dec.flush();
+                continue;
+            }
+            break;
+        }
+        ++frames_played;
+        if (g_video) {
+            if (g_windowed && g_video->should_close()) {
+                skipped = true;
+                break;
+            }
+            if (allow_skip && g_input) {
+                const auto pad = g_input->poll(0);
+                if (pad.buttons & (rr::platform::kPadCross | rr::platform::kPadStart | rr::platform::kPadCircle)) {
+                    skipped = true;
+                    break;
+                }
+            }
+            g_video->begin_frame({0, 0, 0, 255});
+            rr::platform::TextureHandle tex = g_video->create_texture_rgba8(frame.width, frame.height, frame.rgba);
+            if (tex.id != 0) {
+                rr::platform::RenderState rs;
+                rs.blend = rr::platform::BlendMode::Opaque;
+                rs.depth_test = false;
+                rs.depth_write = false;
+                rs.scissor = false;
+                g_video->set_render_state(rs);
+                const float vw = static_cast<float>(g_video->width());
+                const float vh = static_cast<float>(g_video->height());
+                const rr::platform::Vertex2D quad[6] = {
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 255, 255, 255, 255},
+                    {0.0f, vh,   0.0f, 0.0f, 1.0f, 255, 255, 255, 255},
+                    {vw,   vh,   0.0f, 1.0f, 1.0f, 255, 255, 255, 255},
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 255, 255, 255, 255},
+                    {vw,   vh,   0.0f, 1.0f, 1.0f, 255, 255, 255, 255},
+                    {vw,   0.0f, 0.0f, 1.0f, 0.0f, 255, 255, 255, 255},
+                };
+                g_video->draw_triangles_2d(quad, 6, tex);
+            }
+            if (ss_path && !ss_taken && frames_played == ss_frame) {
+                g_video->save_screenshot(ss_path);
+                ss_taken = true;
+                std::fprintf(stderr, "[mpeg] saved screenshot %s at frame %llu (%s)\n",
+                             ss_path, static_cast<unsigned long long>(frames_played), rel.c_str());
+            }
+            g_video->end_frame();
+            if (tex.id != 0) g_video->destroy_texture(tex);
+        }
+        if (max_movie_frames && frames_played >= max_movie_frames) break;
+    }
+
+    std::fprintf(stderr, "[mpeg] played %s (%ux%u, chunks=%zu, decoded=%llu, skipped=%d)\n",
+                 rel.c_str(), info.width, info.height, info.chunks,
+                 static_cast<unsigned long long>(frames_played), skipped ? 1 : 0);
+    std::fflush(stderr);
+    return 1;
+}
+
 int main() {
     const char* dir = std::getenv("RR_DISC_DIR");
     if (!dir) { std::fprintf(stderr, "set RR_DISC_DIR (absolute path of the extracted disc)\n"); return 2; }
@@ -481,6 +595,7 @@ int main() {
             if (const char* mf = std::getenv("RR_MAX_FRAMES")) g_max_frames = std::strtoull(mf, nullptr, 10);
             if (const char* ff = std::getenv("RR_TEST_FINISH_FRAME")) g_test_finish_frame = std::strtoull(ff, nullptr, 10);
             rr_gs_set_present_cb(gs_present_frame);
+            rr_mpeg_set_play_cb(host_play_flm);
             std::fprintf(stderr, "[gs-present] video ready (%ux%u, hidden=%d, paced=%d)\n",
                          video.width(), video.height(), vcfg.hidden ? 1 : 0, paced ? 1 : 0);
         } else {
