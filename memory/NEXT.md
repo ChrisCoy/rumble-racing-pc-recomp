@@ -247,6 +247,11 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe`: NO fault; frontend (`RR_MAX_FRAMES=60`, `build-32/rr_game_aspect_fe.png`, `frame=41`, `4,008` tris) and SE1 race (`RR_MAX_FRAMES=605`, `build-32/rr_game_aspect_race.png`, `frame=562`, `16,444` tris, `4,688,223` total tris, `3,858,455` textured) both visually verified: SE1 race now fills the entire 640x448 viewport edge-to-edge with no right-edge strip, and all HUD elements (timers, position, minimap, gap, tachometer) align properly.
 
+## N3 slice 17 result (iter 79): real PS2 IPU IDEC decoder renders frontend `bimg` & `.LSC` artwork
+- `src/game/overrides/ipu_decode_image.c` (added to `-O2` overrides in `CMakeLists.txt`): implemented a standalone C99 PS2 IPU `IDEC` intra-frame decoder reusing `ps2-decomp/ps2tr/ipu_tables.h` (`ipum` header + 1-byte `IPU_CTRL`/DTD + MPEG-2 intra macroblocks with `mb > 0` MBAI -> 8x8 IDCT -> YCbCr 4:2:0 to RGBA32), allocating GS VRAM via `gs_vram_alloc(D_001F0260, alloc_size)` and uploading into host `rr_gs_vram` via `sceGsSetDefLoadImage` / `sceGsExecLoadImage`.
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_MAX_FRAMES=60 RR_SCREENSHOT=build-32/rr_game_ipu_fe.png RR_SCREENSHOT_FRAME=40`): NO fault; both `FE.LSC` (`512x448`, `dbp=0x1549`) and frontend `bimg` (`512x448`, `dbp=0x2818`) decode `896/896` macroblocks with `err=0`; headless screenshot `build-32/rr_game_ipu_fe.png` (`frame=41`, `4,008` tris, `26,796` tex_tris) visually verified: full Rumble Racing main menu background artwork ("RUMBLE RACING", "EA GAMES" logo, "MAIN MENU" banner, sunset sky/hills, concentric rings) renders crisply behind the menu.
+
 ## Next
-1. The real game renders frontend `.LSC`/IPU loadscreens and `txf`/`bimg` backgrounds (implement real IPU/MPEG2 or `bimg` decode in `ipu_decode_image` / `frontend_show_loadscreen`) or reaches Race Results cleanly.
-2. The real game plays `.FLM` intro movies / audio (`engine/audio/*` + miniaudio).
+1. The real game reaches Race Results cleanly (or plays `.FLM` intro movies / audio via `engine/audio/*` + miniaudio).
+2. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).
