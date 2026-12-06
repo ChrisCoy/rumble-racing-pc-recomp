@@ -130,3 +130,5 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 N3 slice 22 (iter 84): pumped `rr_cd_poll()` inside `gs_swap_buffers()` (`src/game/overrides/gs_ot_kick.c`) to unblock continuous CD streaming in frontend/race loops, and implemented stereo `VAGM` music (`kind=3`) + mono `VAGB`/`VAGM-A` commentary (`kinds=4/7`) streaming VAG decoders and PCM ring buffers with `stream_chunk_release_enqueue` in `src/game/overrides/audio_iop_host.c`; verified 86 stereo `VAGM` music chunks (`1,839,712` stereo frames, ~41.7 s) streaming across frontend and SE1 race (`pcm_frames=1604160`, 0 faults); 9/9 ctest.
 
 - 2026-12-06 N3 slice 23 (iter 85): FLM demuxer (include/rr/engine/flm_demux.hpp) + ctest rr_flm_demux; EAGAMES.FLM = 133 2GPM chunks, 512x448 MPEG-2; decoder (pl_mpeg/FFmpeg) is next; no game-behaviour change.
+
+- 2026-12-06 N3 slice 24 (iter 86): FLM demux Info now reports mpeg2 flag + I/P/B counts (I=3 P=8 B=20); found pl_mpeg is MPEG-1 only so full MPEG-2 decoder needed; no game-behaviour change.

@@ -133,3 +133,6 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - (2026-12-06) `gs_swap_buffers()` (not `gs_wait_vsync()`) is the per-frame boundary in frontend and race loops, so `rr_cd_poll()` must also run inside `gs_swap_buffers()` or background CD streaming (`VAGM`/`VAGB` music & commentary) stalls at `D_001EF9D5 = 1`. Each `VAGM` chunk (`0x5fc0` bytes, `0x40` header + `0x5f80` payload) is two consecutive `0x2fc0`-byte (764-block) VAG channels (Left then Right, 44.1 kHz, persistent ADPCM `s1/s2` across chunks), and `audio_iop_submit` must call `stream_chunk_release_enqueue(chunk)` for kinds `3`/`4`/`7` so stream buffers return to the free list.
 
 - .FLM: 2GPM chunk = tag,size(0x1000),idx,...,payload_len u32@+0x14, payload@+0x40; ends at 'LLIF' tag; ES starts 00 00 01 B3 (512x448).
+
+- pl_mpeg (phoboslab) is MPEG-1 only; EA .FLM video is MPEG-2 with B-frames, so it needs a real MPEG-2 decoder. Edit tool beats python replace for string literals containing 
+ in this sandbox.
