@@ -294,6 +294,5 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
   (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
 
 ## Next
-1. (iter 93, verified) The real game's loadscreen (Rumble Racing logo + progress bar) renders correctly at present #31-32 (RR_SCREENSHOT_FRAME=31); main menu from #34 (4000 tris). Loadscreen lasts only ~3 presents: it is frame-count based (RR_PACE doesn't lengthen it) and #33 is 0 tris. Next: the real game reaches the race: drive menu with RR_INPUT_SCRIPT (1 Player -> race) and record first fault/stub delta.
-2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
-3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.
+1. (iter 94 analysis; old item "drive menu to race" was already done in iter 80) Real game reaches persistence: compile `engine/platform/memcard/*` (37 files, ps2-decomp/src, currently all stubbed incl. memcard_init/poll/open/read/write) for real and implement the SDK boundary `sceMc*` (Init, GetInfo, Open/Close/Read/Write/Seek, Mkdir/Chdir/GetDir, Delete, Format, Sync, GetEntSpace; 19 calls, async-with-sceMcSync semantics) as a host override `src/game/overrides/mc_host.c` backed by a directory (e.g. local/memcard0/). Steps: remove memcard dir from probe/exclude, run tools/probe_legacy.py + gen_link_support.py, add override, rebuild, check boot memcard_boot_screen no longer stubs and a save round-trips.
+2. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.
