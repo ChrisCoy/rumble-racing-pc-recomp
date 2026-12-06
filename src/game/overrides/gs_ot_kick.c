@@ -29,7 +29,14 @@ RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
 uint64_t rr_gs_tri_tex0[RR_GS_MAX_TRIV / 3];
 uint8_t rr_gs_tri_flags[RR_GS_MAX_TRIV / 3];
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
-static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q, u, v; uint64_t tex0; uint32_t ofx, ofy; uint64_t test1, zbuf1, alpha1; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, 0, 0x6C00, 0x7200, 0, 0, 0x44};
+static struct {
+    uint32_t prim, prmode, prmodecont, nv;
+    uint8_t r, g, b, a;
+    float s, t, q, u, v;
+    uint64_t tex0[2];
+    uint32_t ofx[2], ofy[2];
+    uint64_t test[2], zbuf[2], alpha[2];
+} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}};
 static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
@@ -39,27 +46,47 @@ const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
+static uint64_t rr_gs_tme0, rr_gs_tme1_z, rr_gs_tme1_nz;
 static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c) {
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
-    const float ox = gsx.ofx / 16.0f, oy = gsx.ofy / 16.0f;
-    const int tme = (gsx.prim >> 4) & 1;
-    const int fst = (gsx.prim >> 8) & 1;
-    const uint64_t tex0 = tme ? gsx.tex0 : 0ull;
+    const uint32_t eff_prim = (gsx.prim & 7u) | ((gsx.prmodecont ? gsx.prim : gsx.prmode) & 0x7F8u);
+    const uint32_t ctxt = (eff_prim >> 9) & 1u;
+    const float ox = gsx.ofx[ctxt] / 16.0f, oy = gsx.ofy[ctxt] / 16.0f;
+    const int tme = (eff_prim >> 4) & 1;
+    const int fst = (eff_prim >> 8) & 1;
+    const uint64_t tex0 = tme ? gsx.tex0[ctxt] : 0ull;
+    if (!tme) {
+        rr_gs_tme0++;
+        static int d0 = 0;
+        if (rr_gs_kicks >= 1150 && d0 < 12 && getenv("RR_GS_TRACE")) {
+            d0++;
+            fprintf(stderr, "[tme0] kick=%llu pmc=%u prim=0x%x prm=0x%x ctxt=%u tex0=0x%llx\n",
+                    rr_gs_kicks, gsx.prmodecont, gsx.prim, gsx.prmode, ctxt, (unsigned long long)gsx.tex0[ctxt]);
+        }
+    } else if (!tex0) rr_gs_tme1_z++; else {
+        rr_gs_tme1_nz++;
+        static int d1 = 0;
+        if (rr_gs_kicks >= 1170 && d1 < 10 && getenv("RR_GS_TRACE")) {
+            d1++;
+            fprintf(stderr, "[st-dbg] fst=%d tex0=0x%llx a=(s=%.3f t=%.3f q=%.3f) b=(s=%.3f t=%.3f q=%.3f) c=(s=%.3f t=%.3f q=%.3f)\n",
+                    fst, (unsigned long long)tex0, a->s, a->t, a->q, b->s, b->t, b->q, c->s, c->t, c->q);
+        }
+    }
     uint32_t tw = (uint32_t)((tex0 >> 26) & 0xFu), th = (uint32_t)((tex0 >> 30) & 0xFu);
     if (tw > 10) tw = 10;
     if (th > 10) th = 10;
     const float inv_tw = 1.0f / (float)(1u << tw), inv_th = 1.0f / (float)(1u << th);
     rr_gs_tri_tex0[rr_gs_ntriv / 3] = tex0;
     uint8_t flags = 0;
-    uint32_t zte = (uint32_t)((gsx.test1 >> 16) & 1u);
-    uint32_t ztst = (uint32_t)((gsx.test1 >> 17) & 3u);
+    uint32_t zte = (uint32_t)((gsx.test[ctxt] >> 16) & 1u);
+    uint32_t ztst = (uint32_t)((gsx.test[ctxt] >> 17) & 3u);
     if (zte && ztst >= 2u) flags |= 1u; /* depth_test */
-    if (!((gsx.zbuf1 >> 32) & 1u)) flags |= 2u; /* depth_write */
-    if ((gsx.prim >> 6) & 1u) {
+    if (!((gsx.zbuf[ctxt] >> 32) & 1u)) flags |= 2u; /* depth_write */
+    if ((eff_prim >> 6) & 1u) {
         flags |= 4u; /* alpha_blend */
-        uint32_t a_sel = (uint32_t)(gsx.alpha1 & 3u);
-        uint32_t b_sel = (uint32_t)((gsx.alpha1 >> 2) & 3u);
-        uint32_t d_sel = (uint32_t)((gsx.alpha1 >> 6) & 3u);
+        uint32_t a_sel = (uint32_t)(gsx.alpha[ctxt] & 3u);
+        uint32_t b_sel = (uint32_t)((gsx.alpha[ctxt] >> 2) & 3u);
+        uint32_t d_sel = (uint32_t)((gsx.alpha[ctxt] >> 6) & 3u);
         if (a_sel == 0u && b_sel == 2u && d_sel == 1u) flags |= 8u; /* additive */
     }
     rr_gs_tri_flags[rr_gs_ntriv / 3] = flags;
@@ -84,7 +111,7 @@ static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
     RrGsVert cur;
     cur.x = (xw & 0xFFFF) / 16.0f; cur.y = (yw & 0xFFFF) / 16.0f; cur.z = zw;
     cur.r = gsx.r; cur.g = gsx.g; cur.b = gsx.b; cur.a = gsx.a; cur.s = gsx.s; cur.t = gsx.t; cur.q = gsx.q; cur.u = gsx.u; cur.v = gsx.v;
-    cur.prim = (uint8_t)gsx.prim; cur.kick = !adc; cur.tex0 = gsx.tex0;
+    cur.prim = (uint8_t)gsx.prim; cur.kick = !adc; cur.tex0 = gsx.tex0[0];
     if (type == 5) {
         if (gsx.nv == 0) gsq[0] = cur;
         else { gsq[1] = gsq[2]; gsq[2] = cur; }
@@ -119,13 +146,14 @@ push:
 }
 static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     if (addr == 0) gs_set_prim(d[0]);
-    else if (addr == 6) { gsx.tex0 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; }
+    else if (addr == 6 || addr == 7) { gsx.tex0[addr - 6] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; }
     else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
-    else if (addr == 0x18) { gsx.ofx = d[0] & 0xFFFF; gsx.ofy = d[1] & 0xFFFF; }
-    else if (addr == 0x1B) { gsx.prim = (gsx.prim & 7u) | (d[0] & 0x7F8u); }
-    else if (addr == 0x42) { gsx.alpha1 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
-    else if (addr == 0x47) { gsx.test1 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
-    else if (addr == 0x4E) { gsx.zbuf1 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x18 || addr == 0x19) { gsx.ofx[addr - 0x18] = d[0] & 0xFFFF; gsx.ofy[addr - 0x18] = d[1] & 0xFFFF; }
+    else if (addr == 0x1A) { gsx.prmodecont = d[0] & 1u; }
+    else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.prmodecont = 0; }
+    else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x4E || addr == 0x4F) { gsx.zbuf[addr - 0x4E] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
 }
 
 static void gs_reglist(uint32_t reg, uint64_t val) {
@@ -146,7 +174,8 @@ static void gs_reglist(uint32_t reg, uint64_t val) {
     case 3: gsx.u = (val & 0x3FFFu) / 16.0f; gsx.v = ((val >> 16) & 0x3FFFu) / 16.0f; break;
     case 4: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)((val >> 32) & 0xFFFFFFu), 0); break;
     case 5: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)(val >> 32), 0); break;
-    case 6: gsx.tex0 = val; rr_gs_tex0_writes++; break;
+    case 6: gsx.tex0[0] = val; rr_gs_tex0_writes++; break;
+    case 7: gsx.tex0[1] = val; rr_gs_tex0_writes++; break;
     case 0xC: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)((val >> 32) & 0xFFFFFFu), 1); break;
     case 0xD: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)(val >> 32), 1); break;
     default: break;
@@ -162,7 +191,8 @@ static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
     case 3: gsx.u = (d[0] & 0x3FFFu) / 16.0f; gsx.v = (d[1] & 0x3FFFu) / 16.0f; break;
     case 4: { static int dbg; if (dbg < 12 && getenv("RR_GS_TRACE")) { dbg++; fprintf(stderr, "[xyzf] %08x %08x %08x %08x\n", d[0], d[1], d[2], d[3]); } } gs_vertex(d[0], d[1], (d[2] >> 4) & 0xFFFFFF, (d[3] >> 15) & 1); break;
     case 5: gs_vertex(d[0], d[1], d[2], (d[3] >> 15) & 1); break;
-    case 6: gsx.tex0 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
+    case 6: gsx.tex0[0] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
+    case 7: gsx.tex0[1] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
     case 0xE: gs_write_reg(d[2] & 0xFF, d); break;
     default: break;
     }
@@ -212,6 +242,7 @@ uint32_t rr_vu1_micro[4096]; unsigned long long rr_vu1_mpg_words, rr_vu1_mpg_blo
 /* ---- VIF1 state + UNPACK into VU1 data memory (1024 quadwords, 16 KB) ---- */
 uint32_t rr_vu1_data[4096];
 static uint32_t vif_cl = 1, vif_wl = 1, vif_base, vif_offset, vif_tops, vif_itop, vif_mode, vif_dbf;
+static uint32_t vif_mask, vif_row[4], vif_col[4];
 uint32_t rr_vu1_top;
 uint32_t rr_vu1_itop;
 unsigned long long rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_unpack_fmt[16], rr_vu1_mode_nz, rr_vu1_entry[256];
@@ -247,7 +278,7 @@ static void vu1_start(int cont, uint32_t imm) {
     rr_vu1_run(imm & 0x7FF, cont);
 }
 
-static void vu1_unpack(uint32_t fmt, uint32_t cnt, uint32_t imm, const uint32_t *src) {
+static void vu1_unpack(uint32_t fmt, uint32_t m_bit, uint32_t cnt, uint32_t imm, const uint32_t *src) {
     uint32_t addr = imm & 0x3FF, usn = (imm >> 14) & 1;
     if ((imm >> 15) & 1) addr = (addr + vif_tops) & 0x3FF;
     rr_vu1_unpack_fmt[fmt]++;
@@ -275,7 +306,20 @@ static void vu1_unpack(uint32_t fmt, uint32_t cnt, uint32_t imm, const uint32_t 
         else if (vn == 3) v[3] = 0;
         if (dst >= 1024) { rr_vu1_unpack_oob++; return; }
         /* cl >= wl: write wl qw then skip (cl-wl); cl < wl (filling write): treated as plain write */
-        memcpy(&rr_vu1_data[dst * 4], v, 16);
+        if (!m_bit) {
+            memcpy(&rr_vu1_data[dst * 4], v, 16);
+        } else {
+            uint32_t cyc = (written % wl);
+            if (cyc > 3) cyc = 3;
+            uint32_t *out = &rr_vu1_data[dst * 4];
+            for (uint32_t c = 0; c < 4; c++) {
+                uint32_t m = (vif_mask >> (cyc * 8u + c * 2u)) & 3u;
+                if (m == 0u) out[c] = v[c];
+                else if (m == 1u) out[c] = vif_row[c];
+                else if (m == 2u) out[c] = vif_col[cyc];
+                /* m == 3: write-protected */
+            }
+        }
         dst++; written++;
         if (cl > wl && (written % wl) == 0) dst += cl - wl;
         rd++;
@@ -298,7 +342,7 @@ static void vif_parse_w(const uint32_t *p, uint32_t words) {
             uint32_t b = bits[cmd & 15], cnt = num ? num : 256;
             uint32_t words = (cnt * b + 31) / 32;
             rr_vif_unpack_qw += cnt;
-            vu1_unpack(cmd & 15, cnt, imm, p);
+            vu1_unpack(cmd & 15, (cmd >> 4) & 1, cnt, imm, p);
             p += words;
         } else if (cmd == 0x01) { vif_cl = imm & 255; vif_wl = (imm >> 8) & 255;
         } else if (cmd == 0x02) vif_offset = imm & 0x3FF;
@@ -312,8 +356,9 @@ static void vif_parse_w(const uint32_t *p, uint32_t words) {
             for (uint32_t i = 0; i < n; i++) rr_vu1_micro[(dst + i) & 4095] = p[i];
             rr_vu1_mpg_words += n; rr_vu1_mpg_blocks++; p += n;
         }
-        else if (cmd == 0x20) p += 1;                       /* STMASK */
-        else if (cmd == 0x30 || cmd == 0x31) p += 4;        /* STROW / STCOL */
+        else if (cmd == 0x20) { if (p < end) vif_mask = *p++; }               /* STMASK */
+        else if (cmd == 0x30) { if (p + 4 <= end) { memcpy(vif_row, p, 16); p += 4; } else p = end; } /* STROW */
+        else if (cmd == 0x31) { if (p + 4 <= end) { memcpy(vif_col, p, 16); p += 4; } else p = end; } /* STCOL */
     }
 }
 
@@ -350,6 +395,7 @@ void gs_ot_kick(void) {
     /* frame's vertex list is complete only after VU1 ran inside the walk below; consumers read it next kick */
     rr_gs_nverts = 0;
     rr_gs_ntriv = 0;
+    gsx.prmodecont = 0;
     rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
     if (getenv("RR_GS_TRACE") && (rr_gs_kicks % 600) == 1) {
         fprintf(stderr, "[vif] MSCAL=%llu MSCNT=%llu DIRECT=%llu UNPACK_qw=%llu MPG=%llu bad=%llu | gif PACKED=%llu REGLIST=%llu IMAGE=%llu prims:",
@@ -367,6 +413,9 @@ void gs_ot_kick(void) {
         fprintf(stderr, "\n[gs] tris/frame(last)=%llu total=%llu verts(last)=%u tex0=%llu by prim: tri=%llu strip=%llu fan=%llu sprite=%llu",
                 rr_gs_frame_tris, rr_gs_tris_total, rr_gs_nverts, rr_gs_tex0_writes, rr_gs_prim_tris[3], rr_gs_prim_tris[4], rr_gs_prim_tris[5], rr_gs_prim_tris[6]);
         fprintf(stderr, "\n[gs] packed regs:"); for (int i = 0; i < 16; i++) if (rr_gs_packed_regs[i]) fprintf(stderr, " %x=%llu", i, rr_gs_packed_regs[i]);
-        fprintf(stderr, "\n[gs] kicks=%llu tags=%llu refs=%llu qwords=%llu\n",rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords);
+        fprintf(stderr, "\n[gs] kicks=%llu tags=%llu refs=%llu qwords=%llu tme0=%llu tme1_z=%llu tme1_nz=%llu pmc=%u prm=0x%x\n",
+                rr_gs_kicks, rr_gs_tags, rr_gs_refs, rr_gs_qwords,
+                (unsigned long long)rr_gs_tme0, (unsigned long long)rr_gs_tme1_z, (unsigned long long)rr_gs_tme1_nz,
+                gsx.prmodecont, gsx.prmode);
     }
 }

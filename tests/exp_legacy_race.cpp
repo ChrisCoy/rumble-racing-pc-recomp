@@ -50,6 +50,7 @@ unsigned heap_alloc(unsigned size, int mode, int alignment);
 void heap_reset_ranges(void);
 void math_rand_sys_init(unsigned seed);
 void tex_table_init(int count);
+void gs_vram_init(void* alloc, int end_unit, int base_offset);
 void res_list_init(void);
 void track_sys_init(void);
 void phys_pairs_init(void);
@@ -262,6 +263,7 @@ int main(int argc, char** argv) {
     step("engine_init"); engine_init();
     step("heap_reset_ranges"); heap_reset_ranges();
     step("math_rand_sys_init"); math_rand_sys_init(0);
+    step("gs_vram_init"); gs_vram_init((void*)0x001F0260u, 0x4000, 0);
     step("tex_table_init(14)"); tex_table_init(14);
     step("res_list_init"); res_list_init();
     step("gs_ot_init"); gs_ot_init();

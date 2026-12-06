@@ -483,6 +483,7 @@ engine/graphics/texture/tex_bank_clear_texture.c
 engine/graphics/texture/tex_bank_find_by_id.c
 engine/graphics/texture/tex_bank_free.c
 engine/graphics/texture/tex_bank_get.c
+engine/graphics/texture/tex_bank_load.c
 engine/graphics/texture/tex_slot_base.c
 engine/graphics/texture/tex_slot_free.c
 engine/graphics/texture/tex_slot_set_base.c

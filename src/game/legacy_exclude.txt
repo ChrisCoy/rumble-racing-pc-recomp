@@ -12,7 +12,7 @@ engine/graphics/vu/*
 engine/graphics/renderer/gfx_submit_prim_stream.c
 # engine/graphics/prim/prim_draw.c
 engine/graphics/scene/o3d_part_link_trees.c
-engine/graphics/texture/tex_bank_load.c
+# engine/graphics/texture/tex_bank_load.c
 game/track/track_query_ground.c
 engine/platform/cdrom/cdrom_init.c
 engine/platform/cdrom/cdrom_open.c

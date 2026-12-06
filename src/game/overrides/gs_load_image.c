@@ -11,8 +11,8 @@
 #include <string.h>
 
 #define RR_GS_VRAM_SIZE (4u * 1024u * 1024u)
-#define RR_GS_POOL_SIZE (8u * 1024u * 1024u)
-#define RR_GS_MAX_UPLOADS 512
+#define RR_GS_POOL_SIZE (32u * 1024u * 1024u)
+#define RR_GS_MAX_UPLOADS 4096
 
 typedef struct {
     uint32_t magic;
@@ -201,7 +201,15 @@ int rr_gs_decode_tex0(uint64_t tex0, uint32_t *out_w, uint32_t *out_h, uint8_t *
     if (w * h * 4u > max_bytes) return 0;
 
     const RrGsVramImage *img = find_vram_image(tbp0, psm);
-    if (!img || img->size_bytes == 0) return 0;
+    if (!img || img->size_bytes == 0) {
+        static int miss_dbg = 0;
+        if (miss_dbg < 16 && getenv("RR_GS_TRACE")) {
+            miss_dbg++;
+            fprintf(stderr, "[gs-tex-miss] tex0=0x%016llx tbp0=0x%04x psm=0x%02x %ux%u cbp=0x%04x (uploads=%u)\n",
+                    (unsigned long long)tex0, tbp0, psm, w, h, cbp, rr_gs_upload_count);
+        }
+        return 0;
+    }
 
     const uint8_t *pix = rr_gs_pool + img->pool_off;
     uint32_t src_w = img->w;
