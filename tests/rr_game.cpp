@@ -5,6 +5,7 @@
 // Usage: rr_game                       (RR_DISC_DIR = extracted disc, absolute; RR_GAME_SECONDS = watchdog, default 20;
 //                                       RR_STUB_QUIET=1 hides the per-stub first-hit lines)
 #include "rr/compat/rr_compat.h"
+#include "rr/platform/audio.h"
 #include "rr/platform/fs.h"
 #include "rr/platform/input.h"
 #include "rr/platform/video.h"
@@ -33,11 +34,16 @@ uint32_t rr_gs_get_vram_gen(void);
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
 typedef uint32_t (*rr_pad_poll_fn)(int port, uint8_t analog_out[4]);
 void rr_pad_set_poll_cb(rr_pad_poll_fn cb);
+void rr_audio_mix(float* out_stereo, uint32_t frame_count, uint32_t sample_rate);
+void rr_audio_get_stats(uint32_t* cvkh, uint32_t* cvkb, uint32_t* cshd,
+                        uint32_t* cmd_bufs, uint32_t* cmds_total,
+                        uint32_t* sfx_2d, uint32_t* sfx_3d, uint32_t* voices_started);
 }
 
 namespace {
 rr::platform::Video* g_video = nullptr;
 rr::platform::Input* g_input = nullptr;
+rr::platform::Audio* g_audio = nullptr;
 bool g_windowed = false;
 std::atomic<uint64_t> g_frames_presented{0};
 std::atomic<uint64_t> g_frames_nonempty{0};
@@ -274,6 +280,11 @@ void gs_present_frame() {
                      static_cast<unsigned long long>(f), static_cast<unsigned long long>(ne),
                      static_cast<unsigned long long>(g_tris_drawn_total.load(std::memory_order_relaxed)),
                      static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
+        uint32_t cvkh = 0, cvkb = 0, cshd = 0, cbufs = 0, cmds = 0, s2d = 0, s3d = 0, voices = 0;
+        rr_audio_get_stats(&cvkh, &cvkb, &cshd, &cbufs, &cmds, &s2d, &s3d, &voices);
+        std::fprintf(stderr, "[audio] banks=(cvkh=%u,cvkb=%u,cshd=%u) cmd_bufs=%u cmds=%u sfx2d=%u sfx3d=%u voices=%u pcm_frames=%llu\n",
+                     cvkh, cvkb, cshd, cbufs, cmds, s2d, s3d, voices,
+                     static_cast<unsigned long long>(g_audio ? g_audio->frames_rendered() : 0));
         std::fflush(stderr);
 #ifdef _WIN32
         TerminateProcess(GetCurrentProcess(), 0);
@@ -367,6 +378,16 @@ int main() {
 #endif
     rr::platform::Video video;
     rr::platform::Input input;
+    rr::platform::Audio audio;
+    if (std::getenv("RR_NO_AUDIO") == nullptr) {
+        if (audio.init(48000)) {
+            audio.set_mix_callback(rr_audio_mix);
+            g_audio = &audio;
+            std::fprintf(stderr, "[audio] miniaudio ready (48000 Hz stereo)\n");
+        } else {
+            std::fprintf(stderr, "[audio] miniaudio init failed; continuing without audio\n");
+        }
+    }
     input.init();
     g_input = &input;
     g_profile = (std::getenv("RR_PROFILE") != nullptr);

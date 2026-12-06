@@ -264,6 +264,14 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe`: NO fault; both frontend Main Menu (`build-32/rr_game_fe_ok.png`, `frame=41`, `4,008` tris, `26,796` tex_tris: full Rumble Racing sunset artwork + logos) and SE1 3D race (`build-32/rr_game_se1_ok.png`, `frame=562`, `16,432` tris, `3,341,457` tex_tris, `035 MPH`: crisp textured asphalt road, hills, fences, trees, sunset clouds, tachometer, minimap, HUD) visually verified clean with zero texture corruption.
 
+## N3 slice 20 result (iter 82): real `engine/audio/*` + PS2 SPU2 ADPCM (VAG) SFX playback via miniaudio
+- Probed and compiled all 77 EE-side `engine/audio/*.c` files (101 ok / 0 skipped; 23 `audio_iop_*`/`audio_poll_iop_reply` replaced at the IOP SDK boundary; 1,441 legacy sources total) and regenerated `src/game/generated32/legacy_stubs.c` (**535 stubs**, was 624 — 89 stubs eliminated).
+- Implemented `src/game/overrides/audio_iop_host.c`: host IOP audio boundary (`audio_iop_init`, `audio_iop_shutdown`, `audio_poll_iop_reply`, `audio_iop_submit`), `Cvkh`/`Cvkb`/`Cshd` bank capture, `0xCC0` command buffer parsing (`0x21` UI SFX, `0x13` 2D SFX, `0x14` 3D SFX), Sony PS2 SPU2 ADPCM (VAG) decoder, and a lock-protected 32-voice stereo float mixer (`rr_audio_mix`).
+- Added `Audio::set_mix_callback` (`include/rr/platform/audio.h`, `src/platform/miniaudio/audio_miniaudio.cpp`) and wired `rr::platform::Audio` into `tests/rr_game.cpp` (48 kHz stereo; `RR_NO_AUDIO=1` disables, `RR_AUDIO_TRACE=1` logs banks/SFX).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_MAX_FRAMES=160 RR_AUDIO_TRACE=1 RR_INPUT_SCRIPT="100:down,120:down,140:cross"`): NO fault; `[audio] miniaudio ready (48000 Hz stereo)`, `[audio-play] sfx=70 bank=0x32 idx=1 vag_off=0x5b0 samples=2408 rate=22050` (x2), `[audio] banks=(cvkh=8,cvkb=8,cshd=2) cmd_bufs=130 cmds=4 sfx2d=2 sfx3d=0 voices=2 pcm_frames=72480`.
+
 ## Next
-1. The real game plays audio (`engine/audio/*` + miniaudio) or `.FLM` intro movies (or reaches Race Results after finishing a race).
-2. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).
+1. The real game plays in-race 3D SFX, car engine RPM loops, and `.AV`/`.AV2` streaming music/commentary (extend `audio_iop_host.c` with engine loop opcodes, 3D panning/attenuation, and music/speech ring streaming).
+2. The real game plays `.FLM` intro movies (`frontend_play_intro_movies` + FFmpeg/IPU) or reaches Race Results after finishing a race.
+3. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).

@@ -17,6 +17,7 @@ struct Audio::Impl {
     std::atomic<float> freq{440.0f};
     std::atomic<float> gain{0.15f};
     std::atomic<uint64_t> frames{0};
+    std::atomic<Audio::MixCallback> mix_cb{nullptr};
     double phase = 0.0;
     uint32_t sample_rate = 48000;
 };
@@ -26,18 +27,23 @@ namespace {
 void data_callback(ma_device* dev, void* out, const void*, ma_uint32 frame_count) {
     auto* impl = static_cast<Audio::Impl*>(dev->pUserData);
     auto* f = static_cast<float*>(out);
-    const bool on = impl->tone_on.load(std::memory_order_relaxed);
-    const double inc = 6.283185307179586 * impl->freq.load(std::memory_order_relaxed) /
-                       static_cast<double>(impl->sample_rate);
-    const float g = impl->gain.load(std::memory_order_relaxed);
-    for (ma_uint32 i = 0; i < frame_count; ++i) {
-        const float s = on ? static_cast<float>(std::sin(impl->phase)) * g : 0.0f;
-        impl->phase += inc;
-        if (impl->phase > 6.283185307179586) {
-            impl->phase -= 6.283185307179586;
+    auto cb = impl->mix_cb.load(std::memory_order_acquire);
+    if (cb) {
+        cb(f, frame_count, impl->sample_rate);
+    } else {
+        const bool on = impl->tone_on.load(std::memory_order_relaxed);
+        const double inc = 6.283185307179586 * impl->freq.load(std::memory_order_relaxed) /
+                           static_cast<double>(impl->sample_rate);
+        const float g = impl->gain.load(std::memory_order_relaxed);
+        for (ma_uint32 i = 0; i < frame_count; ++i) {
+            const float s = on ? static_cast<float>(std::sin(impl->phase)) * g : 0.0f;
+            impl->phase += inc;
+            if (impl->phase > 6.283185307179586) {
+                impl->phase -= 6.283185307179586;
+            }
+            f[i * 2 + 0] = s;
+            f[i * 2 + 1] = s;
         }
-        f[i * 2 + 0] = s;
-        f[i * 2 + 1] = s;
     }
     impl->frames.fetch_add(frame_count, std::memory_order_relaxed);
 }
@@ -87,6 +93,9 @@ void Audio::play_test_tone(float freq_hz, float gain) {
     impl_->tone_on = true;
 }
 void Audio::stop_test_tone() { impl_->tone_on = false; }
+void Audio::set_mix_callback(MixCallback cb) {
+    impl_->mix_cb.store(cb, std::memory_order_release);
+}
 uint64_t Audio::frames_rendered() const { return impl_->frames.load(); }
 
 } // namespace rr::platform
