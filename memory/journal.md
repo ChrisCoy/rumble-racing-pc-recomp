@@ -137,3 +137,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 88: no code change; decomp loadscreen has no textured draw (only black fade quads); image must be scanned out from GS VRAM upload (dbp 0x1549). Next: display-from-VRAM in GS backend.
 - 2026-12-06 iter 89: added last-big-upload scanout fallback in rr_game present (gs_load_image.c accessor); loadscreen still black in screenshots (fade/timing); menu renders by frame 40. 10/10 ctest.
 - 2026-12-06 iter 90: added RR_PRESENT_TRACE; loadscreen image uploaded at present #31-32 under 2 black fade tris; visible only ~3 presents. 10/10 ctest.
+- 2026-12-06 iter 91: RR_PRESENT_TRACE now dumps tiny-frame tri flags/colour; fade quad is alpha-blended (198->0), loadscreen short only due to unpaced loop. 10/10 ctest.

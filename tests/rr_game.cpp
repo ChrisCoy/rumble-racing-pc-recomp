@@ -193,6 +193,10 @@ void gs_present_frame() {
         if (std::getenv("RR_PRESENT_TRACE")) {
             static int s_n = 0;
             if (s_n++ < 60) std::fprintf(stderr, "[present] #%d ntris=%u any_tex=%d img_gen=%u\n", s_n, ntris, any_tex ? 1 : 0, igen);
+            if (s_n <= 60 && ntris > 0 && ntris <= 4) for (uint32_t k = 0; k < ntris; ++k) {
+                const RrGsTriVert& v0 = verts[k * 3];
+                std::fprintf(stderr, "[present]   tri%u flags=0x%x rgba=%u,%u,%u,%u xy=%.0f,%.0f\n", k, tri_flags[k], v0.r, v0.g, v0.b, v0.a, v0.x, v0.y);
+            }
         }
         if (ipx) {
             static uint32_t s_gen = 0;
