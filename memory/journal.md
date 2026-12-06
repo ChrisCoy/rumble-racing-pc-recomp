@@ -151,3 +151,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 102: found boot screen needs a Cross press (not a missing loader); with RR_INPUT_SCRIPT cross pulses real game opens FE2.TRK+FE.LSC and runs frontend_update_frame, no fault; top stub fmod x380k. ctest 12/12.
 - 2026-12-06 iter 103: fmod stub -> CRT fmod (gen_link_support LIBC); 380k stub hits gone, 664 frames/15s, 21 stubs, no fault. ctest 12/12.
 - 2026-12-06 iter 104: func_001AC3F0 (audio channel volume) no-op override; 657 frames/15s no fault; func_00168170 (render obj init tail) still stub x271. ctest 12/12.
+- 2026-12-06 iter 105: func_00168170 = shadow-obj init decoded+overridden (VU0 vmulx part zeroed); stub x271 gone, 2901 frames/15s no fault. ctest 12/12.
