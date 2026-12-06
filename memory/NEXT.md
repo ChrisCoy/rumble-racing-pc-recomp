@@ -242,6 +242,11 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_MAX_FRAMES=605 RR_SCREENSHOT=build-32/rr_game_tach3.png RR_SCREENSHOT_FRAME=560`): NO fault; `frame=562 nonempty=560 tris=16440 tex_tris=3312189` (`4,704,992` total tris, `3,879,618` textured); headless screenshot `build-32/rr_game_tach3.png` visually verified: crisp textured SE1 road/hills/sky/fences + full tachometer/speedometer (`030 MPH`, RPM arc, red needle, gear shifter, metallic bezel) + full minimap with red/blue car markers + HUD timers/lap/position/gap.
 
+## N3 slice 16 result (iter 78): full 640x448 aspect via GS `FRAME_1`/`FRAME_2` `FBW` X-scaling
+- `src/game/overrides/gs_ot_kick.c`: read `FBW = (gsx.frame[ctxt] >> 16) & 0x3Fu` in `gs_emit_tri` and scale X by `640.0f / (float)(fbw * 64u)` when `0 < fbw < 10` (`FBW=8` -> `1.25x` for 512px race framebuffer; `1.0x` for 640px frontend).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe`: NO fault; frontend (`RR_MAX_FRAMES=60`, `build-32/rr_game_aspect_fe.png`, `frame=41`, `4,008` tris) and SE1 race (`RR_MAX_FRAMES=605`, `build-32/rr_game_aspect_race.png`, `frame=562`, `16,444` tris, `4,688,223` total tris, `3,858,455` textured) both visually verified: SE1 race now fills the entire 640x448 viewport edge-to-edge with no right-edge strip, and all HUD elements (timers, position, minimap, gap, tachometer) align properly.
+
 ## Next
-1. The real game renders at full 640x448 aspect (scale PS2 512px `FBW=8` X coordinates by `640/512 = 1.25x` to fill the 640x448 window without the right-edge strip) and reaches Race Results cleanly (or renders frontend `txf`/`bimg` backgrounds).
+1. The real game renders frontend `.LSC`/IPU loadscreens and `txf`/`bimg` backgrounds (implement real IPU/MPEG2 or `bimg` decode in `ipu_decode_image` / `frontend_show_loadscreen`) or reaches Race Results cleanly.
 2. The real game plays `.FLM` intro movies / audio (`engine/audio/*` + miniaudio).
