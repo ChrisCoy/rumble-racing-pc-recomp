@@ -197,6 +197,16 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
             rl_tex_id = it->second.id;
         }
     }
+    const RenderState& rs = impl_->rs;
+    rlDrawRenderBatchActive();
+    if (rs.depth_test) rlEnableDepthTest(); else rlDisableDepthTest();
+    if (rs.depth_write) rlEnableDepthMask(); else rlDisableDepthMask();
+    switch (rs.blend) {
+        case BlendMode::Opaque:   rlDisableColorBlend(); break;
+        case BlendMode::Alpha:    rlEnableColorBlend(); BeginBlendMode(BLEND_ALPHA); break;
+        case BlendMode::Additive: rlEnableColorBlend(); BeginBlendMode(BLEND_ADDITIVE); break;
+        case BlendMode::Multiply: rlEnableColorBlend(); BeginBlendMode(BLEND_MULTIPLIED); break;
+    }
     rlDisableBackfaceCulling();
     rlSetTexture(rl_tex_id);
     rlBegin(RL_TRIANGLES);
@@ -206,13 +216,17 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
             const Vertex2D& v = verts[i + k];
             rlColor4ub(v.r, v.g, v.b, v.a);
             if (rl_tex_id != 0) rlTexCoord2f(v.u, v.v);
-            rlVertex2f(v.x, v.y);
+            rlVertex3f(v.x, v.y, v.z);
         }
     }
     rlEnd();
     rlDrawRenderBatchActive();
     rlSetTexture(0);
     rlEnableBackfaceCulling();
+    if (rs.blend == BlendMode::Opaque) rlEnableColorBlend();
+    else EndBlendMode();
+    rlDisableDepthTest();
+    rlEnableDepthMask();
 }
 
 void Video::draw_texture_2d(TextureHandle t, float x, float y, float w, float h, Color8 tint) {

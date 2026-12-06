@@ -24,10 +24,11 @@
 
 extern "C" {
 int game_main(unsigned argc, unsigned argv);
-struct RrGsTriVert { float x, y, u, v; uint8_t r, g, b, a; };
+struct RrGsTriVert { float x, y, z, u, v; uint8_t r, g, b, a; };
 void rr_gs_set_present_cb(void (*cb)(void));
 const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
 const uint64_t* rr_gs_get_tri_tex0(void);
+const uint8_t* rr_gs_get_tri_flags(void);
 uint32_t rr_gs_get_vram_gen(void);
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
 typedef uint32_t (*rr_pad_poll_fn)(int port, uint8_t analog_out[4]);
@@ -147,6 +148,7 @@ void gs_present_frame() {
     uint32_t nverts = 0;
     const RrGsTriVert* verts = rr_gs_get_tri_verts(&nverts);
     const uint64_t* tri_tex0 = rr_gs_get_tri_tex0();
+    const uint8_t* tri_flags = rr_gs_get_tri_flags();
     static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
 
     g_video->begin_frame({0, 0, 0, 255});
@@ -157,10 +159,18 @@ void gs_present_frame() {
         uint64_t tex_tris = 0;
         while (i < ntris) {
             const uint64_t t0 = tri_tex0[i];
+            const uint8_t fl = tri_flags[i];
             uint32_t j = i + 1;
-            while (j < ntris && tri_tex0[j] == t0) ++j;
+            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl) ++j;
             rr::platform::TextureHandle th = get_or_upload_tex(t0);
             if (th.id != 0) tex_tris += (j - i);
+            rr::platform::RenderState rs{};
+            rs.depth_test = (fl & 1u) != 0;
+            rs.depth_write = (fl & 2u) != 0;
+            if (fl & 8u) rs.blend = rr::platform::BlendMode::Additive;
+            else if (fl & 4u) rs.blend = rr::platform::BlendMode::Alpha;
+            else rs.blend = rr::platform::BlendMode::Opaque;
+            g_video->set_render_state(rs);
             g_video->draw_triangles_2d(v2d + i * 3, static_cast<size_t>(j - i) * 3, th);
             i = j;
         }

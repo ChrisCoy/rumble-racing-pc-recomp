@@ -1350,3 +1350,4 @@ game/ui/ui_text_select_font.c
 game/ui/ui_text_set_alpha.c
 game/ui/ui_text_set_outline.c
 game/ui/ui_text_set_shadow.c
+engine/audio/RR_HandleCtos.c

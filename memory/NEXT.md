@@ -187,6 +187,12 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:cross,340:cross,400:cross"`): NO fault; navigates Main Menu -> 1 Player -> Single Race -> **3D Car Select Showroom** (`frames=406 nonempty=373 tris_drawn=2,070,505`, 7,192 tris/frame); headless screenshot `build-32/rr_game_car.png` visually verified (3D hanging car-lift platform, padlock, glowing ring, prompt bar rendered by the game's own VU1/GS path); 36 distinct stubs hit.
 
+## N3 slice 7 result (iter 69): Z-buffer + GS blend state + real `RR_HandleCtos` (past Car Select & Track Select)
+- Added 24-bit PS2 Z (`float z` in `Vertex2D` / `RrGsTriVert`, mapped to `[-0.99, +0.99]` for Raylib 2D ortho) and tracked GS `TEST_1` (`0x47`), `ZBUF_1` (`0x4E`), `ALPHA_1` (`0x42`), and `PRIM.ABE` in `src/game/overrides/gs_ot_kick.c`, `include/rr/platform/video.h`, `src/platform/raylib/video_raylib.cpp`, and `tests/rr_game.cpp`. Headless screenshot `build-32/rr_game_zbuf.png` visually verified: 3D car-select showroom lift, curtain, and glowing ring now render solidly with proper depth occlusion and alpha/additive blending.
+- Compiled real `engine/audio/RR_HandleCtos.c` (added to `src/game/legacy_sources32.txt`; regenerated `src/game/generated32/legacy_stubs.c` -> 638 stubs, was 639) and updated `src/game/overrides/stream_voice_step_slot.c` to run real stream-slot stepping when `entry->unk_2c != NULL` (guarded for NULL in frontend).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:left,300:left,320:left,360:cross,420:cross,480:cross"`): NO fault; navigates Main Menu -> 1 Player -> Single Race -> Car Select (3x `left` picks unlocked Rookie car) -> Track Select -> leaves `game_wait_load_and_enter_race` (`RR_GsSyncPathZero` dropped from 5,699,046 to 725; 39 distinct stubs, was 42). New stopping point: spins in `game_mode_shutdown` -> `stream_sys_shutdown+0xa3` (`frames=432 nonempty=397 tris_drawn=1,895,185`).
+
 ## Next
-1. The real game navigates past Car Select -> Track Select -> SE1 Race start cleanly (`RR_INPUT_SCRIPT`) and renders the 3D race through the VU1/GS backend (with proper Z-buffer / alpha blending for 3D showroom/race geometry and legible font alpha).
-2. Decode/render frontend `txf`/`bimg` backgrounds and sprites + textured 3D `obf`/`o3d` race geometry through the GS/VU1 backend.
+1. The real game passes `game_mode_shutdown` -> `stream_sys_shutdown` cleanly (`RR_INPUT_SCRIPT`) and enters the SE1 3D race loop, rendering the 3D race through the VU1/GS backend.
+2. Fix font alpha / CLUT rendering in Car Select / Track Select and decode/render frontend `txf`/`bimg` backgrounds and sprites + textured 3D `obf`/`o3d` race geometry through the GS/VU1 backend.

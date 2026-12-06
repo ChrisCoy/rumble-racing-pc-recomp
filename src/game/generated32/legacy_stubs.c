@@ -7,7 +7,6 @@ rr_u64 EnableDmac(void) { rr_stub_hit("EnableDmac"); return 0; }
 rr_u64 FlushCache(void) { rr_stub_hit("FlushCache"); return 0; }
 rr_u64 RR_GsSyncPathZero(void) { rr_stub_hit("RR_GsSyncPathZero"); return 0; }
 rr_u64 RR_HandleAudioBank(void) { rr_stub_hit("RR_HandleAudioBank"); return 0; }
-rr_u64 RR_HandleCtos(void) { rr_stub_hit("RR_HandleCtos"); return 0; }
 rr_u64 RemoveDmacHandler(void) { rr_stub_hit("RemoveDmacHandler"); return 0; }
 rr_u64 acosf(void) { rr_stub_hit("acosf"); return 0; }
 rr_u64 asinf(void) { rr_stub_hit("asinf"); return 0; }

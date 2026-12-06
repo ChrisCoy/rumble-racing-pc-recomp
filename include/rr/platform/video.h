@@ -37,7 +37,7 @@ struct Camera3 {
 struct Color8 { uint8_t r = 255, g = 255, b = 255, a = 255; };
 
 struct Vertex2D {
-    float   x = 0, y = 0;
+    float   x = 0, y = 0, z = 0;
     float   u = 0, v = 0;
     uint8_t r = 255, g = 255, b = 255, a = 255;
 };

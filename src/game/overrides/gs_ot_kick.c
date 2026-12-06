@@ -21,14 +21,15 @@ unsigned long long rr_vif_cmds[128], rr_vif_unpack_qw, rr_gif_tags[4], rr_gif_pr
 /* ---- GS register decode: PACKED GIF data -> per-frame vertex list (rr_gs_verts) ---- */
 unsigned long long rr_gs_packed_regs[16];
 typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q, u, v; uint8_t prim, kick; uint64_t tex0; } RrGsVert;
-typedef struct { float x, y, u, v; uint8_t r, g, b, a; } RrGsTriVert;
+typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } RrGsTriVert;
 #define RR_GS_MAXV (1u << 20)
 #define RR_GS_MAX_TRIV (1u << 20)
 RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
 RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
 uint64_t rr_gs_tri_tex0[RR_GS_MAX_TRIV / 3];
+uint8_t rr_gs_tri_flags[RR_GS_MAX_TRIV / 3];
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
-static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q, u, v; uint64_t tex0; uint32_t ofx, ofy; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, 0, 0x6C00, 0x7200};
+static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q, u, v; uint64_t tex0; uint32_t ofx, ofy; uint64_t test1, zbuf1, alpha1; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, 0, 0x6C00, 0x7200, 0, 0, 0x44};
 static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
@@ -36,6 +37,7 @@ void rr_gs_present(void) { if (rr_gs_present_cb) rr_gs_present_cb(); }
 void gs_swap_buffers(void) { rr_gs_present(); }
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
+const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
 static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c) {
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
@@ -48,10 +50,24 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     if (th > 10) th = 10;
     const float inv_tw = 1.0f / (float)(1u << tw), inv_th = 1.0f / (float)(1u << th);
     rr_gs_tri_tex0[rr_gs_ntriv / 3] = tex0;
+    uint8_t flags = 0;
+    uint32_t zte = (uint32_t)((gsx.test1 >> 16) & 1u);
+    uint32_t ztst = (uint32_t)((gsx.test1 >> 17) & 3u);
+    if (zte && ztst >= 2u) flags |= 1u; /* depth_test */
+    if (!((gsx.zbuf1 >> 32) & 1u)) flags |= 2u; /* depth_write */
+    if ((gsx.prim >> 6) & 1u) {
+        flags |= 4u; /* alpha_blend */
+        uint32_t a_sel = (uint32_t)(gsx.alpha1 & 3u);
+        uint32_t b_sel = (uint32_t)((gsx.alpha1 >> 2) & 3u);
+        uint32_t d_sel = (uint32_t)((gsx.alpha1 >> 6) & 3u);
+        if (a_sel == 0u && b_sel == 2u && d_sel == 1u) flags |= 8u; /* additive */
+    }
+    rr_gs_tri_flags[rr_gs_ntriv / 3] = flags;
     const RrGsVert *vs[3] = {a, b, c};
     for (int i = 0; i < 3; i++) {
         RrGsTriVert *o = &rr_gs_tri_verts[rr_gs_ntriv++];
         o->x = vs[i]->x - ox; o->y = (vs[i]->y - oy) * 2.0f;
+        o->z = ((float)(vs[i]->z & 0xFFFFFFu) / 16777215.0f) * 1.98f - 0.99f;
         if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
             else { float q = vs[i]->q != 0.0f ? vs[i]->q : 1.0f; o->u = vs[i]->s / q; o->v = vs[i]->t / q; }
@@ -107,6 +123,9 @@ static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
     else if (addr == 0x18) { gsx.ofx = d[0] & 0xFFFF; gsx.ofy = d[1] & 0xFFFF; }
     else if (addr == 0x1B) { gsx.prim = (gsx.prim & 7u) | (d[0] & 0x7F8u); }
+    else if (addr == 0x42) { gsx.alpha1 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x47) { gsx.test1 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x4E) { gsx.zbuf1 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
 }
 
 static void gs_reglist(uint32_t reg, uint64_t val) {
