@@ -35,8 +35,8 @@ static struct {
     float s, t, q, u, v;
     uint64_t tex0[2];
     uint32_t ofx[2], ofy[2];
-    uint64_t test[2], zbuf[2], alpha[2];
-} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}};
+    uint64_t test[2], zbuf[2], alpha[2], frame[2];
+} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}};
 static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
@@ -51,6 +51,7 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     const uint32_t eff_prim = (gsx.prim & 7u) | ((gsx.prmodecont ? gsx.prim : gsx.prmode) & 0x7F8u);
     const uint32_t ctxt = (eff_prim >> 9) & 1u;
+    if (((gsx.frame[ctxt] >> 32) & 0x00FFFFFFu) == 0x00FFFFFFu) return;
     const float ox = gsx.ofx[ctxt] / 16.0f, oy = gsx.ofy[ctxt] / 16.0f;
     const int tme = (eff_prim >> 4) & 1;
     const int fst = (eff_prim >> 8) & 1;
@@ -153,6 +154,7 @@ static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.prmodecont = 0; }
     else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
     else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
+    else if (addr == 0x4C || addr == 0x4D) { gsx.frame[addr - 0x4C] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
     else if (addr == 0x4E || addr == 0x4F) { gsx.zbuf[addr - 0x4E] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
 }
 

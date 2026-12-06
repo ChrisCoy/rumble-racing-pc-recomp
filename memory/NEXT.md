@@ -211,6 +211,12 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_GAME_SECONDS=35 RR_MAX_FRAMES=475 RR_SCREENSHOT=build-32/rr_game_race_tex8.png`): NO fault; `frame=468 nonempty=430 tris=27734 tex_tris=2,451,886` (`2,640,011` / `2,989,729` total); headless screenshot `build-32/rr_game_race_tex8.png` visually verified: crisp textured asphalt road with lane markings, grass hills, wooden fences, utility poles, and colored cars on the SE1 starting grid.
 
+## N3 slice 11 result (iter 73): GS `FRAME_1`/`FRAME_2` `FBMSK` masking removes white foreground artifact + ranged `RR_INPUT_SCRIPT`
+- `src/game/overrides/gs_ot_kick.c`: tracked GS `FRAME_1` (`0x4C`) and `FRAME_2` (`0x4D`) per context and skipped emitting triangles when `((gsx.frame[ctxt] >> 32) & 0x00FFFFFFu) == 0x00FFFFFFu` (PS2 RGB-write-masked Z/alpha pass that drew the giant white foreground column on the left of `rr_game_race_tex8.png`).
+- `tests/rr_game.cpp`: extended `RR_INPUT_SCRIPT` to accept `<start>-<end>:<btn>` hold ranges (e.g. `460-520:cross,490-515:right`) in addition to 3-frame `<frame>:<btn>` taps.
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_MAX_FRAMES=520 RR_SCREENSHOT=build-32/rr_game_race_drive.png RR_SCREENSHOT_FRAME=478 RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:left,300:left,320:left,360:cross,420:cross,460-520:cross,490-515:right"`): NO fault; `frame=516 nonempty=478 tris=27560 tex_tris=3,779,187` (`4,257,261` total tris, `3,886,687` textured); headless screenshot `build-32/rr_game_race_drive.png` visually verified: giant white foreground quad is completely gone, all 6 cars on the SE1 starting grid + track + median + hills + fences render cleanly. Note: frame 516 is still inside the pre-race 3-2-1-GO countdown (~50 frames into race); race rendering runs ~0.5 s/frame in headless unpaced mode (profile/optimize `gs_present_frame` / `vu1_exec` if needed to reach post-countdown driving quickly).
+
 ## Next
-1. The real game runs a full drivable lap on SE1 (verify pad throttle/steer in `game_run_race_mode` via `RR_INPUT_SCRIPT`, check what causes the large white foreground quad on the left of `rr_game_race_tex8.png` — likely an untextured/alpha-tested HUD or start-gate sprite — and fix HUD/font alpha).
+1. The real game completes the 3-2-1-GO countdown and drives down SE1 under pad throttle/steer (`RR_INPUT_SCRIPT` hold `cross` past countdown; profile/speed up headless race frame time if needed so 300+ race frames run within the watchdog, and verify car movement + HUD).
 2. The real game renders frontend `txf`/`bimg` backgrounds and reaches Race Results cleanly.

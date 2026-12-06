@@ -52,7 +52,8 @@ bool g_screenshot_saved = false;
 uint64_t g_max_frames = 0;
 
 struct ScriptedPress {
-    uint64_t frame = 0;
+    uint64_t start_frame = 0;
+    uint64_t end_frame = 0;
     uint32_t ps2_mask = 0;
 };
 std::vector<ScriptedPress> g_input_script;
@@ -63,7 +64,13 @@ void parse_input_script(const char* s) {
         while (*s == ' ' || *s == ',') ++s;
         if (!*s) break;
         char* end = nullptr;
-        const uint64_t frame = std::strtoull(s, &end, 10);
+        const uint64_t start_f = std::strtoull(s, &end, 10);
+        if (!end) break;
+        uint64_t end_f = start_f + 3;
+        if (*end == '-') {
+            s = end + 1;
+            end_f = std::strtoull(s, &end, 10);
+        }
         if (!end || *end != ':') break;
         s = end + 1;
         const char* tok = s;
@@ -82,7 +89,7 @@ void parse_input_script(const char* s) {
         else if (name == "select") mask = 0x0100u;
         else if (name == "l1") mask = 0x0004u;
         else if (name == "r1") mask = 0x0008u;
-        if (mask) g_input_script.push_back({frame, mask});
+        if (mask) g_input_script.push_back({start_f, end_f, mask});
     }
 }
 
@@ -112,7 +119,7 @@ uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
     if (port == 0 && !g_input_script.empty()) {
         const uint64_t f = g_frames_presented.load(std::memory_order_relaxed);
         for (const auto& sp : g_input_script) {
-            if (f >= sp.frame && f < sp.frame + 3) ps2 |= sp.ps2_mask;
+            if (f >= sp.start_frame && f < sp.end_frame) ps2 |= sp.ps2_mask;
         }
     }
     return ps2;
