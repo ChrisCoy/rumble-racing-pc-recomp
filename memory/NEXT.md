@@ -193,6 +193,12 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:left,300:left,320:left,360:cross,420:cross,480:cross"`): NO fault; navigates Main Menu -> 1 Player -> Single Race -> Car Select (3x `left` picks unlocked Rookie car) -> Track Select -> leaves `game_wait_load_and_enter_race` (`RR_GsSyncPathZero` dropped from 5,699,046 to 725; 39 distinct stubs, was 42). New stopping point: spins in `game_mode_shutdown` -> `stream_sys_shutdown+0xa3` (`frames=432 nonempty=397 tris_drawn=1,895,185`).
 
+## N3 slice 8 result (iter 70): real game enters and renders the SE1 3D race through VU1/GS
+- `src/game/overrides/stream_sys_shutdown.c` (excluded `engine/stream/stream_sys_shutdown.c` and `engine/stream/stream_drain_reads.c` from `src/game/legacy_sources32.txt` + `src/game/legacy_exclude.txt`): pumps `rr_cd_poll()` inside `while (D_001EF9D5 != 0)` so single-threaded host CD completion clears the in-flight flag instead of spinning forever on mode transition.
+- `src/game/overrides/hud_player_init.c` (excluded `game/hud/hud_player_init.c`): replaces MIPS `LIVE_A0()` register-pass macro with explicit `s0` argument and matches `fix_float_arg_order` (`hud_anim_mgr_set_origin(x, y, z, mgr)`).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:left,300:left,320:left,360:cross,420:cross,480:cross"`): NO fault, `EXIT=0`; navigates Main Menu -> 1 Player -> Single Race -> Car Select -> Track Select -> `game_mode_shutdown` -> **`game_run_race_mode` (SE1 3D Race)** (`RR_MAX_FRAMES=520 nonempty=482 tris_drawn=4,249,097 tex_tris=643,140`; ~27,734 tris/frame in race). Headless screenshot `build-32/rr_game_race_se1.png` (`frame=468 nonempty=430 tris=27734`) visually verified: 6 cars on the SE1 starting grid, track, grandstands, hills, sky, and car shadows rendered natively by the game's own VU1/GS path.
+
 ## Next
-1. The real game passes `game_mode_shutdown` -> `stream_sys_shutdown` cleanly (`RR_INPUT_SCRIPT`) and enters the SE1 3D race loop, rendering the 3D race through the VU1/GS backend.
-2. Fix font alpha / CLUT rendering in Car Select / Track Select and decode/render frontend `txf`/`bimg` backgrounds and sprites + textured 3D `obf`/`o3d` race geometry through the GS/VU1 backend.
+1. The real game renders textured 3D SE1 race geometry (wire `txf` VRAM uploads into `rr_gs_vram` / `gs_load_image.c` and decode VU1 `ST`/`STQ` UVs in `gs_ot_kick.c`) and fixes font alpha / CLUT rendering in Car Select / Track Select.
+2. The real game runs a full drivable lap on SE1 (pad throttle/steer in `game_run_race_mode`, HUD rendering, and frontend `txf`/`bimg` backgrounds).

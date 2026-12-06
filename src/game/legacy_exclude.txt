@@ -34,3 +34,6 @@ engine/graphics/gs/spr_vif_*.c
 # engine/graphics/gs/gs_quad_batch_*.c
 # engine/graphics/gs/gs_vram_*.c
 engine/stream/stream_voice_step_slot.c
+engine/stream/stream_sys_shutdown.c
+engine/stream/stream_drain_reads.c
+game/hud/hud_player_init.c

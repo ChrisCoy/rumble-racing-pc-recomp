@@ -558,7 +558,6 @@ engine/stream/stream_buf_return_free.c
 engine/stream/stream_chunk_release_drain.c
 engine/stream/stream_chunk_release_enqueue.c
 engine/stream/stream_drain_chunks.c
-engine/stream/stream_drain_reads.c
 engine/stream/stream_get_load_progress.c
 engine/stream/stream_music_can_interrupt.c
 engine/stream/stream_music_is_active.c
@@ -580,7 +579,6 @@ engine/stream/stream_speech_on_finish.c
 engine/stream/stream_speech_poll_start.c
 engine/stream/stream_start_read.c
 engine/stream/stream_sys_init.c
-engine/stream/stream_sys_shutdown.c
 engine/stream/stream_update.c
 engine/stream/stream_vagm_a_arm.c
 engine/stream/stream_vagm_a_ring_flush.c
@@ -1030,7 +1028,6 @@ game/hud/hud_pause_draw_options.c
 game/hud/hud_pause_get_menu_layout.c
 game/hud/hud_pause_poll_input.c
 game/hud/hud_pause_update_options.c
-game/hud/hud_player_init.c
 game/hud/hud_player_init_widgets.c
 game/hud/hud_player_reset_banner.c
 game/hud/hud_player_reset_flags.c
