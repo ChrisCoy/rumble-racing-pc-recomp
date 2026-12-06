@@ -6,7 +6,14 @@
 #include <string.h>
 #include <dirent.h>
 #include <direct.h>
-#include <sys/stat.h>
+#include <windows.h>
+
+/* CRT stat() is a link stub in this build; use Win32 attributes. Returns -1 missing, 0 file, 1 dir. */
+static int path_kind(const char *p) {
+    DWORD a = GetFileAttributesA(p);
+    if (a == INVALID_FILE_ATTRIBUTES) return -1;
+    return (a & FILE_ATTRIBUTE_DIRECTORY) ? 1 : 0;
+}
 
 #define MC_MAXFD 8
 static FILE *g_fd[MC_MAXFD];
@@ -106,14 +113,12 @@ int sceMcFlush(unsigned fd) {
 int sceMcMkdir(int port, int slot, void *name) {
     char p[512]; host_path(port, slot, (const char *)name, p, sizeof p);
     ensure_root(port, slot);
-    struct stat st;
-    if (stat(p, &st) == 0) return done(7, -4);
+    if (path_kind(p) >= 0) return done(7, -4);
     return done(7, _mkdir(p) == 0 ? 0 : -2);
 }
 int sceMcChdir(int port, int slot, void *name, unsigned cur) {
     char p[512]; host_path(port, slot, (const char *)name, p, sizeof p);
-    struct stat st;
-    if (stat(p, &st) != 0) return done(8, -4);
+    if (path_kind(p) != 1) return done(8, -4);
     if (((const char *)name)[0] == '/') snprintf(g_cwd, sizeof g_cwd, "%s", (const char *)name);
     else if (strcmp((const char *)name, "..") == 0) { char *s = strrchr(g_cwd, '/'); if (s && s != g_cwd) *s = 0; else strcpy(g_cwd, "/"); }
     else if (strcmp((const char *)name, ".") != 0) {
@@ -125,9 +130,9 @@ int sceMcChdir(int port, int slot, void *name, unsigned cur) {
 }
 int sceMcDelete(int port, int slot, void *name) {
     char p[512]; host_path(port, slot, (const char *)name, p, sizeof p);
-    struct stat st;
-    if (stat(p, &st) != 0) return done(11, -4);
-    int r = (st.st_mode & S_IFDIR) ? _rmdir(p) : remove(p);
+    int k = path_kind(p);
+    if (k < 0) return done(11, -4);
+    int r = (k == 1) ? _rmdir(p) : remove(p);
     return done(11, r == 0 ? 0 : -6);
 }
 int sceMcFormat(int port, int slot) { ensure_root(port, slot); return done(12, 0); }
@@ -153,27 +158,26 @@ int sceMcGetDir(int port, int slot, void *name, unsigned mode, unsigned maxent, 
     if (sl) { char d[256]; snprintf(d, sizeof d, "%.*s", (int)(sl - n) ? (int)(sl - n) : 1, n); host_path(port, slot, d, dirp, sizeof dirp); }
     else host_path(port, slot, ".", dirp, sizeof dirp);
     ensure_root(port, slot);
-    DIR *d = opendir(dirp);
-    if (!d) return done(9, -4);
+    char pat_path[800]; snprintf(pat_path, sizeof pat_path, "%s/*", dirp);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat_path, &fd);
+    if (h == INVALID_HANDLE_VALUE) return done(9, -4);
     uint8_t *t = (uint8_t *)(uintptr_t)table;
     int cnt = 0;
-    struct dirent *e;
-    while ((e = readdir(d)) && cnt < (int)maxent) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") ) { /* real cards list them in subdirs */ }
-        if (!match(pat, e->d_name)) continue;
-        char fp[768]; snprintf(fp, sizeof fp, "%s/%s", dirp, e->d_name);
-        struct stat st;
-        if (stat(fp, &st) != 0) continue;
+    do {
+        if (cnt >= (int)maxent) break;
+        if (!match(pat, fd.cFileName)) continue;
+        int isdir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         uint8_t *o = t + cnt * 64;
         memset(o, 0, 64);
         o[1] = 0; o[2] = 0; o[3] = 12; o[4] = 1; o[5] = 1; o[6] = 0x26; o[7] = 0xD8; /* 2000-01-01 */
         memcpy(o + 8, o, 8);
-        uint32_t sz = (st.st_mode & S_IFDIR) ? 0 : (uint32_t)st.st_size;
-        uint16_t at = (st.st_mode & S_IFDIR) ? 0x8427 : 0x8497;
+        uint32_t sz = isdir ? 0 : (uint32_t)fd.nFileSizeLow;
+        uint16_t at = isdir ? 0x8427 : 0x8497;
         memcpy(o + 16, &sz, 4); memcpy(o + 20, &at, 2);
-        snprintf((char *)o + 32, 32, "%s", e->d_name);
+        snprintf((char *)o + 32, 32, "%s", fd.cFileName);
         ++cnt;
-    }
-    closedir(d);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
     return done(9, cnt);
 }
