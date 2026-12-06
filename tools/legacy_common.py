@@ -1235,9 +1235,18 @@ def prep(text, mode32=False):
         text = fix_float_arg_order(text)
         text = fix_stack_address(text)
         text = fix_div_by_zero(text)
+        text = text.replace(
+            '#define ARGS_HI0() __asm__ volatile("pcpyld $4,$0,$4\\n\\tpcpyld $5,$0,$5\\n\\tpcpyld $6,$0,$6" ::: "$4", "$5", "$6")',
+            '#define ARGS_HI0() ((void)0)',
+        )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
-        text = _GLOBAL_REG.sub(lambda m: "static %s %s;" % (m.group(1), m.group(2)), text)
+        text = _GLOBAL_REG.sub(
+            lambda m: "static %s %s = (%s)0x001F16F0;" % (m.group(1), m.group(2), m.group(1))
+            if (m.group(3) and '"$28"' in m.group(3))
+            else "static %s %s;" % (m.group(1), m.group(2)),
+            text,
+        )
         text = _LOCAL_PIN.sub(lambda m: "%s %s" % (m.group(1), m.group(2)), text)
         text = _RAW_WORD.sub(";", text)
         # VU0 vf8 register emulated by a host global (only its stale w lane is ever observed)

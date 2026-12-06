@@ -180,6 +180,13 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe`: NO fault; `RR_PACING=1 RR_MAX_FRAMES=60` runs at 60 Hz (~1.54 s incl. startup); `RR_INPUT_SCRIPT="100:down,130:down"` headless screenshot `build-32/rr_game_menu2.png` visually verified: full-height main menu renders and cursor moves from "1 Player" to "Difficulty" with updated bottom prompt bar; 4 s run -> **34 distinct stubs** (was 37; `pad_init`/`pad_poll_all`/`pad_get_buttons` now real).
 
+## N3 slice 6 result (iter 68): real 3D car-select showroom renders through VU1/GS
+- `tools/legacy_common.py`: stripped `ARGS_HI0()` MIPS `pcpyld` macro so `game/frontend/frontend_screen_car_select.c` compiles cleanly (added to `src/game/legacy_sources32.txt`; regenerated `src/game/generated32/legacy_stubs.c` -> 639 stubs, was 640); initialized file-scope `register ... __asm__("$28")` globals to `0x001F16F0` (`$gp`) instead of `0` (fixes 4 files: `frontend_cam_update.c`, `frontend_render_3d_scene.c`, `actor_snap_to_track.c`, `race_clear_globals.c`).
+- `tools/gen_link_support.py`: sign-extended 16-bit `$gp` offsets (`0x8000..0xFFFF`) in `resolve_addr()` so `g_scene_mgr_gp` (`D_000099B8`) resolves to `0x001EB0A8` (matching `g_scene_mgr`) instead of `0x001FB0A8`.
+- `src/game/overrides/stream_voice_step_slot.c`: safe no-op override returning `0` while IOP/SPU2 voice stream banks are unloaded (`engine/stream/stream_voice_step_slot.c` excluded).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:cross,340:cross,400:cross"`): NO fault; navigates Main Menu -> 1 Player -> Single Race -> **3D Car Select Showroom** (`frames=406 nonempty=373 tris_drawn=2,070,505`, 7,192 tris/frame); headless screenshot `build-32/rr_game_car.png` visually verified (3D hanging car-lift platform, padlock, glowing ring, prompt bar rendered by the game's own VU1/GS path); 36 distinct stubs hit.
+
 ## Next
-1. The real game renders full frontend backgrounds/sprites (`txf`/`bimg`) and enters a race cleanly: verify navigating `1 Player` -> track/car select -> race start (`RR_INPUT_SCRIPT`) and decode/render any missing GS texture formats or sprites encountered along the way.
-2. Decode/render textured 3D `obf`/`o3d` race geometry through the GS/VU1 backend so the SE1 race renders on screen.
+1. The real game navigates past Car Select -> Track Select -> SE1 Race start cleanly (`RR_INPUT_SCRIPT`) and renders the 3D race through the VU1/GS backend (with proper Z-buffer / alpha blending for 3D showroom/race geometry and legible font alpha).
+2. Decode/render frontend `txf`/`bimg` backgrounds and sprites + textured 3D `obf`/`o3d` race geometry through the GS/VU1 backend.

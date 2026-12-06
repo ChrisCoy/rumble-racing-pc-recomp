@@ -33,3 +33,4 @@ engine/graphics/gs/gs_payload_cursor.c
 engine/graphics/gs/spr_vif_*.c
 # engine/graphics/gs/gs_quad_batch_*.c
 # engine/graphics/gs/gs_vram_*.c
+engine/stream/stream_voice_step_slot.c

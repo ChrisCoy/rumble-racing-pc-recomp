@@ -591,7 +591,6 @@ engine/stream/stream_voice_enqueue_interrupt.c
 engine/stream/stream_voice_enqueue_priority.c
 engine/stream/stream_voice_queue_clear.c
 engine/stream/stream_voice_release_all_bufs.c
-engine/stream/stream_voice_step_slot.c
 engine/stream/stream_voice_update.c
 game/actor/actor_ai_car_dispatch.c
 game/actor/actor_align_to_ground.c
@@ -936,6 +935,7 @@ game/frontend/frontend_reset_records.c
 game/frontend/frontend_run_loop.c
 game/frontend/frontend_run_screen.c
 game/frontend/frontend_screen_audio.c
+game/frontend/frontend_screen_car_select.c
 game/frontend/frontend_screen_controller.c
 game/frontend/frontend_screen_cup_results.c
 game/frontend/frontend_screen_cup_select.c

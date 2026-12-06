@@ -27,9 +27,11 @@ GAME_GP = 0x001F16F0
 
 
 def resolve_addr(a):
-    """Legacy symbol value -> real address. D_0000XXXX are gp+XXXX, D_FFFFXXXX are gp-(0x10000-XXXX) ($gp aliases)."""
+    """Legacy symbol value -> real address. D_0000XXXX are gp+s16(XXXX), D_FFFFXXXX are gp-(0x10000-XXXX) ($gp aliases)."""
     if a >= 0xFFFF0000:
         return (GAME_GP + a - 0x100000000) & 0xFFFFFFFF
+    if a < 0x10000:
+        return (GAME_GP + (a - 0x10000 if a >= 0x8000 else a)) & 0xFFFFFFFF
     if a < 0x100000:
         return GAME_GP + a
     return a
