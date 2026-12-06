@@ -10,7 +10,6 @@ rr_u64 RemoveDmacHandler(void) { rr_stub_hit("RemoveDmacHandler"); return 0; }
 rr_u64 acosf(void) { rr_stub_hit("acosf"); return 0; }
 rr_u64 asinf(void) { rr_stub_hit("asinf"); return 0; }
 rr_u64 audio_iop_sif_handler(void) { rr_stub_hit("audio_iop_sif_handler"); return 0; }
-rr_u64 fmod(void) { rr_stub_hit("fmod"); return 0; }
 rr_u64 fputc(void) { rr_stub_hit("fputc"); return 0; }
 rr_u64 func_0013F280(void) { rr_stub_hit("func_0013F280"); return 0; }
 rr_u64 func_001470F0(void) { rr_stub_hit("func_001470F0"); return 0; }
@@ -45,7 +44,6 @@ rr_u64 pad_stop_all_vibration(void) { rr_stub_hit("pad_stop_all_vibration"); ret
 rr_u64 sceGsExecStoreImage(void) { rr_stub_hit("sceGsExecStoreImage"); return 0; }
 rr_u64 sceGsSetDefStoreImage(void) { rr_stub_hit("sceGsSetDefStoreImage"); return 0; }
 rr_u64 sceGsSyncPath(void) { rr_stub_hit("sceGsSyncPath"); return 0; }
-rr_u64 stat64i32(void) { rr_stub_hit("stat64i32"); return 0; }
 rr_u64 strrchr(void) { rr_stub_hit("strrchr"); return 0; }
 rr_u64 timer_init(void) { rr_stub_hit("timer_init"); return 0; }
 rr_u64 vu0_sys_init(void) { rr_stub_hit("vu0_sys_init"); return 0; }
