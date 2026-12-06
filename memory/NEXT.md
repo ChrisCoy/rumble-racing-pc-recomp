@@ -137,8 +137,14 @@ vu1_init_double_buffer.c -> rr_vif_set_double_buffer(0x80,0x1C0) in gs_ot_kick.c
 Result (rr_game 8 s, 1800 kicks): strip tris 544 -> 899,840; ADC verts 982,840 -> 82,936 (of 983k). 733 stubs/74 hit. 9/9 ctest.
 Remaining: the logged [xyzf] first words still print 0 (that sample may be the ADC start-up verts / pre-fix print); verify XYZF values are sane screen coords.
 
+## N2 slice 17 result (iter 61): matrix rows vf5-8 are zero because no one uploads them
+vu1_exec.c: upper op now reads registers BEFORE the same-pair lower op writes (HW semantics); no delta (900,448 non-ADC verts, x=y=0, 8 s).
+Traced run 1: the 1b2 setup jumps to 0x274 and LQs absolute q0..q11 -> vf1..vf12 ONCE; q4-q7 (vf5-8 = transform matrix) are 0 in rr_vu1_data at that point, so vf26=vf5..8*vf23=0
+for every later vertex. Nobody uploads the matrix/constants: the producer is the still-STUBBED scratchpad VIF builder (spr_vif_init/_flush/_pack_color_strip/_reset_cursor_c, gs_quad_batch_*, scratchpad 0x70000000).
+So the circle-fan chains we see are only part of the picture; the camera/projection upload (UNPACK to q0-q11 before MSCAL) never reaches rr_vu1_data.
+
 ## Next
-1. The real game reaches NON-ZERO VU1 XYZF: the 2D circle-fan batch stores x=y=0 for all non-ADC verts. Trace RR_VU1_TRACE=<run#> at the MUL/MADD/FTOI4 + SQ (pc ~1e2..1f0) path: print vf of circle point (q7+), vf scale/centre (q0-q3) and the result before FTOI4; check MADD/MULA accumulator, FTOI4 and the vf25*16 scaling in vu1_exec.c.
+1. The real game reaches a working scratchpad: map 0x70000000 (16 KB) + uncached alias (0x20000000 / 0x30000000 bit) in the identity arena (or override spr_vif_* with plain host buffers), make spr_vif_init/flush real, so the matrix UNPACK to VU1 q0-q11 reaches rr_vu1_data -> non-zero XYZF (check [gsv] inscreen>0).
 2. Then draw the vertex list via rr::platform raylib (rr_gs_verts).
-3. Make scratchpad (0x70000000) + uncached alias work so spr_vif_*, gs_quad_batch_*, gs_vram_* can be real.
+3. gs_quad_batch_*, gs_vram_* real.
 4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.

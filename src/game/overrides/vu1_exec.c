@@ -232,9 +232,10 @@ void rr_vu1_run(uint32_t pc, int cont) {
         if (tracing && n < 500) fprintf(stderr, "T %03x: %08x %08x q=%08x vf25=%08x %08x %08x %08x clip=%x vi1=%x vi10=%x vi12=%x\n", pc, lo, up, qreg, vf[25][0], vf[25][1], vf[25][2], vf[25][3], clipf, vi[1], vi[10], vi[12]);
         if (tracing && pc == 0x1d3 && n < 400) { for (int r = 5; r <= 8; r++) fprintf(stderr, "M vf%d=%08x %08x %08x %08x%c", r, vf[r][0], vf[r][1], vf[r][2], vf[r][3], 10); fprintf(stderr, "M vf23=%08x %08x %08x %08x%c", vf[23][0], vf[23][1], vf[23][2], vf[23][3], 10); }
         if (tracing && pc == 0x1d7 && n < 400) fprintf(stderr, "C vf26=%08x %08x %08x %08x clipf=%x%c", vf[26][0], vf[26][1], vf[26][2], vf[26][3], clipf, 10);
-        Up u; upper(up & 0x07FFFFFF, &u);
-        uint32_t tgt = 0; int br = 0;
-        if (up & 0x80000000) ireg = lo; else br = lower(lo, pc, &tgt);
+        Up u; uint32_t tgt = 0; int br = 0;
+        if (up & 0x80000000) ireg = lo;
+        upper(up & 0x07FFFFFF, &u); /* upper reads registers BEFORE the lower op of the same pair writes them */
+        if (!(up & 0x80000000)) br = lower(lo, pc, &tgt);
         /* apply upper after lower */
         if (u.kind == 1 || u.kind == 3) { if (u.reg) for (int i = 0; i < 4; i++) if (u.dest & (8 >> i)) vf[u.reg][i] = u.v[i]; }
         else if (u.kind == 2) { for (int i = 0; i < 4; i++) if (u.dest & (8 >> i)) acc[i] = u.v[i]; }
