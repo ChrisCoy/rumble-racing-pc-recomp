@@ -90,3 +90,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 N2 slice 15 (iter 59): vu1_init_double_buffer stub left VIF BASE/OFFSET=0 so batches clobbered VU1 constants; override sets 0x80/0x1C0: tris 544 -> 899,840; 9/9 ctest.
 - 2026-12-06 N2 slice 16 (iter 60): added [gsv] XYZF stats: all 900k non-ADC verts have x=y=0 (tri count meaningless); next trace MUL/MADD/FTOI4 path; 9/9 ctest.
 - 2026-12-06 N2 slice 17 (iter 61): VU1 upper reads pre-lower regs (HW order); no delta; matrix q4-q7 never uploaded -> stubbed spr_vif_* scratchpad builder is the real blocker; 9/9 ctest.
+- 2026-12-06 N2 slice 18 (iter 62): compiled real render_flush_dirty_state.c -> VU1 constants + GS A+D DIRECT packets flow; [gsv] inscreen=896,273/900,448 (x=[5e73,8238] y=[7d0b,8171]), tex0=208k, 66 stubs; 9/9 ctest.

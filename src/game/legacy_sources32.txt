@@ -1289,3 +1289,4 @@ engine/graphics/gs/gs_ot_shutdown.c
 engine/graphics/gs/gs_payload_commit.c
 engine/graphics/gs/gs_payload_reset.c
 engine/graphics/gs/render_set_gs_bitblt.c
+engine/graphics/renderer/render_flush_dirty_state.c

@@ -101,3 +101,4 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 
 - When replacing a sub-init with an override (vu1_init_all), check which side effects (scratchpad VIF packets: BASE/OFFSET) the original did; skipping them silently zeroes VU1 state. Also add any CRT fn the build newly uses (atoi) to gen_link_support.py exclusions.
 - Count of tris is not evidence of correct VU1 output: check vertex coordinate stats ([gsv] line) too.
+- (2026-12-06) `render_flush_dirty_state` is pure C (no HW/asm) and emits both VU1 constant UNPACKs (matrices/params) and GS A+D DIRECT packets; keeping it excluded leaves VU1 transform matrices zeroed and hides all GS register state.

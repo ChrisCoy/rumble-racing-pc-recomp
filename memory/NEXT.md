@@ -143,8 +143,11 @@ Traced run 1: the 1b2 setup jumps to 0x274 and LQs absolute q0..q11 -> vf1..vf12
 for every later vertex. Nobody uploads the matrix/constants: the producer is the still-STUBBED scratchpad VIF builder (spr_vif_init/_flush/_pack_color_strip/_reset_cursor_c, gs_quad_batch_*, scratchpad 0x70000000).
 So the circle-fan chains we see are only part of the picture; the camera/projection upload (UNPACK to q0-q11 before MSCAL) never reaches rr_vu1_data.
 
+## N2 slice 18 result (iter 62): render_flush_dirty_state real -> real in-screen VU1 vertices + GS A+D state
+Un-excluded `engine/graphics/renderer/render_flush_dirty_state.c` (added to `src/game/legacy_sources32.txt`, regenerated `src/game/generated32/legacy_stubs.c`). Together with the `spr_vif_*` scratchpad overrides, VU1 constant UNPACKs (matrices/params) and GS A+D DIRECT packets now flow into `gs_ot_kick`.
+Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 inscreen=896273 x=[5e73,8238] y=[7d0b,8171]` (was inscreen=0 x=[0,0] y=[0,0]); `DIRECT=272451`, `tex0=208195`, 66 distinct stubs (was 74).
+
 ## Next
-1. The real game reaches a working scratchpad: map 0x70000000 (16 KB) + uncached alias (0x20000000 / 0x30000000 bit) in the identity arena (or override spr_vif_* with plain host buffers), make spr_vif_init/flush real, so the matrix UNPACK to VU1 q0-q11 reaches rr_vu1_data -> non-zero XYZF (check [gsv] inscreen>0).
-2. Then draw the vertex list via rr::platform raylib (rr_gs_verts).
-3. gs_quad_batch_*, gs_vram_* real.
-4. vsync pacing in gs_wait_vsync (60 Hz); pad_poll_all/pad_get_buttons -> rr::platform input.
+1. The real game draws its own VU1/GS geometry on screen: feed `rr_gs_verts` from `gs_ot_kick` into `rr::platform` (Raylib) and present on `gs_swap_buffers` / `gs_wait_vsync` (verify with headless screenshot or frame draw count > 0).
+2. Make `gs_quad_batch_*` and `gs_vram_*` real so 2D UI quads/text and textures flow into GS local memory.
+3. vsync pacing in `gs_wait_vsync` (60 Hz); `pad_poll_all`/`pad_get_buttons` -> `rr::platform` input.
