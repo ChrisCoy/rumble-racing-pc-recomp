@@ -5,14 +5,19 @@ Reuses run.py for the gate, prompts (prompts/*.md), STATUS parsing, progress det
 rules; only the agent call differs. Default model: gemini-4-neon-low (Gemini 4 Neon, low effort; the effort
 is part of the model id, see `agy models`).
 
-UNTESTED against a live agy session (written 2026-12-05 without quota). Things to check on the first run
-(`--iters 1`, then look at local/agent_loop/gemini-<profile>/iter-NNN.json):
-  - the JSON shape of `agy -p --output-format json` (parse_agy_result() tries several common keys and falls
-    back to the raw text for the STATUS line; cost/tokens are recorded only if the JSON has them);
-  - permissions: agy has no per-command allow/deny list on the command line. `--mode auto` approves tool
-    calls, so the `git push` / `reset --hard` / `clean` denials of the Claude runner are NOT enforced here,
-    only asked for in the prompt. Use `--mode accept-edits` if that is too loose (shell commands may then
-    block waiting for approval in print mode).
+Verified against agy 1.5.25 on Windows 10 (2026-12-06):
+  - `agy -p --output-format json` prints one object: {conversation_id, status: "SUCCESS", response,
+    duration_seconds, num_turns, usage: {input_tokens, output_tokens, thinking_tokens, cache_read_tokens,
+    total_tokens}, denied_actions?: [{action, display_name}]}. No cost and no model field.
+  - permissions: `--mode auto` needs the Win11 24H2 sandbox; on Win10 agy silently falls back to the default
+    mode (request-review), where headless runs soft-deny EVERY shell command and cancel the whole turn
+    (rc=0, empty response, denied_actions set). `permissions.allow` rules passed via --settings are ignored
+    in that case, and `permissions.deny` is ignored under always-proceed. So the runner uses
+    --settings {"toolPermission": "always-proceed"} and enforces safety itself:
+      * `git push` is blocked via GIT_CONFIG_* env (origin pushurl -> invalid URL; agy's shell inherits it);
+      * before each call the working tree is snapshotted (`git stash create`, pinned under
+        refs/agent-loop/gemini-<n>) so a stray `reset --hard` of tracked files can be undone;
+      * `git clean` / deletes outside the repo are only asked for in the prompt (not enforceable).
 
 Usage (from this repo's root):
   python tools/agent_loop/run_gemini.py --iters 1
@@ -25,6 +30,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -40,9 +46,9 @@ SAFETY_NOTE = ("\n\nRunner safety rules (not enforced by the CLI, follow them): 
 
 
 def parse_agy_result(raw: str) -> dict:
-    """Normalize agy's JSON (shape unverified) to {text, cost, turns, tokens, session, models, is_error}."""
-    out = {"text": raw or "", "cost": 0.0, "turns": None, "tokens": 0, "session": None, "models": [],
-           "is_error": False}
+    """Normalize agy's JSON to {text, cost, turns, tokens, out_tokens, session, models, is_error, denied}."""
+    out = {"text": raw or "", "cost": 0.0, "turns": None, "tokens": 0, "out_tokens": 0, "session": None,
+           "models": [], "is_error": False, "denied": []}
     try:
         data = json.loads(raw)
     except Exception:
@@ -58,27 +64,59 @@ def parse_agy_result(raw: str) -> dict:
         if isinstance(v, str) and v.strip():
             out["text"] = v
             break
-    out["is_error"] = bool(data.get("is_error") or data.get("error"))
+    status = data.get("status")
+    out["is_error"] = bool(data.get("is_error") or data.get("error")) or (
+        isinstance(status, str) and status.upper() != "SUCCESS")
     out["cost"] = data.get("total_cost_usd") or data.get("cost_usd") or data.get("cost") or 0.0
     out["turns"] = data.get("num_turns") or data.get("turns")
     out["session"] = data.get("session_id") or data.get("conversation_id") or data.get("conversationId")
     usage = data.get("usage") or data.get("stats") or {}
     if isinstance(usage, dict):
-        out["tokens"] = sum(v for k, v in usage.items() if isinstance(v, (int, float)) and "token" in k.lower()
-                            and "output" not in k.lower())
+        out["tokens"] = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_tokens") or 0)
+        out["out_tokens"] = int(usage.get("output_tokens") or 0) + int(usage.get("thinking_tokens") or 0)
+    denied = data.get("denied_actions") or []
+    if denied:  # a headless soft-deny cancels the whole turn: treat as error, not as "no progress"
+        out["denied"] = [d.get("display_name") or d.get("action") for d in denied if isinstance(d, dict)]
+        out["is_error"] = True
+        out["text"] += f"\nagy denied tool(s): {', '.join(map(str, out['denied']))}"
     model = data.get("model")
     out["models"] = [model] if isinstance(model, str) else list((data.get("modelUsage") or {}).keys())
     return out
 
 
+def guarded_env(repo: Path) -> dict:
+    """Environment for the agy child: every remote's push URL points at an invalid scheme, so `git push` fails."""
+    env = dict(os.environ)
+    remotes = subprocess.run(["git", "remote"], cwd=repo, capture_output=True, text=True).stdout.split()
+    base = int(env.get("GIT_CONFIG_COUNT", "0") or 0)
+    for i, r in enumerate(remotes or ["origin"]):
+        env[f"GIT_CONFIG_KEY_{base + i}"] = f"remote.{r}.pushurl"
+        env[f"GIT_CONFIG_VALUE_{base + i}"] = "no-push://blocked-by-agent-loop"
+    env["GIT_CONFIG_COUNT"] = str(base + len(remotes or ["origin"]))
+    return env
+
+
+def snapshot(repo: Path, n: int) -> str:
+    """Pin the current tracked working tree (incl. uncommitted edits) so a stray reset --hard is recoverable."""
+    sha = subprocess.run(["git", "stash", "create", f"agent-loop gemini #{n}"], cwd=repo,
+                         capture_output=True, text=True).stdout.strip()
+    sha = sha or subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+    if sha:
+        subprocess.run(["git", "update-ref", f"refs/agent-loop/gemini-{n:03d}", sha], cwd=repo)
+    return sha
+
+
 def call_agy(prompt: str, a: argparse.Namespace, n: int, repo: Path, log_dir: Path) -> dict:
+    settings = json.dumps({"toolPermission": a.permission})
     cmd = [a.agy, "-p", prompt, "--model", a.model, "--output-format", "json",
-           "--mode", a.mode, "--print-timeout", f"{a.iter_timeout * 60}s"]
+           "--settings", settings, "--print-timeout", f"{a.iter_timeout * 60}s"]
+    if a.mode:
+        cmd += ["--mode", a.mode]
     if a.effort:
         cmd += ["--effort", a.effort]
     t0 = time.time()
     try:
-        p = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, encoding="utf-8",
+        p = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, encoding="utf-8", env=guarded_env(repo),
                            errors="replace", timeout=a.iter_timeout * 60 + 120)
         raw, err, rc = p.stdout, p.stderr, p.returncode
     except subprocess.TimeoutExpired as e:
@@ -88,7 +126,7 @@ def call_agy(prompt: str, a: argparse.Namespace, n: int, repo: Path, log_dir: Pa
     if err.strip():
         (log_dir / f"iter-{n:03d}.stderr.txt").write_text(err, encoding="utf-8")
     res = parse_agy_result(raw)
-    if rc != 0:
+    if rc != 0 or res["denied"] or not res["text"].strip():
         res["is_error"] = True
         res["text"] += "\n" + err[-2000:]
     res["secs"] = round(time.time() - t0)
@@ -103,7 +141,10 @@ def main() -> int:
     ap.add_argument("--iter-timeout", type=int, default=60, help="minutes per agy call (default 60)")
     ap.add_argument("--model", default=DEFAULT_MODEL, help=f"agy model id (default {DEFAULT_MODEL}; see `agy models`)")
     ap.add_argument("--effort", default="", help="extra --effort for agy (normally encoded in the model id)")
-    ap.add_argument("--mode", default="auto", choices=["auto", "accept-edits", "plan"])
+    ap.add_argument("--permission", default="always-proceed", choices=["always-proceed", "request-review", "strict"],
+                    help="agy toolPermission (headless: anything but always-proceed denies all shell commands)")
+    ap.add_argument("--mode", default="", choices=["", "auto", "accept-edits", "plan"],
+                    help="agy --mode (default: none; `auto` needs the Win11 24H2 sandbox)")
     ap.add_argument("--gate", action="append")
     ap.add_argument("--no-gate", action="store_true")
     ap.add_argument("--stop-file")
@@ -131,7 +172,7 @@ def main() -> int:
     fingerprint = run.head_sha if prof["progress"] == "commit" else run.tree_fingerprint
 
     print(f"[gemini] profile={a.profile}  MODEL={a.model}  EFFORT={a.effort or 'from model id'}  "
-          f"mode={a.mode}  iters<={a.iters}")
+          f"permission={a.permission}  mode={a.mode or 'default'}  iters<={a.iters}")
     print(f"[gemini] repo={repo}  gate={'; '.join(gate) or 'none'}  stop-file={stop_file}")
 
     stale, red = 0, 0
@@ -155,6 +196,7 @@ def main() -> int:
             break
 
         before = fingerprint(repo)
+        snap = snapshot(repo, n)
         res = call_agy(prompt, a, n, repo, log_dir)
         after = fingerprint(repo)
         status, detail = run.parse_status(res["text"])
@@ -164,7 +206,8 @@ def main() -> int:
             "ts": dt.datetime.now().isoformat(timespec="seconds"), "n": n, "profile": a.profile, "mode": mode,
             "status": status, "detail": detail, "model": a.model, "effort": a.effort or "model-id",
             "models_used": res["models"], "cost_usd": round(res["cost"] or 0, 4), "turns": res["turns"],
-            "secs": res["secs"], "in_tokens": res["tokens"], "session": res["session"],
+            "secs": res["secs"], "in_tokens": res["tokens"], "out_tokens": res["out_tokens"],
+            "session": res["session"], "snapshot": snap[:12], "denied": res["denied"],
             "before": before[:12], "after": after[:12], "progressed": before != after, "agent": "agy",
         }
         with ledger.open("a", encoding="utf-8") as f:
