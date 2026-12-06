@@ -18,6 +18,8 @@ Gate before you started (build-32 + ctest, run by the script): {gate}
    "the real game reaches X".
 3. Keep the context small: pipe long output through `tail -n 60` / `grep`; use Grep and ranged Read on big files;
    do not re-read files you already have; send deterministic chores to scripts instead of reasoning through them.
+   Never kill processes (`taskkill`, `pkill`, `killall` are denied): `taskkill /IM python.exe` once killed the
+   runner driving you and left this session orphaned. Bound long commands with `timeout 120 <cmd>` instead.
 4. Finish (mandatory):
    - `cmake --build build-32 && ctest --test-dir build-32` must pass. If your change cannot be made green,
      revert it (`git checkout -- <files>`, never a hard reset) and record what you learned.

@@ -51,7 +51,9 @@ PROMPTS = HERE / "prompts"
 
 # Rule lists are ";"-separated: a rule can contain spaces (`Bash(git reset --hard:*)`).
 BASE_DENY = ("Bash(git push:*);Bash(git reset --hard:*);Bash(git clean:*);"
-             "Bash(git add -A:*);Bash(git add --all:*);Bash(git add -u:*);Bash(git commit -a:*);Bash(git commit -am:*)")
+             "Bash(git add -A:*);Bash(git add --all:*);Bash(git add -u:*);Bash(git commit -a:*);Bash(git commit -am:*);"
+             # killing by image name (`taskkill /IM python.exe`) also kills this runner and the MCP bridges
+             "Bash(taskkill:*);Bash(pkill:*);Bash(killall:*);PowerShell(Stop-Process:*)")
 PROFILES = {
     "port": {
         "repo": ".",
@@ -103,6 +105,17 @@ def tree_fingerprint(repo: Path) -> str:
     for cmd in ("git diff HEAD", "git status --porcelain"):
         h.update(sh(cmd, 300, repo)[1].encode(errors="replace"))
     return h.hexdigest()[:12]
+
+
+def orphan_sessions() -> list[str]:
+    """Headless `claude -p` sessions still running (e.g. left behind when a previous runner died)."""
+    if sys.platform != "win32":
+        rc, out = sh("pgrep -af 'claude.*-p --output-format json'", 30, ROOT)
+        return [l for l in out.splitlines() if l.strip()] if rc == 0 else []
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='claude.exe'\" | "
+          "? { $_.CommandLine -match ' -p --output-format json' } | % { \"$($_.ProcessId) started $($_.CreationDate)\" }")
+    rc, out = sh(f'powershell -NoProfile -Command "{ps.replace(chr(34), chr(92) + chr(34))}"', 60, ROOT)
+    return [l for l in out.splitlines() if l.strip()]
 
 
 def run_gate(cmds: list[str], n: int, repo: Path, log_dir: Path) -> tuple[bool, str]:
@@ -232,6 +245,15 @@ def main() -> int:
     print(f"[loop] profile={a.profile}  MODEL={a.model or 'default (settings.json)'}  EFFORT={a.effort or 'default'}  "
           f"iters<={a.iters}  budget={'$%.2f' % a.total_budget if a.total_budget else 'off'}")
     print(f"[loop] repo={repo}  gate={'; '.join(gate) or 'none'}  stop-file={stop_file}")
+
+    if not a.dry_run:
+        orphans = orphan_sessions()
+        if orphans:
+            print("[loop] headless claude sessions are still running (orphans from a runner that died?):")
+            for o in orphans:
+                print(f"[loop]   pid {o}")
+            print("[loop] they edit the same tree: stop them first (taskkill /PID <pid> /T /F), then rerun")
+            return 3
 
     spent, stale, red = 0.0, 0, 0
     start_n = 1 + (sum(1 for _ in ledger.open(encoding="utf-8")) if ledger.exists() else 0)
