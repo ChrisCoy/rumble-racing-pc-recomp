@@ -93,11 +93,7 @@ rr_u64 mpeg_on_stream_chunk(void) { rr_stub_hit("mpeg_on_stream_chunk"); return 
 rr_u64 mpeg_play_file(void) { rr_stub_hit("mpeg_play_file"); return 0; }
 rr_u64 mpeg_sys_init(void) { rr_stub_hit("mpeg_sys_init"); return 0; }
 rr_u64 mpeg_sys_shutdown(void) { rr_stub_hit("mpeg_sys_shutdown"); return 0; }
-rr_u64 pad_get_analog_data(void) { rr_stub_hit("pad_get_analog_data"); return 0; }
-rr_u64 pad_get_buttons(void) { rr_stub_hit("pad_get_buttons"); return 0; }
 rr_u64 pad_has_vibration(void) { rr_stub_hit("pad_has_vibration"); return 0; }
-rr_u64 pad_init(void) { rr_stub_hit("pad_init"); return 0; }
-rr_u64 pad_poll_all(void) { rr_stub_hit("pad_poll_all"); return 0; }
 rr_u64 pad_set_large_motor(void) { rr_stub_hit("pad_set_large_motor"); return 0; }
 rr_u64 pad_set_small_motor(void) { rr_stub_hit("pad_set_small_motor"); return 0; }
 rr_u64 pad_set_vibration_enabled(void) { rr_stub_hit("pad_set_vibration_enabled"); return 0; }

@@ -172,6 +172,14 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe`: NO fault; `RR_MAX_FRAMES=60` -> `nonempty=27 tris_drawn=86840 tex_tris=70360` (was `16484`, 0 textured); headless screenshot `build-32/rr_game_text.png` visually verified: real main menu renders ("1 Player", "2 Player", "Difficulty", "Power-Ups", "Load & Save", "Game Options", "Trophies" + glowing VU1 selector rings); 5 s run -> **37 distinct stubs** (was 40). Note: text is half-height (PS2 640x224 field-mode coordinates in 640x448 window).
 
+## N3 slice 5 result (iter 67): 60 Hz pacing, real pad input, and 2x field-mode Y scaling
+- `src/game/overrides/pad_get_type.c`: implemented host pad boundary (`pad_init`, `pad_poll_all`, `pad_get_buttons`, `pad_get_type`, `pad_get_analog_data`, `rr_pad_set_poll_cb`), updating `D_001EF388`/`D_001EF640`/`D_001EF390`/`D_001EF600`; regenerated `src/game/generated32/legacy_stubs.c` (640 stubs, was 644).
+- `src/platform/raylib/input_raylib.cpp`: decoupled `kPadCross` from `KEY_UP`/`KEY_W` (Cross = Z/Enter/Space, Triangle = X/Esc/Backspace, Square = C/LShift, Circle = V/LCtrl, D-pad = Arrows/WASD + gamepad D-pad/left stick).
+- `src/game/overrides/gs_ot_kick.c`: 2x Y scaling `(vs[i]->y - oy) * 2.0f` for PS2 640x224 NTSC field-mode coordinates in the 640x448 window.
+- `tests/rr_game.cpp`: wired `rr::platform::Input` into `rr_pad_set_poll_cb`, added `RR_PACING=1` / `RR_WINDOW=1` 60 Hz vsync pacing + clean window close, and `RR_INPUT_SCRIPT` (`<frame>:<btn>`) for headless navigation tests.
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe`: NO fault; `RR_PACING=1 RR_MAX_FRAMES=60` runs at 60 Hz (~1.54 s incl. startup); `RR_INPUT_SCRIPT="100:down,130:down"` headless screenshot `build-32/rr_game_menu2.png` visually verified: full-height main menu renders and cursor moves from "1 Player" to "Difficulty" with updated bottom prompt bar; 4 s run -> **34 distinct stubs** (was 37; `pad_init`/`pad_poll_all`/`pad_get_buttons` now real).
+
 ## Next
-1. The real game runs at 60 Hz and accepts menu navigation: add vsync/60 Hz pacing in `gs_swap_buffers`/`gs_wait_vsync` and implement `pad_poll_all`/`pad_get_buttons` -> `rr::platform::Input` (plus 2x Y scaling for 640x224 field mode if needed) so the user can navigate the real main menu and start a race.
-2. Decode/render textured 3D/2D `txf` banks and remaining frontend sprites (`bimg`/backgrounds) through the GS backend so the full frontend and race render cleanly.
+1. The real game renders full frontend backgrounds/sprites (`txf`/`bimg`) and enters a race cleanly: verify navigating `1 Player` -> track/car select -> race start (`RR_INPUT_SCRIPT`) and decode/render any missing GS texture formats or sprites encountered along the way.
+2. Decode/render textured 3D `obf`/`o3d` race geometry through the GS/VU1 backend so the SE1 race renders on screen.

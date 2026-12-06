@@ -6,6 +6,7 @@
 //                                       RR_STUB_QUIET=1 hides the per-stub first-hit lines)
 #include "rr/compat/rr_compat.h"
 #include "rr/platform/fs.h"
+#include "rr/platform/input.h"
 #include "rr/platform/video.h"
 
 #include <atomic>
@@ -29,10 +30,14 @@ const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
 const uint64_t* rr_gs_get_tri_tex0(void);
 uint32_t rr_gs_get_vram_gen(void);
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
+typedef uint32_t (*rr_pad_poll_fn)(int port, uint8_t analog_out[4]);
+void rr_pad_set_poll_cb(rr_pad_poll_fn cb);
 }
 
 namespace {
 rr::platform::Video* g_video = nullptr;
+rr::platform::Input* g_input = nullptr;
+bool g_windowed = false;
 std::atomic<uint64_t> g_frames_presented{0};
 std::atomic<uint64_t> g_frames_nonempty{0};
 std::atomic<uint64_t> g_tris_drawn_total{0};
@@ -44,6 +49,73 @@ const char* g_screenshot_path = nullptr;
 uint64_t g_screenshot_frame = 5;
 bool g_screenshot_saved = false;
 uint64_t g_max_frames = 0;
+
+struct ScriptedPress {
+    uint64_t frame = 0;
+    uint32_t ps2_mask = 0;
+};
+std::vector<ScriptedPress> g_input_script;
+
+void parse_input_script(const char* s) {
+    if (!s || !*s) return;
+    while (*s) {
+        while (*s == ' ' || *s == ',') ++s;
+        if (!*s) break;
+        char* end = nullptr;
+        const uint64_t frame = std::strtoull(s, &end, 10);
+        if (!end || *end != ':') break;
+        s = end + 1;
+        const char* tok = s;
+        while (*s && *s != ',' && *s != ' ') ++s;
+        std::string name(tok, static_cast<size_t>(s - tok));
+        uint32_t mask = 0;
+        if (name == "up") mask = 0x1000u;
+        else if (name == "right") mask = 0x2000u;
+        else if (name == "down") mask = 0x4000u;
+        else if (name == "left") mask = 0x8000u;
+        else if (name == "cross") mask = 0x0040u;
+        else if (name == "triangle") mask = 0x0010u;
+        else if (name == "circle") mask = 0x0020u;
+        else if (name == "square") mask = 0x0080u;
+        else if (name == "start") mask = 0x0800u;
+        else if (name == "select") mask = 0x0100u;
+        else if (name == "l1") mask = 0x0004u;
+        else if (name == "r1") mask = 0x0008u;
+        if (mask) g_input_script.push_back({frame, mask});
+    }
+}
+
+uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
+    analog_out[0] = 0x80; analog_out[1] = 0x80;
+    analog_out[2] = 0x80; analog_out[3] = 0x80;
+    uint32_t ps2 = 0;
+    if (g_input && port >= 0 && port < 2) {
+        const auto st = g_input->poll(static_cast<uint32_t>(port));
+        const uint32_t b = st.buttons;
+        if (b & rr::platform::kPadCross)    ps2 |= 0x0040u;
+        if (b & rr::platform::kPadTriangle) ps2 |= 0x0010u;
+        if (b & rr::platform::kPadCircle)   ps2 |= 0x0020u;
+        if (b & rr::platform::kPadSquare)   ps2 |= 0x0080u;
+        if (b & rr::platform::kPadL1)       ps2 |= 0x0004u;
+        if (b & rr::platform::kPadR1)       ps2 |= 0x0008u;
+        if (b & rr::platform::kPadStart)    ps2 |= 0x0800u;
+        if (b & rr::platform::kPadSelect)   ps2 |= 0x0100u;
+        if (b & rr::platform::kPadUp)       ps2 |= 0x1000u;
+        if (b & rr::platform::kPadRight)    ps2 |= 0x2000u;
+        if (b & rr::platform::kPadDown)     ps2 |= 0x4000u;
+        if (b & rr::platform::kPadLeft)     ps2 |= 0x8000u;
+        int lx = 128 + static_cast<int>(st.steer * 127.0f);
+        if (lx < 0) lx = 0; else if (lx > 255) lx = 255;
+        analog_out[2] = static_cast<uint8_t>(lx);
+    }
+    if (port == 0 && !g_input_script.empty()) {
+        const uint64_t f = g_frames_presented.load(std::memory_order_relaxed);
+        for (const auto& sp : g_input_script) {
+            if (f >= sp.frame && f < sp.frame + 3) ps2 |= sp.ps2_mask;
+        }
+    }
+    return ps2;
+}
 
 rr::platform::TextureHandle get_or_upload_tex(uint64_t tex0) {
     if (tex0 == 0) return {};
@@ -108,6 +180,15 @@ void gs_present_frame() {
         }
     }
     g_video->end_frame();
+    if (g_windowed && g_video->should_close()) {
+        std::fprintf(stderr, "[gs-present] window closed at frame=%llu\n", static_cast<unsigned long long>(f));
+        std::fflush(stderr);
+#ifdef _WIN32
+        TerminateProcess(GetCurrentProcess(), 0);
+#else
+        std::_Exit(0);
+#endif
+    }
     if (g_max_frames && f >= g_max_frames) {
         std::fprintf(stderr, "[gs-present] reached RR_MAX_FRAMES=%llu nonempty=%llu tris_drawn=%llu tex_tris=%llu\n",
                      static_cast<unsigned long long>(f), static_cast<unsigned long long>(ne),
@@ -205,23 +286,30 @@ int main() {
     }).detach();
 #endif
     rr::platform::Video video;
+    rr::platform::Input input;
+    input.init();
+    g_input = &input;
+    parse_input_script(std::getenv("RR_INPUT_SCRIPT"));
+    rr_pad_set_poll_cb(pad_poll_host);
     const bool no_video = std::getenv("RR_NO_VIDEO") != nullptr;
     if (!no_video) {
+        g_windowed = (std::getenv("RR_WINDOW") != nullptr);
+        const bool paced = g_windowed || (std::getenv("RR_PACING") != nullptr);
         rr::platform::VideoConfig vcfg;
         vcfg.width = 640;
         vcfg.height = 448;
-        vcfg.vsync = false;
-        vcfg.target_fps = 0;
+        vcfg.vsync = paced;
+        vcfg.target_fps = paced ? 60 : 0;
         vcfg.title = "Rumble Racing (real game)";
-        vcfg.hidden = (std::getenv("RR_WINDOW") == nullptr);
+        vcfg.hidden = !g_windowed;
         if (video.init(vcfg)) {
             g_video = &video;
             g_screenshot_path = std::getenv("RR_SCREENSHOT");
             if (const char* sf = std::getenv("RR_SCREENSHOT_FRAME")) g_screenshot_frame = std::strtoull(sf, nullptr, 10);
             if (const char* mf = std::getenv("RR_MAX_FRAMES")) g_max_frames = std::strtoull(mf, nullptr, 10);
             rr_gs_set_present_cb(gs_present_frame);
-            std::fprintf(stderr, "[gs-present] video ready (%ux%u, hidden=%d)\n",
-                         video.width(), video.height(), vcfg.hidden ? 1 : 0);
+            std::fprintf(stderr, "[gs-present] video ready (%ux%u, hidden=%d, paced=%d)\n",
+                         video.width(), video.height(), vcfg.hidden ? 1 : 0, paced ? 1 : 0);
         } else {
             std::fprintf(stderr, "[gs-present] video init failed; continuing without display\n");
         }

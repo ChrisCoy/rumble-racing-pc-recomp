@@ -51,7 +51,7 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     const RrGsVert *vs[3] = {a, b, c};
     for (int i = 0; i < 3; i++) {
         RrGsTriVert *o = &rr_gs_tri_verts[rr_gs_ntriv++];
-        o->x = vs[i]->x - ox; o->y = vs[i]->y - oy;
+        o->x = vs[i]->x - ox; o->y = (vs[i]->y - oy) * 2.0f;
         if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
             else { float q = vs[i]->q != 0.0f ? vs[i]->q : 1.0f; o->u = vs[i]->s / q; o->v = vs[i]->t / q; }

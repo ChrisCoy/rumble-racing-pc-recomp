@@ -20,17 +20,17 @@ ControllerState Input::poll(uint32_t player_index) const {
         const bool dn = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
         const bool lt = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A);
         const bool rt = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D);
-        s.throttle = up ? 1.0f : 0.0f;
-        s.brake = dn ? 1.0f : 0.0f;
+        s.throttle = (IsKeyDown(KEY_Z) || IsKeyDown(KEY_SPACE) || up) ? 1.0f : 0.0f;
+        s.brake = (IsKeyDown(KEY_C) || dn) ? 1.0f : 0.0f;
         s.steer = (rt ? 1.0f : 0.0f) - (lt ? 1.0f : 0.0f);
-        set(up, kPadCross);
-        set(IsKeyDown(KEY_SPACE), kPadSquare);
-        set(IsKeyDown(KEY_LEFT_CONTROL), kPadCircle);
-        set(IsKeyDown(KEY_LEFT_SHIFT), kPadTriangle);
+        set(IsKeyDown(KEY_Z) || IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_SPACE), kPadCross);
+        set(IsKeyDown(KEY_C) || IsKeyDown(KEY_LEFT_SHIFT), kPadSquare);
+        set(IsKeyDown(KEY_V) || IsKeyDown(KEY_LEFT_CONTROL), kPadCircle);
+        set(IsKeyDown(KEY_X) || IsKeyDown(KEY_ESCAPE) || IsKeyDown(KEY_BACKSPACE), kPadTriangle);
         set(IsKeyDown(KEY_Q), kPadL1);
         set(IsKeyDown(KEY_E), kPadR1);
-        set(IsKeyDown(KEY_ENTER), kPadStart);
-        set(IsKeyDown(KEY_BACKSPACE), kPadSelect);
+        set(IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_P), kPadStart);
+        set(IsKeyDown(KEY_TAB), kPadSelect);
         set(up, kPadUp);
         set(dn, kPadDown);
         set(lt, kPadLeft);
@@ -40,6 +40,7 @@ ControllerState Input::poll(uint32_t player_index) const {
     const int pad = static_cast<int>(player_index);
     if (IsGamepadAvailable(pad)) {
         const float ax = GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_X);
+        const float ay = GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_Y);
         if (ax > 0.15f || ax < -0.15f) s.steer = ax;
         const float rtr = (GetGamepadAxisMovement(pad, GAMEPAD_AXIS_RIGHT_TRIGGER) + 1.0f) * 0.5f;
         const float ltr = (GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_TRIGGER) + 1.0f) * 0.5f;
@@ -53,6 +54,10 @@ ControllerState Input::poll(uint32_t player_index) const {
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1), kPadR1);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_MIDDLE_RIGHT), kPadStart);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_MIDDLE_LEFT), kPadSelect);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_FACE_UP) || ay < -0.5f, kPadUp);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_FACE_DOWN) || ay > 0.5f, kPadDown);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_FACE_LEFT) || ax < -0.5f, kPadLeft);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || ax > 0.5f, kPadRight);
     }
     return s;
 }
