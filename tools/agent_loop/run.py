@@ -17,6 +17,9 @@ Per iteration:
 
 Profiles:
   port      this repo; gate build-32 + ctest; prompts/step.md + fix.md; commits each step; sonnet, effort low
+  parity    this repo; native vs PCSX2 video/audio/timing parity (tools/parity/run.py); queue memory/PARITY.md;
+            prompts/parity.md (+ fix.md when the gate is red); commits each fix; sonnet, effort medium;
+            stop file local/agent_loop/PARITY_STOP. Needs PCSX2 + the disc image set up for tools/parity/ps2_run.py.
   readable  readability phase (`readable-c` skill, repo given by --repo, default ./ps2-code-recomp-translation);
             no external gate (each tick runs `readable.py guard begin/end`); prompts/readable.md;
             sonnet/low (mechanical renames); no commits; stop file memory/READABILITY_STOP
@@ -27,6 +30,7 @@ Usage (from this repo's root, Git Bash or PowerShell):
   python tools/agent_loop/run.py --iters 1                  # port, watch one iteration first
   python tools/agent_loop/run.py --total-budget 10          # port until done/blocked/budget
   python tools/agent_loop/run.py --profile readable --repo D:/path/to/ps2-code-recomp-translation
+  python tools/agent_loop/run.py --profile parity --total-budget 10   # parity: compare + fix mismatches
   python tools/agent_loop/run.py --model sonnet --effort medium   # override per run
   python tools/agent_loop/run.py --dry-run                  # gate + prompt, no claude call
   python tools/agent_loop/run.py --report [--profile P]     # cost per iteration / per commit
@@ -68,6 +72,17 @@ PROFILES = {
         "tools": "Bash;Read;Edit;Write;Glob;Grep;Skill;mcp__pcsx2;mcp__ghydra",
         "deny": BASE_DENY,
         "needs": "CMakeLists.txt",
+    },
+    "parity": {
+        "repo": ".",
+        "gate": ["cmake --build build-32", "ctest --test-dir build-32 --output-on-failure"],
+        "step": "parity.md", "fix": "fix.md", "compact": "compact.md",
+        "stop_file": str(ROOT / "local" / "agent_loop" / "PARITY_STOP"),
+        "progress": "commit",
+        "model": "sonnet", "effort": "medium",
+        "tools": "Bash;Read;Edit;Write;Glob;Grep;Skill;mcp__pcsx2;mcp__ghydra",
+        "deny": BASE_DENY,
+        "needs": "tools/parity/run.py",
     },
     "readable": {
         "repo": "ps2-code-recomp-translation",

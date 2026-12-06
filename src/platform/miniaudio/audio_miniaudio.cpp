@@ -7,6 +7,8 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace rr::platform {
 
@@ -20,6 +22,9 @@ struct Audio::Impl {
     std::atomic<Audio::MixCallback> mix_cb{nullptr};
     double phase = 0.0;
     uint32_t sample_rate = 48000;
+    // RR_AUDIO_DUMP=<file>: raw interleaved stereo float32 tee of exactly what the device plays (parity pipeline).
+    // Flushed every callback so a TerminateProcess exit loses nothing; sample index == frames_rendered().
+    FILE* dump = nullptr;
 };
 
 namespace {
@@ -45,6 +50,10 @@ void data_callback(ma_device* dev, void* out, const void*, ma_uint32 frame_count
             f[i * 2 + 1] = s;
         }
     }
+    if (impl->dump) {
+        std::fwrite(f, sizeof(float) * 2, frame_count, impl->dump);
+        std::fflush(impl->dump);
+    }
     impl->frames.fetch_add(frame_count, std::memory_order_relaxed);
 }
 
@@ -61,6 +70,9 @@ bool Audio::init(uint32_t sample_rate) {
         return true;
     }
     impl_->sample_rate = sample_rate;
+    if (const char* dump = std::getenv("RR_AUDIO_DUMP"); dump && *dump && !impl_->dump) {
+        impl_->dump = std::fopen(dump, "wb");
+    }
     ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
     cfg.playback.format = ma_format_f32;
     cfg.playback.channels = 2;
@@ -82,6 +94,10 @@ void Audio::shutdown() {
     if (impl_->ready) {
         ma_device_uninit(&impl_->device);
         impl_->ready = false;
+    }
+    if (impl_->dump) {
+        std::fclose(impl_->dump);
+        impl_->dump = nullptr;
     }
 }
 

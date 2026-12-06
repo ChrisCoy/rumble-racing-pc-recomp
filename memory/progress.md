@@ -16,6 +16,8 @@ Per-iteration history lives in `memory/journal.md` (archived checklist log: `mem
   - [x] Championship / save-game round-trip verification in real loop (`TRACK RECORDS` -> save `BASLUS-20174RUMRAC` 9,540 B + icons -> `RACE SELECTION` -> auto-reload verified) (2026-12-06)
   - [x] `.FLM` MPEG-2 intro movie video + stereo `MGAV` audio (`libmpeg2` behind `rr::platform::Mpeg2Decoder`, 22,050 Hz stereo VAG stream in `audio_iop_host.c`, `mpeg_host.c` + `frontend_play_intro_movies.c`, `EAGAMES.FLM` & `INTRO.FLM` verified in `rr_game.exe`) (2026-12-06)
   - [x] Oracle parity pass (`tools/oracle_parity.py` + `rr_oracle_parity` ctest vs `ps2tr/r5900.py` on retail `SLUS_201.74`: `phys_body_step_velocity` 2 ULP, `track_query_ground` 1 ULP, `cam_chase_eval_matrix` 1 ULP, `car_attach_mesh_update` 0 ULP) (2026-12-06)
+  - [x] Parity pipeline native vs PCSX2 (`tools/parity/`: scenarios, video SSIM, audio pitch/dropout/level, timing; `agent_loop --profile parity`, queue `memory/PARITY.md`) (2026-12-06)
+  - [ ] Parity queue empty: `python tools/parity/run.py --all` clean
 
 *(M-phases below: earlier native foundation / frozen M3 scaffold pieces.)*
 

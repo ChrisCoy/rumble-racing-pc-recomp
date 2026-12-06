@@ -1,0 +1,13 @@
+#! passes video
+#! memcard local/parity/memcard
+#! threshold 0.80
+# Memcard dialog -> Continue -> title (screen 100 state 1, EA logo + copyright line) -> main menu (state 4).
+# A shot every 25 frames over 600 frames, covering the title zoom and the title->menu timing.
+define SCREEN [gp+0x120C]
+define STATE gp+0xAF4
+wait 400
+press cross
+mark title
+burst t 24 25
+wait 600
+end

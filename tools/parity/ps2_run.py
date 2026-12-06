@@ -1,0 +1,206 @@
+"""Run a parity scenario against the original game in PCSX2 (reference side).
+
+Video pass (default): a permanent breakpoint on gs_swap_buffers (0x00122760) stops the EE once per frame, exactly
+where the native port presents. At each stop the scenario ticks (RAM reads via the DebugServer), the pad mailbox is
+written, and requested shots are captured. The PCSX2 window shows the GS output with some display lag, so every shot
+is captured at the stops N, N+1, N+2 (NAME@0..2.png); compare_video.py keeps the best match.
+
+Audio pass (--audio): the EE free-runs (no per-frame stops, so audio is not chopped), rr_loopback.exe records the
+PCSX2 audio (process loopback, or endpoint loopback before Win build 20348), frames = the game swap counter
+D_001EF384 polled from RAM (same tick as native), `until` polls RAM, marks carry QPC
+timestamps converted to sample offsets in the recording.
+
+Never run two PCSX2-driving scripts at once.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "ps2-decomp" / "tools"))
+sys.path.insert(0, str(REPO / "ps2-decomp"))
+sys.path.insert(0, str(HERE))
+
+import drive  # noqa: E402
+import scenario as scn  # noqa: E402
+
+GS_SWAP = 0x00122760
+FRAME_COUNTER = 0x001EF384   # D_001EF384, incremented by gs_swap_buffers
+FPS = 59.94
+
+
+def pad_for(it: scn.Interp) -> bytes:
+    return drive.pad_bytes({b.upper() for b in it.buttons(0)})
+
+
+def qpc100() -> int:
+    c, f = ctypes.c_int64(), ctypes.c_int64()
+    ctypes.windll.kernel32.QueryPerformanceCounter(ctypes.byref(c))
+    ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(f))
+    return c.value * 10_000_000 // f.value
+
+
+def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) -> int:
+    shots = out / "shots"
+    shots.mkdir(parents=True, exist_ok=True)
+    it = scn.Interp(steps)
+    proc, stop, c = drive.launch(keep_alive=False, on_paused=lambda cc: cc.bp_set(GS_SWAP, temporary=False))
+    tl = open(out / "timeline.csv", "w", newline="")
+    tw = csv.writer(tl)
+    tw.writerow(["frame", "line", "event", "name", "audio_frames"])
+    tr = open(out / "trace.csv", "w", newline="")
+    trw = csv.writer(tr)
+    trw.writerow(["frame", "line", "screen", "state_af4", "pad"])
+    pending: list[tuple[str, int]] = []   # (name, captures left)
+    frame, rc, last_pad = 0, 0, None
+    t0 = time.time()
+    try:
+        while frame < max_frames:
+            if not c.wait_paused(stall):   # FMVs (host_play_flm on native) do not swap buffers: long gaps are normal
+                print(f"[ps2] no frame stop within {stall:.0f} s (frame={frame}, pc={c.pc():08X})", flush=True)
+                rc = 3
+                break
+            pc = c.pc()
+            if pc != GS_SWAP:          # doorbell or other stop: just continue
+                c.resume()
+                continue
+            frame += 1
+            read = c.read
+            for ev in it.tick(frame, read):
+                tw.writerow([ev.frame, ev.line, ev.kind, ev.name, 0])
+                if ev.kind == "shot":
+                    pending.append((ev.name, lag))
+            tl.flush()
+            sp = scn.read_value(read, scn.parse_addr("[gp+0x120C]", {}), 2, True)
+            st = scn.read_value(read, scn.parse_addr("gp+0xAF4", {}), 1, False)
+            mask = sum(scn.NATIVE_MASK[b] for b in it.buttons(0))
+            trw.writerow([frame, it.current_line(), -1 if sp is None else sp, st, f"0x{mask:04X}"])
+            tr.flush()
+            pad = pad_for(it)
+            if pad != last_pad:
+                c.write(drive.MAILBOX, pad)
+                last_pad = pad
+            still = []
+            for name, left in pending:
+                k = lag - left
+                res = drive.shot(str(shots / f"{name}@{k}.png"))
+                if "lit=" not in res:
+                    print(f"[ps2] shot {name}@{k} failed: {res}", flush=True)
+                if left > 1:
+                    still.append((name, left - 1))
+            pending = still
+            if frame % 300 == 0:
+                print(f"[ps2] frame {frame} line {it.current_line()} {frame / (time.time() - t0):.1f} f/s", flush=True)
+            if it.finished and not pending:
+                break
+            c.resume()
+        if it.failed:
+            print(f"[ps2] scenario failed: {it.failed}", flush=True)
+            rc = 2
+        print(f"[ps2] finished at frame={frame} rc={rc}", flush=True)
+    finally:
+        tl.close()
+        tr.close()
+        try:
+            if c.is_paused():
+                c.bp_remove(GS_SWAP)
+        except Exception:
+            pass
+        stop.set()
+        proc.kill()
+    return rc
+
+
+def audio_pass(steps, out: Path, max_seconds: float) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    loop_exe = REPO / "build-32" / "rr_loopback.exe"
+    it = scn.Interp(steps)
+    proc, stop, c = drive.launch(keep_alive=False)
+    wav = out / "audio.wav"
+    # process loopback needs Windows build >= 20348; older builds record silence -> endpoint loopback (keep the
+    # desktop quiet while recording)
+    mode = [] if sys.getwindowsversion().build >= 20348 else ["--system"]
+    rec = subprocess.Popen([str(loop_exe), *mode, "--pid", str(proc.pid), "--out", str(wav),
+                            "--seconds", str(int(max_seconds) + 5)], stdout=subprocess.PIPE, text=True)
+    line = rec.stdout.readline()
+    if "RECORDING" not in line:
+        print(f"[ps2] loopback failed: {line}", flush=True)
+        proc.kill()
+        return 4
+    t_start = time.perf_counter()
+    marks = []
+    rc, last_pad = 0, None
+
+    def read(a, n):
+        return c.read(a, n)
+    try:
+        # frame clock = the game's own swap counter (D_001EF384, ++ per gs_swap_buffers), the same tick the native
+        # scenario uses; FMVs do not swap on either side, so a wall clock would drift by the movie length
+        frame, base = 0, None
+        while not it.finished and time.perf_counter() - t_start < max_seconds:
+            raw = c.read(FRAME_COUNTER, 4)
+            cur = int.from_bytes(raw, "little") if raw and len(raw) == 4 else None
+            if cur is None:
+                time.sleep(0.004)
+                continue
+            if base is None:
+                base = cur
+            target = cur - base + 1
+            if target <= frame:
+                time.sleep(0.002)
+                continue
+            while frame < target and not it.finished:   # catch up one tick at a time (polling may skip frames)
+                frame += 1
+                for ev in it.tick(frame, read):
+                    marks.append({"frame": frame, "line": ev.line, "event": ev.kind, "name": ev.name,
+                                  "qpc100": qpc100()})
+            pad = pad_for(it)
+            if pad != last_pad:
+                c.write(drive.MAILBOX, pad)
+                last_pad = pad
+        if it.failed:
+            rc = 2
+    finally:
+        (Path(str(wav) + ".stop")).write_text("stop")
+        try:
+            rec.wait(15)
+        except subprocess.TimeoutExpired:
+            rec.kill()
+        stop.set()
+        proc.kill()
+    meta = json.loads(Path(str(wav) + ".json").read_text())
+    rate = meta["sample_rate"]
+    for m in marks:
+        m["sample"] = round((m["qpc100"] - meta["origin_qpc100"]) * rate / 10_000_000)
+    (out / "marks.json").write_text(json.dumps({"marks": marks, "failed": it.failed, **meta}, indent=1))
+    print(f"[ps2] audio pass done: {len(marks)} events, {meta['frames'] / rate:.1f} s rc={rc}", flush=True)
+    return rc
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("scenario")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--audio", action="store_true", help="free-run audio pass instead of the stepped video pass")
+    ap.add_argument("--max-frames", type=int, default=20000)
+    ap.add_argument("--max-seconds", type=float, default=300)
+    ap.add_argument("--lag", type=int, default=3, help="captures per shot (stops N..N+lag-1)")
+    a = ap.parse_args()
+    steps = scn.load(a.scenario)
+    out = Path(a.out)
+    if a.audio:
+        return audio_pass(steps, out, a.max_seconds)
+    return video_pass(steps, out, a.max_frames, a.lag)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

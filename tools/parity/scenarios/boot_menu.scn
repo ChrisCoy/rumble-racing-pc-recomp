@@ -1,0 +1,20 @@
+#! passes video audio
+#! memcard local/parity/memcard
+# Boot -> memcard check (save found: Continue) -> attract/title -> main menu.
+# Run both sides with the PCSX2 save (tools/parity/mcd_extract.py -> local/parity/memcard).
+define SCREEN [gp+0x120C]
+define STATE gp+0xAF4
+mark boot
+wait 30
+shot boot_030
+wait 370
+shot memcard_dialog
+press cross
+mark after_memcard
+wait 60
+shot after_memcard_060
+wait 200
+shot after_memcard_260
+wait 400
+shot after_memcard_660
+end

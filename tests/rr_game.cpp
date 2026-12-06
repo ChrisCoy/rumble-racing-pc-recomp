@@ -11,6 +11,7 @@
 #include "rr/platform/input.h"
 #include "rr/platform/media.h"
 #include "rr/platform/video.h"
+#include "rr_scenario.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -160,6 +161,7 @@ uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
             if (sp.port == port && f >= sp.start_frame && f < sp.end_frame) ps2 |= sp.ps2_mask;
         }
     }
+    ps2 |= rr_scn::pad_mask(port);
     return ps2;
 }
 
@@ -283,7 +285,18 @@ void gs_present_frame() {
                          static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
         }
     }
+    rr_scn::tick(f, g_video, g_audio ? g_audio->frames_rendered() : 0);
     g_video->end_frame();
+    if (rr_scn::active() && rr_scn::finished()) {
+        std::fprintf(stderr, "[scenario] finished at frame=%llu exit=%d\n", static_cast<unsigned long long>(f),
+                     rr_scn::exit_code());
+        std::fflush(stderr);
+#ifdef _WIN32
+        TerminateProcess(GetCurrentProcess(), static_cast<UINT>(rr_scn::exit_code()));
+#else
+        std::_Exit(rr_scn::exit_code());
+#endif
+    }
     if (g_profile) {
         const auto t_end = std::chrono::steady_clock::now();
         g_prof_present_ms += std::chrono::duration<double, std::milli>(t_end - t_start).count();
@@ -623,6 +636,7 @@ int main() {
     g_profile = (std::getenv("RR_PROFILE") != nullptr);
     parse_input_script(std::getenv("RR_INPUT_SCRIPT"));
     rr_pad_set_poll_cb(pad_poll_host);
+    rr_scn::load_from_env();
     const bool no_video = std::getenv("RR_NO_VIDEO") != nullptr;
     if (!no_video) {
         g_windowed = (std::getenv("RR_WINDOW") != nullptr);

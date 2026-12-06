@@ -22,7 +22,12 @@ Restored `SPLASH1.LSC` IPU splash playback in `src/game/overrides/frontend_play_
 - Restored `EAGAMES.FLM` -> `SPLASH1.LSC` (`\DATA\OPENING\SPLASH1.LSC`, `512x448`, `896/896 mbs`, `err=0`, `RR_MAX_SPLASH_FRAMES` cap for headless runs) -> `INTRO.FLM` -> `FE.LSC` -> Main Menu in `rr_game.exe` (`RR_PLAY_MOVIES=1`, `380`f, `398,484` tris, 0 faults) and verified 1P SE1 race (`820`f, `6.34M` tris, 0 faults). **13/13 ctest**, **469 stubs**.
 
 ## Next
-0. (optional N5/M7) Add GLSL shaders for hot VU1 microprograms or begin M7 (Emscripten/WASM build, multiplayer, alt backends).
+1. **Parity loop (2026-12-06):** native vs PCSX2 video/audio/timing parity, unattended:
+   `python tools/agent_loop/run.py --profile parity --total-budget 10`. Work queue + findings: `memory/PARITY.md`
+   (top: title logo zoom + missing copyright; title->menu 34 frames early; menu music brighter/louder).
+   Tools: `tools/parity/README.md` (`run.py <scn>` / `--all` / `--native-only`). Needs PCSX2 set up for ps2_run.py
+   and a quiet desktop during PS2 audio passes (endpoint loopback on Win10 19045).
+2. (optional N5/M7) Add GLSL shaders for hot VU1 microprograms or begin M7 (Emscripten/WASM build, multiplayer, alt backends).
 
 ## Open Notes
 - Revisit with the oracle (`ps2-decomp/ps2tr/` / PCSX2) if any subtle race camera or rendering parity diffs appear in playtesting.

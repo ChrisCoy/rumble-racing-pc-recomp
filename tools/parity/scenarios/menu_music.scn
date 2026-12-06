@@ -1,0 +1,14 @@
+#! passes audio
+#! memcard local/parity/memcard
+# Calibration segment for compare_audio: 15 s of main-menu music (FE2.TRK) with no input, both sides at the
+# same screen. If this one flags PITCH/DROPOUT the music path (VAGM rate, resampler, device buffer) is wrong.
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+mark menu
+wait 900
+mark end_menu
+wait 30
+end
