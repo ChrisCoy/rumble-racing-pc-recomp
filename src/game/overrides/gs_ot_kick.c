@@ -51,7 +51,8 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     const uint32_t eff_prim = (gsx.prim & 7u) | ((gsx.prmodecont ? gsx.prim : gsx.prmode) & 0x7F8u);
     const uint32_t ctxt = (eff_prim >> 9) & 1u;
-    if (((gsx.frame[ctxt] >> 32) & 0x00FFFFFFu) == 0x00FFFFFFu) return;
+    const uint32_t fbmsk = (uint32_t)((gsx.frame[ctxt] >> 32) & 0x00FFFFFFu);
+    if (fbmsk == 0x00FFFFFFu) return;
     const float ox = gsx.ofx[ctxt] / 16.0f, oy = gsx.ofy[ctxt] / 16.0f;
     const int tme = (eff_prim >> 4) & 1;
     const int fst = (eff_prim >> 8) & 1;
@@ -95,7 +96,7 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     for (int i = 0; i < 3; i++) {
         RrGsTriVert *o = &rr_gs_tri_verts[rr_gs_ntriv++];
         o->x = vs[i]->x - ox; o->y = (vs[i]->y - oy) * 2.0f;
-        o->z = ((float)(vs[i]->z & 0xFFFFFFu) / 16777215.0f) * 1.98f - 0.99f;
+        o->z = ((float)(vs[i]->z & 0xFFFFFFu) / 16777215.0f) * 0.99f - 0.995f;
         if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
             else { float q = vs[i]->q != 0.0f ? vs[i]->q : 1.0f; o->u = vs[i]->s / q; o->v = vs[i]->t / q; }

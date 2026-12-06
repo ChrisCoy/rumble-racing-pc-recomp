@@ -223,6 +223,13 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_MAX_FRAMES=750 RR_SCREENSHOT=build-32/rr_game_se1_driving.png RR_SCREENSHOT_FRAME=700 RR_INPUT_SCRIPT="100:cross,160:cross,220:cross,280:left,300:left,320:left,360:cross,420:cross,460-750:cross,620-680:right"`): NO fault, `EXIT=0`, `ELAPSED_SEC=55.35`; `a55=-1` (unpaused), player car accelerates past countdown and steers down SE1 (`car=(112.5,0.1,-151.4)` at f=450 -> `(111.5,0.1,-153.8)` at f=570 -> `(108.5,1.0,-177.7)` at f=720 -> `(102.3,0.5,-173.2)` at f=750; `tris_drawn=5,432,863`, `tex_tris=4,827,238`). Headless screenshot `build-32/rr_game_se1_driving.png` visually verified: player's textured car airborne off the SE1 road over the grassy hills and fences.
 
+## N3 slice 13 result (iter 75): in-race HUD renders (timers, lap counter, position, countdown, opponent gap)
+- Root cause fixed: Raylib's 2D `BeginDrawing()` projection uses `rlOrtho(0, w, h, 0, 0.0f, 1.0f)` (`near=0, far=1`, where `z_ndc = -2*z_eye - 1`), so `z_eye` must lie in `[-1.0, 0.0]`. The previous Z mapping `((z & 0xFFFFFF) / 16777215.0f) * 1.98f - 0.99f` mapped the entire near half of PS2 24-bit Z (`z > 0x800000`, including all 2D HUD sprites at `z = 0xFFFFFF` -> `z_eye = +0.99f` -> `z_ndc = -2.98`) outside the OpenGL near clip plane, hardware-clipping the entire HUD even with depth test disabled.
+- `src/game/overrides/gs_ot_kick.c`: remapped 24-bit PS2 Z to `[-0.995, -0.005]` (`((z & 0xFFFFFFu) / 16777215.0f) * 0.99f - 0.995f`).
+- `tests/rr_game.cpp`: added `bc8`, `D_001F21BC`, and `hud=(mgr,c46,c47,vis)` to `RR_PROFILE=1` output.
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe`: NO fault; headless screenshots `build-32/rr_game_hud_488.png` (`frame=488`, `tris=10,996`: `Lap: 00:00.00`, `Total: 00:00.00`, `8/8`, `1/3`, `-00.7 Van Itty`, red `2` countdown) and `build-32/rr_game_hud_driving.png` (`frame=603`, `tris=14,833`: live `Lap: 00:02.25`, `Total: 00:02.25`, `7/8`, `1/3`, `-00.1 Buck Shot`) visually verified.
+
 ## Next
-1. The real game renders the in-race HUD (speedometer, lap counter, position, timer) and reaches Race Results cleanly.
+1. The real game renders the tachometer/speedometer + minimap (check why `hud_draw_tachometer_group` / `hud_draw_element` bezel+needle+speed digits aren't visible yet and compile `minimap_*`) and reaches Race Results cleanly.
 2. The real game renders frontend `txf`/`bimg` backgrounds and decodes `.FLM` intro movies.

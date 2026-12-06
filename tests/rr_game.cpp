@@ -223,6 +223,16 @@ void gs_present_frame() {
             const int8_t da55 = *reinterpret_cast<const int8_t*>(gp + 0xa55);
             const uint8_t daf4 = *reinterpret_cast<const uint8_t*>(gp + 0xaf4);
             const int32_t dbc4 = *reinterpret_cast<const int32_t*>(gp + 0xbc4);
+            const int32_t dbc8 = *reinterpret_cast<const int32_t*>(gp + 0xbc8);
+            const int8_t d21bc = *reinterpret_cast<const int8_t*>(0x001F21BCu);
+            const uint32_t hud_mgr = *reinterpret_cast<const uint32_t*>(gp - 0x2820u);
+            uint32_t hc46 = 0, hc47 = 0, hvis = 0;
+            if (hud_mgr >= 0x00100000u && hud_mgr < 0x02000000u) {
+                const uint32_t ent = hud_mgr + 0x640u;
+                hc46 = *reinterpret_cast<const uint8_t*>(ent + 0xc46u);
+                hc47 = *reinterpret_cast<const uint8_t*>(ent + 0xc47u);
+                hvis = *reinterpret_cast<const uint32_t*>(gp - 0x3bb0u + hc47 * 4u);
+            }
             const uint32_t car = *reinterpret_cast<const uint32_t*>(gp + 0xbb0);
             float cx = 0.0f, cy = 0.0f, cz = 0.0f;
             if (car >= 0x00100000u && car < 0x02000000u) {
@@ -230,13 +240,14 @@ void gs_present_frame() {
                 cy = *reinterpret_cast<const float*>(car + 0x44);
                 cz = *reinterpret_cast<const float*>(car + 0x48);
             }
-            std::fprintf(stderr, "[prof] f=%llu tris=%u game=%.1fms/f present=%.1fms/f batches=%.0f/f flushes=%llu uploads=%llu | 9e0=%d a55=%d af4=%u bc4=%d car=(%.1f,%.1f,%.1f)\n",
+            std::fprintf(stderr, "[prof] f=%llu tris=%u game=%.1fms/f present=%.1fms/f batches=%.0f/f flushes=%llu uploads=%llu | 9e0=%d a55=%d af4=%u bc4=%d bc8=%d 21bc=%d hud=(%x,%u,%u,0x%x) car=(%.1f,%.1f,%.1f)\n",
                          static_cast<unsigned long long>(f), ntris,
                          g_prof_game_ms / 30.0, g_prof_present_ms / 30.0,
                          static_cast<double>(g_prof_batches) / 30.0,
                          static_cast<unsigned long long>(g_prof_tex_flushes),
                          static_cast<unsigned long long>(g_prof_tex_uploads),
-                         d9e0, static_cast<int>(da55), static_cast<unsigned>(daf4), dbc4, cx, cy, cz);
+                         d9e0, static_cast<int>(da55), static_cast<unsigned>(daf4), dbc4, dbc8, static_cast<int>(d21bc),
+                         hud_mgr, hc46, hc47, hvis, cx, cy, cz);
             g_prof_game_ms = 0.0;
             g_prof_present_ms = 0.0;
             g_prof_batches = 0;
