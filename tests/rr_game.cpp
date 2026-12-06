@@ -31,6 +31,7 @@ const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
 const uint64_t* rr_gs_get_tri_tex0(void);
 const uint8_t* rr_gs_get_tri_flags(void);
 uint32_t rr_gs_get_vram_gen(void);
+const uint8_t* rr_gs_get_last_big_image(uint32_t* w, uint32_t* h, uint32_t* gen);
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
 typedef uint32_t (*rr_pad_poll_fn)(int port, uint8_t analog_out[4]);
 void rr_pad_set_poll_cb(rr_pad_poll_fn cb);
@@ -183,6 +184,26 @@ void gs_present_frame() {
 
     g_video->begin_frame({0, 0, 0, 255});
     const uint32_t ntris = nverts / 3;
+    {
+        /* Loadscreen: the original scans the uploaded image out of GS VRAM; show it when nothing textured is drawn. */
+        bool any_tex = false;
+        for (uint32_t k = 0; k < ntris && !any_tex; ++k) any_tex = tri_tex0[k] != 0;
+        uint32_t iw = 0, ih = 0, igen = 0;
+        const uint8_t* ipx = any_tex ? nullptr : rr_gs_get_last_big_image(&iw, &ih, &igen);
+        if (ipx) {
+            static uint32_t s_gen = 0;
+            static rr::platform::TextureHandle s_th{};
+            if (igen != s_gen) { s_th = g_video->create_texture_rgba8(iw, ih, ipx); s_gen = igen; }
+            if (s_th.id != 0) {
+                rr::platform::Vertex2D q[6];
+                const float xs[6] = {0, 640, 0, 640, 640, 0}, ys[6] = {0, 0, 448, 0, 448, 448};
+                for (int k = 0; k < 6; ++k) { q[k].x = xs[k]; q[k].y = ys[k]; q[k].u = xs[k] / 640.f; q[k].v = ys[k] / 448.f; }
+                rr::platform::RenderState rs{};
+                g_video->set_render_state(rs);
+                g_video->draw_triangles_2d(q, 6, s_th);
+            }
+        }
+    }
     if (ntris > 0) {
         const auto* v2d = reinterpret_cast<const rr::platform::Vertex2D*>(verts);
         uint32_t i = 0;

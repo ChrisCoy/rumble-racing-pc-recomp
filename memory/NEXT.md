@@ -294,10 +294,10 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
   (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
 
 ## Next
-1. The real game shows the `.LSC` loadscreen image: iter 88 found NO textured draw exists in the decomp loop (frontend_show_loadscreen only
-   issues prim_draw(6,...) black fade quads + frontend_draw_load_progress; gfx_screen_fade_loop likewise; GP32(0x142c) has no consumer besides the
-   store). So the original shows the image via the GS VRAM upload (ipu_decode_image dbp=0x1549 / sceGsExecLoadImage) being scanned out as display
-   buffer. Implement in the GS backend: at gs_swap_buffers / display, when no VU1-drawn geometry covers the frame, present the VRAM region of the
-   last uploaded image (or DISPFB1 base) instead of the cleared target; check what DISPFB/dbp gfx_enter_frontend_display programs.
+1. (iter 89) Added GS-VRAM scanout fallback: gs_load_image.c keeps the last >=320x224 PSMCT32 upload (loadscreen = #9, dbp 0x1549 512x448),
+   rr_game.cpp present draws it fullscreen when no textured tri is in the frame. RESULT: screenshots of nonempty frames 2..20 are still BLACK
+   (black fade quads cover it or image is shown only for frames before first nonempty frame); menu is fully drawn by frame ~40 (screenshots
+   local/s40.png). Next: the real game reaches the loadscreen image visible: log per-present (ntris, any_tex, image gen, fade alpha) for the first 30
+   presents with RR_GS_TRACE to see whether the image is uploaded before those frames and what prim covers it; screenshot counter uses nonempty frames only.
 2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
 3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.

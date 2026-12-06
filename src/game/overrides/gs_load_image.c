@@ -62,6 +62,16 @@ static uint32_t psm_bits_per_pixel(int psm) {
     }
 }
 
+/* Last full-screen-sized PSMCT32 upload (e.g. .LSC loadscreen): the original scans it out of VRAM. */
+static uint8_t rr_gs_last_big_px[1024u * 1024u * 4u];
+static uint32_t rr_gs_last_big_w, rr_gs_last_big_h, rr_gs_last_big_gen;
+const uint8_t *rr_gs_get_last_big_image(uint32_t *w, uint32_t *h, uint32_t *gen) {
+    if (w) *w = rr_gs_last_big_w;
+    if (h) *h = rr_gs_last_big_h;
+    if (gen) *gen = rr_gs_last_big_gen;
+    return rr_gs_last_big_gen ? rr_gs_last_big_px : 0;
+}
+
 s32 sceGsSetDefLoadImage(void *pkt, s16 dbp, s16 dbw, s16 psm, s16 x, s16 y, s16 w, s16 h) {
     if (!pkt) return -1;
     RrGsLoadImageDesc *d = (RrGsLoadImageDesc *)pkt;
@@ -144,6 +154,12 @@ s32 sceGsExecLoadImage(void *pkt, const void *src_data) {
         rr_gs_vram_images[slot].size_bytes = total_copied;
     }
 
+    if (psm == 0 && w >= 320 && h >= 224 && total_copied > 0 && total_copied <= sizeof(rr_gs_last_big_px)) {
+        memcpy(rr_gs_last_big_px, src, total_copied);
+        rr_gs_last_big_w = (uint32_t)w;
+        rr_gs_last_big_h = (uint32_t)h;
+        rr_gs_last_big_gen++;
+    }
     rr_gs_upload_count++;
     rr_gs_upload_bytes += total_copied;
     rr_gs_vram_gen++;
