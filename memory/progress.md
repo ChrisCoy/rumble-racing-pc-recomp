@@ -96,3 +96,5 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - N3 slice 21 (2026-12-06): extended `src/game/overrides/audio_iop_host.c` with VAG loop-start/end wrapping, 3D listener (`0x1B`) + attenuation/panning, one-shot 3D SFX (`0x03`), persistent 3D channels (`0x1C`), pause/reset (`0x04`/`0x05`/`0x0F`/`0x11`), and per-frame 8-car engine RPM loops (`buf+0xA40`, engine banks `0x2..0x7`); verified in SE1 race (`sfx3d=8 voices=26 pcm_frames=1290240`, 8 3D track channels + 8 engine loops, 0 faults), 9/9 ctest.
 
 - N3 slice 22 (2026-12-06): pumped `rr_cd_poll()` in `gs_swap_buffers()` (`gs_ot_kick.c`) and implemented stereo `VAGM` music (`kind=3`) + `VAGB`/`VAGM-A` speech (`kinds=4/7`) streaming VAG decoders & PCM ring buffers in `audio_iop_host.c` (with `stream_chunk_release_enqueue` + `0x01`/`0x02`/`0x18` opcodes); verified 86 stereo music chunks (`1,839,712` frames) streaming across frontend and SE1 race (0 faults), 9/9 ctest.
+
+- N2 iter 95 (2026-12-06): memcard layer real (engine/platform/memcard, 37 files) + mc_host.c sceMc* directory backend (local/memcard0); rr_game 20 s no fault, 11 distinct stubs (was 74).

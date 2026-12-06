@@ -19,7 +19,7 @@ import sys
 LIBC = {
     "memcpy", "memset", "memmove", "memcmp", "strlen", "strcmp", "strcpy", "strncpy", "strcat", "sprintf",
     "printf", "fwrite", "abs", "atanf", "fmodf", "logf", "malloc", "free", "calloc", "realloc", "sinf", "cosf", "sqrtf",
-    "tanf", "atan2f", "expf", "powf", "floorf", "ceilf", "fabsf", "sqrt", "floor", "ceil", "cos", "sin", "_alloca", "__alloca", "__divdi3", "__floatdisf", "__floatdidf", "__floatundisf", "__floatundidf", "__fixsfdi", "__fixdfdi", "__fixunssfdi", "__fixunsdfdi", "__ashldi3", "__lshrdi3", "__ashrdi3", "__moddi3", "__udivdi3", "__umoddi3", "__muldi3", "___chkstk_ms", "__chkstk",
+    "tanf", "atan2f", "expf", "powf", "floorf", "ceilf", "fabsf", "sqrt", "floor", "ceil", "cos", "sin", "_alloca", "fflush", "opendir", "readdir", "closedir", "remove", "rename", "fopen", "fclose", "fread", "fwrite", "fseek", "ftell", "stat", "_mkdir", "_rmdir", "getenv", "__alloca", "__divdi3", "__floatdisf", "__floatdidf", "__floatundisf", "__floatundidf", "__fixsfdi", "__fixdfdi", "__fixunssfdi", "__fixunsdfdi", "__ashldi3", "__lshrdi3", "__ashrdi3", "__moddi3", "__udivdi3", "__umoddi3", "__muldi3", "___chkstk_ms", "__chkstk",
     "__acrt_iob_func", "fopen", "fseek", "ftell", "fread", "fclose", "fprintf", "snprintf", "getenv", "atoi", "strcasecmp",
 }
 
