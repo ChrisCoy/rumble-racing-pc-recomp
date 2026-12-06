@@ -84,12 +84,19 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     uint32_t ztst = (uint32_t)((gsx.test[ctxt] >> 17) & 3u);
     if (zte && ztst >= 2u) flags |= 1u; /* depth_test */
     if (!((gsx.zbuf[ctxt] >> 32) & 1u)) flags |= 2u; /* depth_write */
+    int use_fix = 0;
+    uint8_t fix_a = 0;
     if ((eff_prim >> 6) & 1u) {
         flags |= 4u; /* alpha_blend */
         uint32_t a_sel = (uint32_t)(gsx.alpha[ctxt] & 3u);
         uint32_t b_sel = (uint32_t)((gsx.alpha[ctxt] >> 2) & 3u);
+        uint32_t c_sel = (uint32_t)((gsx.alpha[ctxt] >> 4) & 3u);
         uint32_t d_sel = (uint32_t)((gsx.alpha[ctxt] >> 6) & 3u);
         if (a_sel == 0u && b_sel == 2u && d_sel == 1u) flags |= 8u; /* additive */
+        if (c_sel == 2u) {
+            use_fix = 1;
+            fix_a = gs_col((uint8_t)((gsx.alpha[ctxt] >> 32) & 0xFFu));
+        }
     }
     rr_gs_tri_flags[rr_gs_ntriv / 3] = flags;
     const RrGsVert *vs[3] = {a, b, c};
@@ -103,7 +110,7 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
         } else {
             o->u = 0.0f; o->v = 0.0f;
         }
-        o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = gs_col(vs[i]->a);
+        o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = use_fix ? fix_a : gs_col(vs[i]->a);
     }
 }
 static void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; }
@@ -337,7 +344,6 @@ static void vif_parse_w(const uint32_t *p, uint32_t words) {
         rr_vif_cmds[cmd]++;
         if (cmd == 0x50 || cmd == 0x51) {
             uint32_t n = imm ? imm : 65536;
-            if ((uintptr_t)p & 15) p = (const uint32_t *)(((uintptr_t)p + 15) & ~15u);
             if (p + n * 4 > end) { rr_vif_bad++; return; }
             gif_parse(p, n); p += n * 4;
         } else if (cmd >= 0x60) {

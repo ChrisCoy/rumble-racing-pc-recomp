@@ -184,6 +184,11 @@ void gs_present_frame() {
             uint32_t j = i + 1;
             while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl) ++j;
             rr::platform::TextureHandle th = get_or_upload_tex(t0);
+            if (t0 != 0 && th.id == 0) {
+                /* Skip un-uploaded framebuffer/feedback self-blits (e.g. motion-blur TBP0=0x0700). */
+                i = j;
+                continue;
+            }
             if (th.id != 0) tex_tris += (j - i);
             rr::platform::RenderState rs{};
             rs.depth_test = (fl & 1u) != 0;
