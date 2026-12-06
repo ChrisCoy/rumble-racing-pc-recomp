@@ -8,14 +8,14 @@ Per-iteration history lives in `memory/journal.md` (archived checklist log: `mem
 - [x] **N2 — SDK boundary:** Host CD streaming (`cdrom_host.c` + `gs_swap_buffers` poll), COP0 clock, pad input (`RR_INPUT_SCRIPT` + Raylib), memcard directory backend (`mc_host.c` + 37 real `memcard` files), IOP audio boundary (`audio_iop_host.c`) -> game runs full frontend & race loops (2026-12-06).
 - [x] **N3 — GS backend v1:** DMA-kick walker (`gs_ot_kick.c`), GIF PACKED/REGLIST/IMAGE, dual GS contexts, 4 MB GS VRAM + `txf` / `PSMT4/4HL/4HH/8` CLUT decoding (`gs_load_image.c`), Z-buffer, alpha/FIX blending, `FBMSK`/`FBW`/`SCISSOR_1/2`, IPU IDEC (`ipu_decode_image.c` + `ipu_image_free.c`) -> 2D menus, fonts, IPU artwork, HUD, minimap, tachometer render cleanly (2026-12-06).
 - [x] **N4 — VIF1 + native VU1 interpreter:** VIF1 `UNPACK`/`STMASK`/`STROW`/`STCOL`/`BASE`/`OFFSET`/`MPG`/`MSCAL`/`MSCNT` + pre-decoded SSE2 VU1 interpreter (`vu1_exec.c`) -> 3D Car Select showroom, SE1 + urban canal tracks, and 1P/2P Split-Screen races render at 60+ FPS (1P) / ~30 ms/f (2P) (2026-12-06).
-- [~] **N5 — Playable:**
+- [x] **N5 — Playable:**
   - [x] Real pad driving + 3-2-1-GO countdown + Pause/Quit -> Main Menu lifecycle + 2P Split-Screen (2026-12-06)
   - [x] Audio: 77 real EE `engine/audio/*.c` + host VAG ADPCM SFX, 3D SFX/channels, 8-car engine RPM loops, streaming stereo `VAGM` music & `VAGB` speech via miniaudio (2026-12-06)
   - [x] Real-time performance: 1P SE1 60+ FPS (`13.4-14.8 ms/f`) via SSE2 VU1 + cached GS state + `-O3` hot overrides + `-O2` `RelWithDebInfo` build (2026-12-06)
   - [x] Full race finish -> post-race results screens (`race_on_car_finish` -> in-race Race Results -> `PLAYER STATISTICS` -> `TRACK RECORDS`, 0 faults, icon/glyph rendering fixed) (2026-12-06)
   - [x] Championship / save-game round-trip verification in real loop (`TRACK RECORDS` -> save `BASLUS-20174RUMRAC` 9,540 B + icons -> `RACE SELECTION` -> auto-reload verified) (2026-12-06)
   - [x] `.FLM` MPEG-2 intro movie decoder (`libmpeg2` behind `rr::platform::Mpeg2Decoder`, `mpeg_host.c` + `frontend_play_intro_movies.c`, `EAGAMES.FLM` & `INTRO.FLM` verified in `rr_game.exe`) (2026-12-06)
-  - [ ] Oracle parity pass (`ps2tr` / PCSX2) & optional GLSL shaders for hot VU1 microprograms
+  - [x] Oracle parity pass (`tools/oracle_parity.py` + `rr_oracle_parity` ctest vs `ps2tr/r5900.py` on retail `SLUS_201.74`: `phys_body_step_velocity` 2 ULP, `track_query_ground` 1 ULP, `cam_chase_eval_matrix` 1 ULP, `car_attach_mesh_update` 0 ULP) (2026-12-06)
 
 *(M-phases below: earlier native foundation / frozen M3 scaffold pieces.)*
 

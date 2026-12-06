@@ -306,6 +306,11 @@ if(RR_BUILD_TESTS)
         target_link_options(rr_legacy_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_legacy_physics COMMAND rr_legacy_tests)
 
+        add_executable(rr_oracle_parity ${RR_ARENA_OBJECTS} tests/test_oracle_parity.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        target_link_libraries(rr_oracle_parity PRIVATE rr_game_legacy rr_compat rr_platform)
+        target_link_options(rr_oracle_parity PRIVATE ${RR_LEGACY_LINK_OPTIONS})
+        add_test(NAME rr_oracle_parity COMMAND rr_oracle_parity)
+
         add_executable(rr_legacy_boot_tests ${RR_ARENA_OBJECTS} tests/test_legacy_boot.cpp $<TARGET_OBJECTS:rr_legacy_support>)
         target_link_libraries(rr_legacy_boot_tests PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_legacy_boot_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
