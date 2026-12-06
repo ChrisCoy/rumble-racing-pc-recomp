@@ -29,6 +29,7 @@ struct RrGsTriVert { float x, y, z, u, v; uint8_t r, g, b, a; };
 void rr_gs_set_present_cb(void (*cb)(void));
 const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
 const uint64_t* rr_gs_get_tri_tex0(void);
+const uint64_t* rr_gs_get_tri_scissor(void);
 const uint8_t* rr_gs_get_tri_flags(void);
 uint32_t rr_gs_get_vram_gen(void);
 const uint8_t* rr_gs_get_last_big_image(uint32_t* w, uint32_t* h, uint32_t* gen);
@@ -70,6 +71,7 @@ bool g_screenshot_saved = false;
 uint64_t g_max_frames = 0;
 
 struct ScriptedPress {
+    int port = 0;
     uint64_t start_frame = 0;
     uint64_t end_frame = 0;
     uint32_t ps2_mask = 0;
@@ -81,6 +83,11 @@ void parse_input_script(const char* s) {
     while (*s) {
         while (*s == ' ' || *s == ',') ++s;
         if (!*s) break;
+        int port = 0;
+        if ((s[0] == 'p' || s[0] == 'P') && (s[1] == '1' || s[1] == '2') && s[2] == ':') {
+            port = (s[1] == '2') ? 1 : 0;
+            s += 3;
+        }
         char* end = nullptr;
         const uint64_t start_f = std::strtoull(s, &end, 10);
         if (!end) break;
@@ -107,7 +114,7 @@ void parse_input_script(const char* s) {
         else if (name == "select") mask = 0x0100u;
         else if (name == "l1") mask = 0x0004u;
         else if (name == "r1") mask = 0x0008u;
-        if (mask) g_input_script.push_back({start_f, end_f, mask});
+        if (mask) g_input_script.push_back({port, start_f, end_f, mask});
     }
 }
 
@@ -134,10 +141,10 @@ uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
         if (lx < 0) lx = 0; else if (lx > 255) lx = 255;
         analog_out[2] = static_cast<uint8_t>(lx);
     }
-    if (port == 0 && !g_input_script.empty()) {
+    if (!g_input_script.empty()) {
         const uint64_t f = g_frames_presented.load(std::memory_order_relaxed);
         for (const auto& sp : g_input_script) {
-            if (f >= sp.start_frame && f < sp.end_frame) ps2 |= sp.ps2_mask;
+            if (sp.port == port && f >= sp.start_frame && f < sp.end_frame) ps2 |= sp.ps2_mask;
         }
     }
     return ps2;
@@ -179,6 +186,7 @@ void gs_present_frame() {
     uint32_t nverts = 0;
     const RrGsTriVert* verts = rr_gs_get_tri_verts(&nverts);
     const uint64_t* tri_tex0 = rr_gs_get_tri_tex0();
+    const uint64_t* tri_scissor = rr_gs_get_tri_scissor();
     const uint8_t* tri_flags = rr_gs_get_tri_flags();
     static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
 
@@ -218,9 +226,10 @@ void gs_present_frame() {
         uint64_t tex_tris = 0;
         while (i < ntris) {
             const uint64_t t0 = tri_tex0[i];
+            const uint64_t sc = tri_scissor[i];
             const uint8_t fl = tri_flags[i];
             uint32_t j = i + 1;
-            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl) ++j;
+            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl && tri_scissor[j] == sc) ++j;
             rr::platform::TextureHandle th = get_or_upload_tex(t0);
             if (t0 != 0 && th.id == 0) {
                 /* Skip un-uploaded framebuffer/feedback self-blits (e.g. motion-blur TBP0=0x0700). */
@@ -234,6 +243,13 @@ void gs_present_frame() {
             if (fl & 8u) rs.blend = rr::platform::BlendMode::Additive;
             else if (fl & 4u) rs.blend = rr::platform::BlendMode::Alpha;
             else rs.blend = rr::platform::BlendMode::Opaque;
+            if (sc != 0) {
+                rs.scissor = true;
+                rs.scissor_x = static_cast<int>(sc & 0xFFFFu);
+                rs.scissor_y = static_cast<int>((sc >> 16) & 0xFFFFu);
+                rs.scissor_w = static_cast<int>((sc >> 32) & 0xFFFFu);
+                rs.scissor_h = static_cast<int>((sc >> 48) & 0xFFFFu);
+            }
             g_video->set_render_state(rs);
             g_video->draw_triangles_2d(v2d + i * 3, static_cast<size_t>(j - i) * 3, th);
             ++g_prof_batches;

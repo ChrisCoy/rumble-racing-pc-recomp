@@ -58,6 +58,11 @@ struct RenderState {
     Color8    fog_color   = {128, 128, 128, 255};
     float     fog_near    = 10.0f;         // view-space depth where fog starts
     float     fog_far     = 100.0f;        // view-space depth where fog is total
+    bool      scissor     = false;
+    int       scissor_x   = 0;
+    int       scissor_y   = 0;
+    int       scissor_w   = 0;
+    int       scissor_h   = 0;
 };
 
 // Portable rendering / window backend (Desktop today, WebGL/WebGPU via Emscripten later).

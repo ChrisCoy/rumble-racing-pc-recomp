@@ -27,6 +27,7 @@ typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } RrGsTriVert;
 RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
 RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
 uint64_t rr_gs_tri_tex0[RR_GS_MAX_TRIV / 3];
+uint64_t rr_gs_tri_scissor[RR_GS_MAX_TRIV / 3];
 uint8_t rr_gs_tri_flags[RR_GS_MAX_TRIV / 3];
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
 static struct {
@@ -35,8 +36,8 @@ static struct {
     float s, t, q, u, v;
     uint64_t tex0[2];
     uint32_t ofx[2], ofy[2];
-    uint64_t test[2], zbuf[2], alpha[2], frame[2];
-} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}};
+    uint64_t test[2], zbuf[2], alpha[2], frame[2], scissor[2];
+} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}};
 static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
@@ -46,6 +47,7 @@ extern void rr_force_save_tick(void);
 void gs_swap_buffers(void) { rr_cd_poll(); rr_force_save_tick(); rr_gs_present(); }
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
+const uint64_t *rr_gs_get_tri_scissor(void) { return rr_gs_tri_scissor; }
 const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
 static uint64_t rr_gs_tme0, rr_gs_tme1_z, rr_gs_tme1_nz;
@@ -83,6 +85,29 @@ static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c)
     if (th > 10) th = 10;
     const float inv_tw = 1.0f / (float)(1u << tw), inv_th = 1.0f / (float)(1u << th);
     rr_gs_tri_tex0[rr_gs_ntriv / 3] = tex0;
+    uint64_t sc_packed = 0;
+    if (gsx.scissor[ctxt] != 0) {
+        uint64_t sc = gsx.scissor[ctxt];
+        uint32_t scax0 = (uint32_t)(sc & 0x7FFu);
+        uint32_t scax1 = (uint32_t)((sc >> 16) & 0x7FFu);
+        uint32_t scay0 = (uint32_t)((sc >> 32) & 0x7FFu);
+        uint32_t scay1 = (uint32_t)((sc >> 48) & 0x7FFu);
+        int sx0 = (int)(scax0 * x_scale);
+        int sx1 = (int)((scax1 + 1u) * x_scale);
+        int sy0 = (int)(scay0 * 2u);
+        int sy1 = (int)((scay1 + 1u) * 2u);
+        if (sx0 < 0) sx0 = 0;
+        if (sx1 > 640) sx1 = 640;
+        if (sy0 < 0) sy0 = 0;
+        if (sy1 > 448) sy1 = 448;
+        int sw = sx1 > sx0 ? sx1 - sx0 : 0;
+        int sh = sy1 > sy0 ? sy1 - sy0 : 0;
+        if (!(sx0 == 0 && sy0 == 0 && sw >= 640 && sh >= 448)) {
+            sc_packed = (uint64_t)(uint16_t)sx0 | ((uint64_t)(uint16_t)sy0 << 16) |
+                        ((uint64_t)(uint16_t)sw << 32) | ((uint64_t)(uint16_t)sh << 48);
+        }
+    }
+    rr_gs_tri_scissor[rr_gs_ntriv / 3] = sc_packed;
     uint8_t flags = 0;
     uint32_t zte = (uint32_t)((gsx.test[ctxt] >> 16) & 1u);
     uint32_t ztst = (uint32_t)((gsx.test[ctxt] >> 17) & 3u);
@@ -164,6 +189,7 @@ static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     else if (addr == 0x18 || addr == 0x19) { gsx.ofx[addr - 0x18] = d[0] & 0xFFFF; gsx.ofy[addr - 0x18] = d[1] & 0xFFFF; }
     else if (addr == 0x1A) { gsx.prmodecont = d[0] & 1u; }
     else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.prmodecont = 0; }
+    else if (addr == 0x40 || addr == 0x41) { gsx.scissor[addr - 0x40] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
     else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
     else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }
     else if (addr == 0x4C || addr == 0x4D) { gsx.frame[addr - 0x4C] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); }

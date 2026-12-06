@@ -208,6 +208,7 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
         case BlendMode::Multiply: rlEnableColorBlend(); BeginBlendMode(BLEND_MULTIPLIED); break;
     }
     rlDisableBackfaceCulling();
+    if (rs.scissor) BeginScissorMode(rs.scissor_x, rs.scissor_y, rs.scissor_w, rs.scissor_h);
     rlBegin(RL_TRIANGLES);
     rlSetTexture(rl_tex_id);
     for (size_t i = 0; i < n; i += 3) {
@@ -221,6 +222,7 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
     }
     rlEnd();
     rlDrawRenderBatchActive();
+    if (rs.scissor) EndScissorMode();
     rlSetTexture(0);
     rlEnableBackfaceCulling();
     if (rs.blend == BlendMode::Opaque) rlEnableColorBlend();
