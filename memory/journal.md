@@ -157,3 +157,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 108: decoded and overrode func_001CB780 (gfx_plate_o3d_hook.c: O3D license plate TEX0 hook for tag 0x1420 via D_001EDAA0); 475 stubs (was 476), rr_game 860 frames (6.99M tris) no fault. ctest 12/12.
 
 - 2026-12-06 iter 109: verified real game reaches SE1 3D race cleanly (RR_MC_DIR=local/memcard_empty, 820 frames, 6.30M tris, GO!!! + full HUD/minimap/tach, 0 faults) with zero non-HW-sync/rumble/GS-store-image stub hits in race; stale local/memcard0 save had locked Car Select; next: decode func_0013F280 (378x on Car Select). ctest 12/12.
+- 2026-12-06 iter 110: decoded and overrode func_0013F280 (car_attach_mesh_update.c: 0.125s 4-state 90-deg rotating attachment mesh + VU0 mat4x4*vec4); 474 stubs (was 475), rr_game reaches SE1 race cleanly (820 frames, 6.32M tris, 92 VAGM music chunks, 0 faults). ctest 12/12.

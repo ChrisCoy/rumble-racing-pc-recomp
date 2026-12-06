@@ -9,7 +9,6 @@ rr_u64 RR_GsSyncPathZero(void) { rr_stub_hit("RR_GsSyncPathZero"); return 0; }
 rr_u64 RemoveDmacHandler(void) { rr_stub_hit("RemoveDmacHandler"); return 0; }
 rr_u64 audio_iop_sif_handler(void) { rr_stub_hit("audio_iop_sif_handler"); return 0; }
 rr_u64 fputc(void) { rr_stub_hit("fputc"); return 0; }
-rr_u64 func_0013F280(void) { rr_stub_hit("func_0013F280"); return 0; }
 rr_u64 func_001470F0(void) { rr_stub_hit("func_001470F0"); return 0; }
 rr_u64 func_00147140(void) { rr_stub_hit("func_00147140"); return 0; }
 rr_u64 func_0014A580(void) { rr_stub_hit("func_0014A580"); return 0; }
