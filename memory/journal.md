@@ -133,3 +133,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 
 - 2026-12-06 N3 slice 24 (iter 86): FLM demux Info now reports mpeg2 flag + I/P/B counts (I=3 P=8 B=20); found pl_mpeg is MPEG-1 only so full MPEG-2 decoder needed; no game-behaviour change.
 - iter 64: WIP MPEG-2 intra decoder test (rr_mpeg2_intra, bad=13 blocks) failed gate; unregistered it from CMakeLists (files include/rr/engine/mpeg2_decode.hpp, tests/test_mpeg2.cpp left untracked WIP). Re-add the CMake block once decode_first_intra returns ok.
+- 2026-12-06 iter 87: no code change; WIP mpeg2 files absent; FE.LSC decodes OK but loadscreen quad not drawn; ui_draw_wave_background is NOT the drawer (tried, reverted). Next: find original draw of GP32(0x142c).

@@ -136,3 +136,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 
 - pl_mpeg (phoboslab) is MPEG-1 only; EA .FLM video is MPEG-2 with B-frames, so it needs a real MPEG-2 decoder. Edit tool beats python replace for string literals containing 
  in this sandbox.
+
+- ui_draw_wave_background draws D_001F2B1C (bimg), not the .LSC texture at GP32(0x142c); legacy override needs both legacy_exclude.txt AND removal from legacy_sources32.txt.

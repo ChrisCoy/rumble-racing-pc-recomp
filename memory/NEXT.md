@@ -285,7 +285,15 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_MAX_FRAMES=560 RR_AUDIO_TRACE=1` into SE1 race): NO fault; **86 stereo `VAGM` music chunks (`1,839,712` stereo frames = ~41.7 s)** stream, decode (`21,392` frames/chunk), and mix into miniaudio across frontend (`FE2.TRK`) and SE1 race (`SE.AV`); `[audio] banks=(cvkh=16,cvkb=16,cshd=4) cmd_bufs=538 cmds=275 sfx2d=10 sfx3d=8 voices=28 streams=(music=86/1839712f,vagb=0,speech=0/0f) pcm_frames=1604160`.
 
+## Iter 87 finding (no code change)
+- MPEG-2 WIP files (mpeg2_decode.hpp, test_mpeg2.cpp) do NOT exist on disk; item 1 is a from-scratch decoder (big, cosmetic).
+- Item 2 diagnosis: FE.LSC decodes fine (`RR_GS_TRACE=1`: `[ipu] 512x448 mbs=896/896 err=0`, uploaded dbp=0x1549), but frame 10 of
+  rr_game still shows tris=2 tex_tris=0. frontend_show_loadscreen's loop never reads GP32(0x142c) for drawing. Tried adding
+  `ui_draw_wave_background(0x800)` (as frontend_play_intro_movies does): NO effect, that function draws D_001F2B1C (bimg), not 0x142c. Reverted.
+  The decomp loop likely dropped the textured-quad draw (prim_draw(6,...) uses p20 w/ TME?). Next: find who consumes GP32(0x142c)
+  (grep gp-relative lw with offset 0x142c in the disasm / ps2-decomp asm) or the original func_00183440 asm in ps2tr to see the missing draw.
+
 ## Next
-1. The real game plays `.FLM` intro movies: EAGAMES.FLM video is full MPEG-2 (seq ext, frame pics, I=3 P=8 B=20, 512x448; iter 86 ctest). pl_mpeg is MPEG-1 ONLY (won't decode it), no ffmpeg on box -> write/adapt an MPEG-2 decoder (intra VLC B.15, alt scan, q_scale_type, field/frame DCT, MC with B frames) in src/platform or include/rr/engine, test by decoding frame 0 to PPM, then hook mpeg_play_file and drop the frontend_play_intro_movies no-op. Consider skipping this and doing item 2/3 first (movies are cosmetic).
-2. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).
-3. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`) so unlocked cars/trophies and audio/controller options persist across runs.
+1. The real game draws the decoded `.LSC` loadscreen quad in `frontend_show_loadscreen` (frame=10 should have tex_tris>0): locate the original draw of GP32(0x142c) in func_00183440 asm, restore it via an override (src/game/overrides + legacy_exclude.txt + delete from legacy_sources32.txt).
+2. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`).
+3. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies, see iter 86 demux notes.
