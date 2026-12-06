@@ -13,7 +13,7 @@ Per-iteration history lives in `memory/journal.md` (archived checklist log: `mem
   - [x] Audio: 77 real EE `engine/audio/*.c` + host VAG ADPCM SFX, 3D SFX/channels, 8-car engine RPM loops, streaming stereo `VAGM` music & `VAGB` speech via miniaudio (2026-12-06)
   - [x] Real-time performance: 1P SE1 60+ FPS (`13.4-14.8 ms/f`) via SSE2 VU1 + cached GS state + `-O3` hot overrides + `-O2` `RelWithDebInfo` build (2026-12-06)
   - [x] Full race finish -> post-race results screens (`race_on_car_finish` -> in-race Race Results -> `PLAYER STATISTICS` -> `TRACK RECORDS`, 0 faults, icon/glyph rendering fixed) (2026-12-06)
-  - [ ] Championship / save-game round-trip verification in real loop
+  - [x] Championship / save-game round-trip verification in real loop (`TRACK RECORDS` -> save `BASLUS-20174RUMRAC` 9,540 B + icons -> `RACE SELECTION` -> auto-reload verified) (2026-12-06)
   - [ ] `.FLM` MPEG-2 intro movie decoder (cosmetic)
   - [ ] Oracle parity pass (`ps2tr` / PCSX2) & optional GLSL shaders for hot VU1 microprograms
 
