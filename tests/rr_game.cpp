@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <chrono>
 #include <vector>
 #ifdef _WIN32
@@ -22,9 +23,12 @@
 
 extern "C" {
 int game_main(unsigned argc, unsigned argv);
-struct RrGsTriVert { float x, y; uint8_t r, g, b, a; };
+struct RrGsTriVert { float x, y, u, v; uint8_t r, g, b, a; };
 void rr_gs_set_present_cb(void (*cb)(void));
 const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
+const uint64_t* rr_gs_get_tri_tex0(void);
+uint32_t rr_gs_get_vram_gen(void);
+int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
 }
 
 namespace {
@@ -32,38 +36,83 @@ rr::platform::Video* g_video = nullptr;
 std::atomic<uint64_t> g_frames_presented{0};
 std::atomic<uint64_t> g_frames_nonempty{0};
 std::atomic<uint64_t> g_tris_drawn_total{0};
+std::atomic<uint64_t> g_textured_tris_total{0};
+std::unordered_map<uint64_t, rr::platform::TextureHandle> g_tex_cache;
+uint32_t g_tex_cache_gen = 0;
+std::vector<uint8_t> g_tex_scratch;
 const char* g_screenshot_path = nullptr;
 uint64_t g_screenshot_frame = 5;
 bool g_screenshot_saved = false;
 uint64_t g_max_frames = 0;
 
+rr::platform::TextureHandle get_or_upload_tex(uint64_t tex0) {
+    if (tex0 == 0) return {};
+    const uint32_t gen = rr_gs_get_vram_gen();
+    if (gen != g_tex_cache_gen) {
+        for (const auto& kv : g_tex_cache) {
+            if (kv.second.id != 0) g_video->destroy_texture(kv.second);
+        }
+        g_tex_cache.clear();
+        g_tex_cache_gen = gen;
+    }
+    auto it = g_tex_cache.find(tex0);
+    if (it != g_tex_cache.end()) return it->second;
+
+    if (g_tex_scratch.size() < 1024u * 1024u * 4u) {
+        g_tex_scratch.resize(1024u * 1024u * 4u);
+    }
+    uint32_t w = 0, h = 0;
+    rr::platform::TextureHandle th{};
+    if (rr_gs_decode_tex0(tex0, &w, &h, g_tex_scratch.data(), static_cast<uint32_t>(g_tex_scratch.size()))) {
+        th = g_video->create_texture_rgba8(w, h, g_tex_scratch.data());
+    }
+    g_tex_cache.emplace(tex0, th);
+    return th;
+}
+
 void gs_present_frame() {
     if (!g_video || !g_video->is_ready()) return;
     uint32_t nverts = 0;
     const RrGsTriVert* verts = rr_gs_get_tri_verts(&nverts);
+    const uint64_t* tri_tex0 = rr_gs_get_tri_tex0();
     static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
 
     g_video->begin_frame({0, 0, 0, 255});
-    if (nverts >= 3) {
-        g_video->draw_triangles_2d(reinterpret_cast<const rr::platform::Vertex2D*>(verts), nverts);
+    const uint32_t ntris = nverts / 3;
+    if (ntris > 0) {
+        const auto* v2d = reinterpret_cast<const rr::platform::Vertex2D*>(verts);
+        uint32_t i = 0;
+        uint64_t tex_tris = 0;
+        while (i < ntris) {
+            const uint64_t t0 = tri_tex0[i];
+            uint32_t j = i + 1;
+            while (j < ntris && tri_tex0[j] == t0) ++j;
+            rr::platform::TextureHandle th = get_or_upload_tex(t0);
+            if (th.id != 0) tex_tris += (j - i);
+            g_video->draw_triangles_2d(v2d + i * 3, static_cast<size_t>(j - i) * 3, th);
+            i = j;
+        }
         g_frames_nonempty.fetch_add(1, std::memory_order_relaxed);
-        g_tris_drawn_total.fetch_add(nverts / 3, std::memory_order_relaxed);
+        g_tris_drawn_total.fetch_add(ntris, std::memory_order_relaxed);
+        g_textured_tris_total.fetch_add(tex_tris, std::memory_order_relaxed);
     }
     const uint64_t f = g_frames_presented.fetch_add(1, std::memory_order_relaxed) + 1;
     const uint64_t ne = g_frames_nonempty.load(std::memory_order_relaxed);
     if (g_screenshot_path && !g_screenshot_saved && ne >= g_screenshot_frame) {
         if (g_video->save_screenshot(g_screenshot_path)) {
             g_screenshot_saved = true;
-            std::fprintf(stderr, "[gs-present] saved screenshot %s (frame=%llu nonempty=%llu tris=%u)\n",
+            std::fprintf(stderr, "[gs-present] saved screenshot %s (frame=%llu nonempty=%llu tris=%u tex_tris=%llu)\n",
                          g_screenshot_path, static_cast<unsigned long long>(f),
-                         static_cast<unsigned long long>(ne), nverts / 3);
+                         static_cast<unsigned long long>(ne), ntris,
+                         static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
         }
     }
     g_video->end_frame();
     if (g_max_frames && f >= g_max_frames) {
-        std::fprintf(stderr, "[gs-present] reached RR_MAX_FRAMES=%llu nonempty=%llu tris_drawn=%llu\n",
+        std::fprintf(stderr, "[gs-present] reached RR_MAX_FRAMES=%llu nonempty=%llu tris_drawn=%llu tex_tris=%llu\n",
                      static_cast<unsigned long long>(f), static_cast<unsigned long long>(ne),
-                     static_cast<unsigned long long>(g_tris_drawn_total.load(std::memory_order_relaxed)));
+                     static_cast<unsigned long long>(g_tris_drawn_total.load(std::memory_order_relaxed)),
+                     static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
         std::fflush(stderr);
 #ifdef _WIN32
         TerminateProcess(GetCurrentProcess(), 0);

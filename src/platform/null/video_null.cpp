@@ -38,7 +38,7 @@ void Video::end_render_target() {}
 TextureHandle Video::render_target_texture(RenderTargetHandle rt) const { return {rt.id}; }
 void Video::draw_quad_2d(float, float, float, float, Color8) {}
 void Video::draw_texture_2d(TextureHandle, float, float, float, float, Color8) {}
-void Video::draw_triangles_2d(const Vertex2D*, size_t) {}
+void Video::draw_triangles_2d(const Vertex2D*, size_t, TextureHandle) {}
 void Video::set_render_state(const RenderState& rs) { impl_->rs = rs; }
 const RenderState& Video::render_state() const { return impl_->rs; }
 MeshHandle Video::create_mesh(const MeshVertex*, size_t, const uint32_t*, size_t) { return {impl_->next_id++}; }

@@ -164,6 +164,14 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe`: NO fault; `RR_MAX_FRAMES=60` -> `nonempty=27 tris_drawn=16484`; `RR_GS_TRACE=1` shows 14 real GS uploads (66,480 bytes: font palettes `8x2`/`16x16` PSMCT32 at `0x1500..0x1503` + 6 font glyph atlases PSMT4/4HL/4HH at `0x0e00..0x1074`/`0x00db`); 5 s run -> **40 distinct stubs** (was 59). Top remaining stubs: `fptoui` (208k), `libm_fabsf` (13.7k), `strcasecmp` (1.9k), `pad_get_buttons` (1.9k).
 
+## N3 slice 4 result (iter 66): real game renders 2D UI text & textured quads (main menu visible)
+- Implemented `fptoui` and `libm_fabsf` in `src/game/overrides/sdk_math_host.c` and added `strcasecmp` to `LIBC` in `tools/gen_link_support.py`; regenerated `src/game/generated32/legacy_stubs.c` (644 stubs, was 647).
+- `src/game/overrides/gs_load_image.c`: keyed `rr_gs_vram_images[]` by `(dbp, psm)` with a linear host pool (prevents `PSMT4HL`/`PSMT4HH` uploads at the same `dbp` from overwriting each other), added `rr_gs_vram_gen` and `rr_gs_decode_tex0()` (4-bit/8-bit/16-bit/32-bit -> RGBA8).
+- `src/game/overrides/gs_ot_kick.c`: added GIF **REGLIST** (`flg == 1`) decoding (used by `text_batch_begin`/`text_render_string`), full 64-bit `TEX0_1`, `UV` (`reg 3`), `PRMODE` (`0x1B`), normalized UV/ST in `RrGsTriVert`, and per-triangle `rr_gs_tri_tex0[]`.
+- `include/rr/platform/video.h`, `src/platform/raylib/video_raylib.cpp`, `src/platform/null/video_null.cpp`, `tests/rr_game.cpp`: added `u, v` to `Vertex2D`, `TextureHandle tex` to `draw_triangles_2d`, and `tex0` texture caching/batching in `gs_present_frame`.
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe`: NO fault; `RR_MAX_FRAMES=60` -> `nonempty=27 tris_drawn=86840 tex_tris=70360` (was `16484`, 0 textured); headless screenshot `build-32/rr_game_text.png` visually verified: real main menu renders ("1 Player", "2 Player", "Difficulty", "Power-Ups", "Load & Save", "Game Options", "Trophies" + glowing VU1 selector rings); 5 s run -> **37 distinct stubs** (was 40). Note: text is half-height (PS2 640x224 field-mode coordinates in 640x448 window).
+
 ## Next
-1. The real game renders 2D UI text and textured quads on screen: implement `fptoui`, `libm_fabsf`, and `strcasecmp` (top stubs returning 0, blocking `text_draw` coordinates/layout) and bind `rr_gs_vram` textures (`TEX0.TBP0`/`CBP` + `UV`/`ST`) in `gs_ot_kick.c` / `rr::platform::Video` so the uploaded font atlases draw visibly on screen.
-2. vsync pacing in `gs_swap_buffers`/`gs_wait_vsync` (60 Hz) and `pad_poll_all`/`pad_get_buttons` -> `rr::platform` input so menus can be navigated.
+1. The real game runs at 60 Hz and accepts menu navigation: add vsync/60 Hz pacing in `gs_swap_buffers`/`gs_wait_vsync` and implement `pad_poll_all`/`pad_get_buttons` -> `rr::platform::Input` (plus 2x Y scaling for 640x224 field mode if needed) so the user can navigate the real main menu and start a race.
+2. Decode/render textured 3D/2D `txf` banks and remaining frontend sprites (`bimg`/backgrounds) through the GS backend so the full frontend and race render cleanly.

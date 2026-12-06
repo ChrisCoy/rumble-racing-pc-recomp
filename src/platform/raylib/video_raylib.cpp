@@ -188,22 +188,30 @@ void Video::draw_quad_2d(float x, float y, float w, float h, Color8 c) {
     DrawRectangleV({x, y}, {w, h}, to_rl(c));
 }
 
-void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count) {
+void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, TextureHandle tex) {
     if (!verts || vertex_count < 3) return;
     const size_t n = (vertex_count / 3) * 3;
+    unsigned int rl_tex_id = 0;
+    if (tex.id != 0) {
+        if (auto it = impl_->textures.find(tex.id); it != impl_->textures.end()) {
+            rl_tex_id = it->second.id;
+        }
+    }
     rlDisableBackfaceCulling();
-    rlSetTexture(0);
+    rlSetTexture(rl_tex_id);
     rlBegin(RL_TRIANGLES);
     for (size_t i = 0; i < n; i += 3) {
         rlCheckRenderBatchLimit(3);
         for (size_t k = 0; k < 3; ++k) {
             const Vertex2D& v = verts[i + k];
             rlColor4ub(v.r, v.g, v.b, v.a);
+            if (rl_tex_id != 0) rlTexCoord2f(v.u, v.v);
             rlVertex2f(v.x, v.y);
         }
     }
     rlEnd();
     rlDrawRenderBatchActive();
+    rlSetTexture(0);
     rlEnableBackfaceCulling();
 }
 

@@ -20,28 +20,44 @@ unsigned long long rr_vif_cmds[128], rr_vif_unpack_qw, rr_gif_tags[4], rr_gif_pr
 
 /* ---- GS register decode: PACKED GIF data -> per-frame vertex list (rr_gs_verts) ---- */
 unsigned long long rr_gs_packed_regs[16];
-typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q; uint8_t prim, kick; uint32_t tex0lo; } RrGsVert;
-typedef struct { float x, y; uint8_t r, g, b, a; } RrGsTriVert;
+typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q, u, v; uint8_t prim, kick; uint64_t tex0; } RrGsVert;
+typedef struct { float x, y, u, v; uint8_t r, g, b, a; } RrGsTriVert;
 #define RR_GS_MAXV (1u << 20)
 #define RR_GS_MAX_TRIV (1u << 20)
 RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
 RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
+uint64_t rr_gs_tri_tex0[RR_GS_MAX_TRIV / 3];
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
-static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q; uint32_t tex0lo; uint32_t ofx, ofy; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0x6C00, 0x7200};
+static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q, u, v; uint64_t tex0; uint32_t ofx, ofy; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, 0, 0x6C00, 0x7200};
 static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
 void rr_gs_present(void) { if (rr_gs_present_cb) rr_gs_present_cb(); }
 void gs_swap_buffers(void) { rr_gs_present(); }
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
+const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
 static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c) {
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     const float ox = gsx.ofx / 16.0f, oy = gsx.ofy / 16.0f;
+    const int tme = (gsx.prim >> 4) & 1;
+    const int fst = (gsx.prim >> 8) & 1;
+    const uint64_t tex0 = tme ? gsx.tex0 : 0ull;
+    uint32_t tw = (uint32_t)((tex0 >> 26) & 0xFu), th = (uint32_t)((tex0 >> 30) & 0xFu);
+    if (tw > 10) tw = 10;
+    if (th > 10) th = 10;
+    const float inv_tw = 1.0f / (float)(1u << tw), inv_th = 1.0f / (float)(1u << th);
+    rr_gs_tri_tex0[rr_gs_ntriv / 3] = tex0;
     const RrGsVert *vs[3] = {a, b, c};
     for (int i = 0; i < 3; i++) {
         RrGsTriVert *o = &rr_gs_tri_verts[rr_gs_ntriv++];
         o->x = vs[i]->x - ox; o->y = vs[i]->y - oy;
+        if (tme) {
+            if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
+            else { float q = vs[i]->q != 0.0f ? vs[i]->q : 1.0f; o->u = vs[i]->s / q; o->v = vs[i]->t / q; }
+        } else {
+            o->u = 0.0f; o->v = 0.0f;
+        }
         o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = gs_col(vs[i]->a);
     }
 }
@@ -51,8 +67,8 @@ static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
     uint32_t type = gsx.prim & 7, need = type == 3 ? 3 : type == 6 ? 2 : type >= 4 ? 3 : type == 2 ? 2 : 1;
     RrGsVert cur;
     cur.x = (xw & 0xFFFF) / 16.0f; cur.y = (yw & 0xFFFF) / 16.0f; cur.z = zw;
-    cur.r = gsx.r; cur.g = gsx.g; cur.b = gsx.b; cur.a = gsx.a; cur.s = gsx.s; cur.t = gsx.t; cur.q = gsx.q;
-    cur.prim = (uint8_t)gsx.prim; cur.kick = !adc; cur.tex0lo = gsx.tex0lo;
+    cur.r = gsx.r; cur.g = gsx.g; cur.b = gsx.b; cur.a = gsx.a; cur.s = gsx.s; cur.t = gsx.t; cur.q = gsx.q; cur.u = gsx.u; cur.v = gsx.v;
+    cur.prim = (uint8_t)gsx.prim; cur.kick = !adc; cur.tex0 = gsx.tex0;
     if (type == 5) {
         if (gsx.nv == 0) gsq[0] = cur;
         else { gsq[1] = gsq[2]; gsq[2] = cur; }
@@ -72,7 +88,9 @@ static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
             if ((gsx.nv & 1) == 0) {
                 tri = 2;
                 RrGsVert a = gsq[1], b = gsq[2];
-                RrGsVert c = b, d = b; c.x = a.x; c.y = b.y; d.x = b.x; d.y = a.y;
+                RrGsVert c = b, d = b;
+                c.x = a.x; c.y = b.y; c.u = a.u; c.v = b.v; c.s = a.s; c.t = b.t;
+                d.x = b.x; d.y = a.y; d.u = b.u; d.v = a.v; d.s = b.s; d.t = a.t;
                 gs_emit_tri(&a, &d, &b); gs_emit_tri(&a, &b, &c);
             } else goto push;
         }
@@ -85,9 +103,35 @@ push:
 }
 static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     if (addr == 0) gs_set_prim(d[0]);
-    else if (addr == 6) { gsx.tex0lo = d[0]; rr_gs_tex0_writes++; }
+    else if (addr == 6) { gsx.tex0 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; }
     else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
     else if (addr == 0x18) { gsx.ofx = d[0] & 0xFFFF; gsx.ofy = d[1] & 0xFFFF; }
+    else if (addr == 0x1B) { gsx.prim = (gsx.prim & 7u) | (d[0] & 0x7F8u); }
+}
+
+static void gs_reglist(uint32_t reg, uint64_t val) {
+    rr_gs_packed_regs[reg & 15]++;
+    switch (reg) {
+    case 0: gs_set_prim((uint32_t)val); break;
+    case 1: {
+        uint32_t lo = (uint32_t)val, hi = (uint32_t)(val >> 32);
+        gsx.r = lo & 0xFF; gsx.g = (lo >> 8) & 0xFF; gsx.b = (lo >> 16) & 0xFF; gsx.a = (lo >> 24) & 0xFF;
+        memcpy(&gsx.q, &hi, 4);
+        break;
+    }
+    case 2: {
+        uint32_t lo = (uint32_t)val, hi = (uint32_t)(val >> 32);
+        memcpy(&gsx.s, &lo, 4); memcpy(&gsx.t, &hi, 4);
+        break;
+    }
+    case 3: gsx.u = (val & 0x3FFFu) / 16.0f; gsx.v = ((val >> 16) & 0x3FFFu) / 16.0f; break;
+    case 4: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)((val >> 32) & 0xFFFFFFu), 0); break;
+    case 5: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)(val >> 32), 0); break;
+    case 6: gsx.tex0 = val; rr_gs_tex0_writes++; break;
+    case 0xC: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)((val >> 32) & 0xFFFFFFu), 1); break;
+    case 0xD: gs_vertex((uint32_t)(val & 0xFFFFu), (uint32_t)((val >> 16) & 0xFFFFu), (uint32_t)(val >> 32), 1); break;
+    default: break;
+    }
 }
 
 static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
@@ -96,8 +140,10 @@ static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
     case 0: gs_set_prim(d[0]); break;
     case 1: gsx.r = d[0]; gsx.g = d[1]; gsx.b = d[2]; gsx.a = d[3]; break;
     case 2: { float f[3]; memcpy(f, d, 12); gsx.s = f[0]; gsx.t = f[1]; gsx.q = f[2]; break; }
+    case 3: gsx.u = (d[0] & 0x3FFFu) / 16.0f; gsx.v = (d[1] & 0x3FFFu) / 16.0f; break;
     case 4: { static int dbg; if (dbg < 12 && getenv("RR_GS_TRACE")) { dbg++; fprintf(stderr, "[xyzf] %08x %08x %08x %08x\n", d[0], d[1], d[2], d[3]); } } gs_vertex(d[0], d[1], (d[2] >> 4) & 0xFFFFFF, (d[3] >> 15) & 1); break;
     case 5: gs_vertex(d[0], d[1], d[2], (d[3] >> 15) & 1); break;
+    case 6: gsx.tex0 = (uint64_t)d[0] | ((uint64_t)d[1] << 32); rr_gs_tex0_writes++; break;
     case 0xE: gs_write_reg(d[2] & 0xFF, d); break;
     default: break;
     }
@@ -125,6 +171,15 @@ static void gif_parse(const uint32_t *p, uint32_t qw) {
                     const uint32_t *d = p + (i * nreg + r) * 4; uint32_t rg = (regs >> (4 * r)) & 15;
                     if (rg == 0xE) rr_gif_ad_regs[((const uint8_t *)d)[8]]++;
                     gs_packed(rg, d, 0);
+                }
+        } else if (flg == 1) {
+            uint64_t regs = ((const uint64_t *)(p - 4))[1];
+            const uint64_t *d64 = (const uint64_t *)p;
+            uint32_t idx = 0;
+            for (uint32_t i = 0; i < nloop; i++)
+                for (uint32_t r = 0; r < nreg; r++, idx++) {
+                    uint32_t rg = (regs >> (4 * r)) & 15;
+                    gs_reglist(rg, d64[idx]);
                 }
         }
         p += n * 4; qw -= n;
