@@ -155,3 +155,5 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 106: re-measured real game w/ cross script: 511 frames/15s, no fault, only one-shot stubs; next push into race load. ctest unchanged.
 - 2026-12-06 iter 107: added acosf/asinf/strrchr/strchr to LIBC in gen_link_support.py (476 stubs; drops 253 acosf + 2 strrchr race stub hits); rr_game 650 frames (5.16M tris) no fault; next: identify func_001CB780 (17 hits in race) and verify SE1 race entry. ctest 12/12.
 - 2026-12-06 iter 108: decoded and overrode func_001CB780 (gfx_plate_o3d_hook.c: O3D license plate TEX0 hook for tag 0x1420 via D_001EDAA0); 475 stubs (was 476), rr_game 860 frames (6.99M tris) no fault. ctest 12/12.
+
+- 2026-12-06 iter 109: verified real game reaches SE1 3D race cleanly (RR_MC_DIR=local/memcard_empty, 820 frames, 6.30M tris, GO!!! + full HUD/minimap/tach, 0 faults) with zero non-HW-sync/rumble/GS-store-image stub hits in race; stale local/memcard0 save had locked Car Select; next: decode func_0013F280 (378x on Car Select). ctest 12/12.
