@@ -70,6 +70,7 @@ const char* g_screenshot_path = nullptr;
 uint64_t g_screenshot_frame = 5;
 bool g_screenshot_saved = false;
 uint64_t g_max_frames = 0;
+uint64_t g_test_finish_frame = 0;
 
 struct ScriptedPress {
     int port = 0;
@@ -325,6 +326,22 @@ void gs_present_frame() {
         std::_Exit(0);
 #endif
     }
+    if (g_test_finish_frame && f == g_test_finish_frame) {
+        const uint32_t gp = 0x001F16F0u;
+        const uint8_t state = *reinterpret_cast<const uint8_t*>(gp + 0xaf4u);
+        const uint32_t cfg = *reinterpret_cast<const uint32_t*>(gp + 0xad0u);
+        const uint32_t car = *reinterpret_cast<const uint32_t*>(gp + 0xbb0u);
+        if (state == 4 && cfg >= 0x00100000u && cfg < 0x02000000u &&
+            car >= 0x00100000u && car < 0x02000000u) {
+            const int32_t race_laps = *reinterpret_cast<const int32_t*>(cfg + 0x0cu);
+            *reinterpret_cast<int16_t*>(car + 0xf2u) = static_cast<int16_t>(race_laps);
+            std::fprintf(stderr, "[test-finish] f=%llu: triggered P1 finish (laps=%d)\n",
+                         static_cast<unsigned long long>(f), race_laps);
+        } else {
+            std::fprintf(stderr, "[test-finish] f=%llu: skipped (state=%u cfg=0x%x car=0x%x)\n",
+                         static_cast<unsigned long long>(f), static_cast<unsigned>(state), cfg, car);
+        }
+    }
     if (g_max_frames && f >= g_max_frames) {
         std::fprintf(stderr, "[gs-present] reached RR_MAX_FRAMES=%llu nonempty=%llu tris_drawn=%llu tex_tris=%llu\n",
                      static_cast<unsigned long long>(f), static_cast<unsigned long long>(ne),
@@ -462,6 +479,7 @@ int main() {
             g_screenshot_path = std::getenv("RR_SCREENSHOT");
             if (const char* sf = std::getenv("RR_SCREENSHOT_FRAME")) g_screenshot_frame = std::strtoull(sf, nullptr, 10);
             if (const char* mf = std::getenv("RR_MAX_FRAMES")) g_max_frames = std::strtoull(mf, nullptr, 10);
+            if (const char* ff = std::getenv("RR_TEST_FINISH_FRAME")) g_test_finish_frame = std::strtoull(ff, nullptr, 10);
             rr_gs_set_present_cb(gs_present_frame);
             std::fprintf(stderr, "[gs-present] video ready (%ux%u, hidden=%d, paced=%d)\n",
                          video.width(), video.height(), vcfg.hidden ? 1 : 0, paced ? 1 : 0);
