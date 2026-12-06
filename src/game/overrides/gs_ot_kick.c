@@ -21,14 +21,44 @@ unsigned long long rr_vif_cmds[128], rr_vif_unpack_qw, rr_gif_tags[4], rr_gif_pr
 /* ---- GS register decode: PACKED GIF data -> per-frame vertex list (rr_gs_verts) ---- */
 unsigned long long rr_gs_packed_regs[16];
 typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q; uint8_t prim, kick; uint32_t tex0lo; } RrGsVert;
+typedef struct { float x, y; uint8_t r, g, b, a; } RrGsTriVert;
 #define RR_GS_MAXV (1u << 20)
+#define RR_GS_MAX_TRIV (1u << 20)
 RrGsVert rr_gs_verts[RR_GS_MAXV]; uint32_t rr_gs_nverts;
+RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
-static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q; uint32_t tex0lo; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0};
+static struct { uint32_t prim, nv; uint8_t r, g, b, a; float s, t, q; uint32_t tex0lo; uint32_t ofx, ofy; } gsx = {0, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0x6C00, 0x7200};
+static RrGsVert gsq[3];
+static void (*rr_gs_present_cb)(void) = NULL;
+void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
+void rr_gs_present(void) { if (rr_gs_present_cb) rr_gs_present_cb(); }
+void gs_swap_buffers(void) { rr_gs_present(); }
+const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
+static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
+static void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsVert *c) {
+    if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
+    const float ox = gsx.ofx / 16.0f, oy = gsx.ofy / 16.0f;
+    const RrGsVert *vs[3] = {a, b, c};
+    for (int i = 0; i < 3; i++) {
+        RrGsTriVert *o = &rr_gs_tri_verts[rr_gs_ntriv++];
+        o->x = vs[i]->x - ox; o->y = vs[i]->y - oy;
+        o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = gs_col(vs[i]->a);
+    }
+}
 static void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; }
 static uint64_t rr_gs_stat_n, rr_gs_stat_in; static uint32_t rr_gs_stat_minx = 0xFFFF, rr_gs_stat_maxx, rr_gs_stat_miny = 0xFFFF, rr_gs_stat_maxy;
 static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
     uint32_t type = gsx.prim & 7, need = type == 3 ? 3 : type == 6 ? 2 : type >= 4 ? 3 : type == 2 ? 2 : 1;
+    RrGsVert cur;
+    cur.x = (xw & 0xFFFF) / 16.0f; cur.y = (yw & 0xFFFF) / 16.0f; cur.z = zw;
+    cur.r = gsx.r; cur.g = gsx.g; cur.b = gsx.b; cur.a = gsx.a; cur.s = gsx.s; cur.t = gsx.t; cur.q = gsx.q;
+    cur.prim = (uint8_t)gsx.prim; cur.kick = !adc; cur.tex0lo = gsx.tex0lo;
+    if (type == 5) {
+        if (gsx.nv == 0) gsq[0] = cur;
+        else { gsq[1] = gsq[2]; gsq[2] = cur; }
+    } else {
+        gsq[0] = gsq[1]; gsq[1] = gsq[2]; gsq[2] = cur;
+    }
     gsx.nv++; rr_gs_packed_regs[adc ? 8 : 9]++;
     if (adc) return;
     { uint32_t X = xw & 0xFFFF, Y = yw & 0xFFFF; rr_gs_stat_n++; if (X >= 0x6C00 && X < 0x9400 && Y >= 0x7000 && Y < 0x9000) rr_gs_stat_in++;
@@ -36,23 +66,28 @@ static void gs_vertex(uint32_t xw, uint32_t yw, uint32_t zw, int adc) {
       if (Y < rr_gs_stat_miny) rr_gs_stat_miny = Y; if (Y > rr_gs_stat_maxy) rr_gs_stat_maxy = Y; }
     if (gsx.nv >= need && type >= 3) {
         int tri = 0;
-        if (type == 3) { tri = (gsx.nv % 3) == 0; }
-        else if (type == 4 || type == 5) tri = 1;
-        else if (type == 6) { tri = 2; if (gsx.nv & 1) goto push; }
+        if (type == 3) { if ((gsx.nv % 3) == 0) { tri = 1; gs_emit_tri(&gsq[0], &gsq[1], &gsq[2]); } }
+        else if (type == 4 || type == 5) { tri = 1; gs_emit_tri(&gsq[0], &gsq[1], &gsq[2]); }
+        else if (type == 6) {
+            if ((gsx.nv & 1) == 0) {
+                tri = 2;
+                RrGsVert a = gsq[1], b = gsq[2];
+                RrGsVert c = b, d = b; c.x = a.x; c.y = b.y; d.x = b.x; d.y = a.y;
+                gs_emit_tri(&a, &d, &b); gs_emit_tri(&a, &b, &c);
+            } else goto push;
+        }
         rr_gs_tris += tri; rr_gs_prim_tris[type] += tri;
     }
 push:
     if (rr_gs_nverts < RR_GS_MAXV) {
-        RrGsVert *v = &rr_gs_verts[rr_gs_nverts++];
-        v->x = (xw & 0xFFFF) / 16.0f; v->y = (yw & 0xFFFF) / 16.0f; v->z = zw;
-        v->r = gsx.r; v->g = gsx.g; v->b = gsx.b; v->a = gsx.a; v->s = gsx.s; v->t = gsx.t; v->q = gsx.q;
-        v->prim = (uint8_t)gsx.prim; v->kick = !adc; v->tex0lo = gsx.tex0lo;
+        rr_gs_verts[rr_gs_nverts++] = cur;
     } else rr_gs_vert_drop++;
 }
 static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     if (addr == 0) gs_set_prim(d[0]);
     else if (addr == 6) { gsx.tex0lo = d[0]; rr_gs_tex0_writes++; }
     else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
+    else if (addr == 0x18) { gsx.ofx = d[0] & 0xFFFF; gsx.ofy = d[1] & 0xFFFF; }
 }
 
 static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
@@ -240,6 +275,7 @@ void gs_ot_kick(void) {
     rr_gs_frame_tris = rr_gs_tris; rr_gs_tris_total += rr_gs_tris; rr_gs_tris = 0;
     /* frame's vertex list is complete only after VU1 ran inside the walk below; consumers read it next kick */
     rr_gs_nverts = 0;
+    rr_gs_ntriv = 0;
     rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
     if (getenv("RR_GS_TRACE") && (rr_gs_kicks % 600) == 1) {
         fprintf(stderr, "[vif] MSCAL=%llu MSCNT=%llu DIRECT=%llu UNPACK_qw=%llu MPG=%llu bad=%llu | gif PACKED=%llu REGLIST=%llu IMAGE=%llu prims:",

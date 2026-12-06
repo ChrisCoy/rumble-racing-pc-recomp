@@ -79,7 +79,6 @@ rr_u64 gs_quad_batch_push_state_a(void) { rr_stub_hit("gs_quad_batch_push_state_
 rr_u64 gs_quad_batch_push_state_b(void) { rr_stub_hit("gs_quad_batch_push_state_b"); return 0; }
 rr_u64 gs_reset_display_field(void) { rr_stub_hit("gs_reset_display_field"); return 0; }
 rr_u64 gs_reset_display_frame(void) { rr_stub_hit("gs_reset_display_frame"); return 0; }
-rr_u64 gs_swap_buffers(void) { rr_stub_hit("gs_swap_buffers"); return 0; }
 rr_u64 gs_vram_alloc(void) { rr_stub_hit("gs_vram_alloc"); return 0; }
 rr_u64 gs_vram_alloc_texture(void) { rr_stub_hit("gs_vram_alloc_texture"); return 0; }
 rr_u64 gs_vram_free(void) { rr_stub_hit("gs_vram_free"); return 0; }

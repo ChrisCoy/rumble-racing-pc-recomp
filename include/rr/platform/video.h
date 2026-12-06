@@ -36,6 +36,11 @@ struct Camera3 {
 
 struct Color8 { uint8_t r = 255, g = 255, b = 255, a = 255; };
 
+struct Vertex2D {
+    float   x = 0, y = 0;
+    uint8_t r = 255, g = 255, b = 255, a = 255;
+};
+
 enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Multiply };
 enum class AlphaTest : uint8_t { Always, Greater, GreaterEqual, Less, NotEqual };
 
@@ -85,6 +90,7 @@ public:
     // 2D (pixel coordinates).
     void draw_quad_2d(float x, float y, float w, float h, Color8 c);
     void draw_texture_2d(TextureHandle t, float x, float y, float w, float h, Color8 tint = {});
+    void draw_triangles_2d(const Vertex2D* verts, size_t vertex_count);
 
     // Static triangle-list meshes (any vertex count) + 3D pass. Drawing uses the current RenderState.
     MeshHandle create_mesh(const MeshVertex* v, size_t vertex_count, const uint32_t* indices, size_t index_count);

@@ -6,6 +6,7 @@
 //                                       RR_STUB_QUIET=1 hides the per-stub first-hit lines)
 #include "rr/compat/rr_compat.h"
 #include "rr/platform/fs.h"
+#include "rr/platform/video.h"
 
 #include <atomic>
 #include <cstdint>
@@ -19,9 +20,59 @@
 #include <windows.h>
 #endif
 
-extern "C" int game_main(unsigned argc, unsigned argv);
+extern "C" {
+int game_main(unsigned argc, unsigned argv);
+struct RrGsTriVert { float x, y; uint8_t r, g, b, a; };
+void rr_gs_set_present_cb(void (*cb)(void));
+const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
+}
 
 namespace {
+rr::platform::Video* g_video = nullptr;
+std::atomic<uint64_t> g_frames_presented{0};
+std::atomic<uint64_t> g_frames_nonempty{0};
+std::atomic<uint64_t> g_tris_drawn_total{0};
+const char* g_screenshot_path = nullptr;
+uint64_t g_screenshot_frame = 5;
+bool g_screenshot_saved = false;
+uint64_t g_max_frames = 0;
+
+void gs_present_frame() {
+    if (!g_video || !g_video->is_ready()) return;
+    uint32_t nverts = 0;
+    const RrGsTriVert* verts = rr_gs_get_tri_verts(&nverts);
+    static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
+
+    g_video->begin_frame({0, 0, 0, 255});
+    if (nverts >= 3) {
+        g_video->draw_triangles_2d(reinterpret_cast<const rr::platform::Vertex2D*>(verts), nverts);
+        g_frames_nonempty.fetch_add(1, std::memory_order_relaxed);
+        g_tris_drawn_total.fetch_add(nverts / 3, std::memory_order_relaxed);
+    }
+    const uint64_t f = g_frames_presented.fetch_add(1, std::memory_order_relaxed) + 1;
+    const uint64_t ne = g_frames_nonempty.load(std::memory_order_relaxed);
+    if (g_screenshot_path && !g_screenshot_saved && ne >= g_screenshot_frame) {
+        if (g_video->save_screenshot(g_screenshot_path)) {
+            g_screenshot_saved = true;
+            std::fprintf(stderr, "[gs-present] saved screenshot %s (frame=%llu nonempty=%llu tris=%u)\n",
+                         g_screenshot_path, static_cast<unsigned long long>(f),
+                         static_cast<unsigned long long>(ne), nverts / 3);
+        }
+    }
+    g_video->end_frame();
+    if (g_max_frames && f >= g_max_frames) {
+        std::fprintf(stderr, "[gs-present] reached RR_MAX_FRAMES=%llu nonempty=%llu tris_drawn=%llu\n",
+                     static_cast<unsigned long long>(f), static_cast<unsigned long long>(ne),
+                     static_cast<unsigned long long>(g_tris_drawn_total.load(std::memory_order_relaxed)));
+        std::fflush(stderr);
+#ifdef _WIN32
+        TerminateProcess(GetCurrentProcess(), 0);
+#else
+        std::_Exit(0);
+#endif
+    }
+}
+
 #ifdef _WIN32
 HANDLE g_main_thread = nullptr;
 
@@ -51,6 +102,10 @@ void dump_code_addrs(const CONTEXT& c, const char* why) {
 
 void dump_all(const CONTEXT* c, const char* why) {
     if (c) dump_code_addrs(*c, why);
+    std::fprintf(stderr, "[gs-present] frames=%llu nonempty=%llu tris_drawn=%llu\n",
+                 static_cast<unsigned long long>(g_frames_presented.load(std::memory_order_relaxed)),
+                 static_cast<unsigned long long>(g_frames_nonempty.load(std::memory_order_relaxed)),
+                 static_cast<unsigned long long>(g_tris_drawn_total.load(std::memory_order_relaxed)));
     rr_stub_dump_ranked(stderr, 40);
     std::fflush(stderr);
 }
@@ -100,6 +155,28 @@ int main() {
         TerminateProcess(GetCurrentProcess(), 4); // no CRT teardown while the main thread is suspended
     }).detach();
 #endif
+    rr::platform::Video video;
+    const bool no_video = std::getenv("RR_NO_VIDEO") != nullptr;
+    if (!no_video) {
+        rr::platform::VideoConfig vcfg;
+        vcfg.width = 640;
+        vcfg.height = 448;
+        vcfg.vsync = false;
+        vcfg.target_fps = 0;
+        vcfg.title = "Rumble Racing (real game)";
+        vcfg.hidden = (std::getenv("RR_WINDOW") == nullptr);
+        if (video.init(vcfg)) {
+            g_video = &video;
+            g_screenshot_path = std::getenv("RR_SCREENSHOT");
+            if (const char* sf = std::getenv("RR_SCREENSHOT_FRAME")) g_screenshot_frame = std::strtoull(sf, nullptr, 10);
+            if (const char* mf = std::getenv("RR_MAX_FRAMES")) g_max_frames = std::strtoull(mf, nullptr, 10);
+            rr_gs_set_present_cb(gs_present_frame);
+            std::fprintf(stderr, "[gs-present] video ready (%ux%u, hidden=%d)\n",
+                         video.width(), video.height(), vcfg.hidden ? 1 : 0);
+        } else {
+            std::fprintf(stderr, "[gs-present] video init failed; continuing without display\n");
+        }
+    }
     std::fprintf(stderr, "[game] calling game_main(0, 0)\n");
     const int rc = game_main(0, 0);
     std::fprintf(stderr, "[game] game_main returned %d\n", rc);

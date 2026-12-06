@@ -71,3 +71,4 @@ Mark `[x]` when done and validated; add the date/commit in parentheses. Details 
 - 2026-12-06 (iter 52): N2 slice 9: functional VU1 interpreter runs the game's microcode; 29134 XGKICK tri-strip GIF packets/10 s, 0 unsupported ops; next: decode GIF PACKED to draws.
 - N2 slice 15 (2026-12-06): VIF1 BASE/OFFSET set via vu1_init_double_buffer override; real game VU1 now emits ~900k strip tris (was 544).
 - N2 slice 18 (2026-12-06): real `render_flush_dirty_state` compiled -> VU1 constants + GS A+D state flow; 896k/900k non-ADC verts now in-screen (`x=[5e73,8238] y=[7d0b,8171]`), 66 stubs.
+- N3 slice 1 (2026-12-06): real game draws its own VU1/GS geometry on screen via `rr::platform::Video::draw_triangles_2d` on `gs_swap_buffers` (unstubbed); headless screenshot verified (frontend circle-fan rings, 608 tris/frame, 16,416 tris over 27 nonempty frames), 9/9 ctest.
