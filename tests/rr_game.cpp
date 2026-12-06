@@ -38,6 +38,9 @@ void rr_audio_mix(float* out_stereo, uint32_t frame_count, uint32_t sample_rate)
 void rr_audio_get_stats(uint32_t* cvkh, uint32_t* cvkb, uint32_t* cshd,
                         uint32_t* cmd_bufs, uint32_t* cmds_total,
                         uint32_t* sfx_2d, uint32_t* sfx_3d, uint32_t* voices_started);
+void rr_audio_get_stream_stats(uint32_t* music_chunks, uint32_t* vagb_chunks,
+                               uint32_t* speech_chunks, uint32_t* music_frames,
+                               uint32_t* speech_frames);
 }
 
 namespace {
@@ -282,8 +285,11 @@ void gs_present_frame() {
                      static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
         uint32_t cvkh = 0, cvkb = 0, cshd = 0, cbufs = 0, cmds = 0, s2d = 0, s3d = 0, voices = 0;
         rr_audio_get_stats(&cvkh, &cvkb, &cshd, &cbufs, &cmds, &s2d, &s3d, &voices);
-        std::fprintf(stderr, "[audio] banks=(cvkh=%u,cvkb=%u,cshd=%u) cmd_bufs=%u cmds=%u sfx2d=%u sfx3d=%u voices=%u pcm_frames=%llu\n",
+        uint32_t m_chk = 0, v_chk = 0, s_chk = 0, m_frm = 0, s_frm = 0;
+        rr_audio_get_stream_stats(&m_chk, &v_chk, &s_chk, &m_frm, &s_frm);
+        std::fprintf(stderr, "[audio] banks=(cvkh=%u,cvkb=%u,cshd=%u) cmd_bufs=%u cmds=%u sfx2d=%u sfx3d=%u voices=%u streams=(music=%u/%uf,vagb=%u,speech=%u/%uf) pcm_frames=%llu\n",
                      cvkh, cvkb, cshd, cbufs, cmds, s2d, s3d, voices,
+                     m_chk, m_frm, v_chk, s_chk, s_frm,
                      static_cast<unsigned long long>(g_audio ? g_audio->frames_rendered() : 0));
         std::fflush(stderr);
 #ifdef _WIN32

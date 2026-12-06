@@ -41,7 +41,8 @@ static RrGsVert gsq[3];
 static void (*rr_gs_present_cb)(void) = NULL;
 void rr_gs_set_present_cb(void (*cb)(void)) { rr_gs_present_cb = cb; }
 void rr_gs_present(void) { if (rr_gs_present_cb) rr_gs_present_cb(); }
-void gs_swap_buffers(void) { rr_gs_present(); }
+extern void rr_cd_poll(void);
+void gs_swap_buffers(void) { rr_cd_poll(); rr_gs_present(); }
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }

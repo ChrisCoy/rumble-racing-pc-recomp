@@ -72,6 +72,33 @@ static uint32_t g_stat_sfx_2d = 0;
 static uint32_t g_stat_sfx_3d = 0;
 static uint32_t g_stat_voices_started = 0;
 static uint32_t g_stat_engine_updates = 0;
+static uint32_t g_stat_music_chunks = 0;
+static uint32_t g_stat_vagb_chunks = 0;
+static uint32_t g_stat_speech_chunks = 0;
+static uint32_t g_stat_music_frames = 0;
+static uint32_t g_stat_speech_frames = 0;
+
+/* Streaming stereo PCM ring buffers for VAGM music (kind 3) and VAGB/VAGM-A speech (kinds 4/7). */
+#define RR_MUSIC_RING_CAP   262144u /* ~5.9s @ 44.1 kHz (>10 chunks of 21,392 frames) */
+#define RR_SPEECH_RING_CAP  131072u /* ~5.9s @ 22.05 kHz (>3 chunks) */
+#define RR_STREAM_CHUNK_FRM 21392u  /* 764 VAG blocks * 28 samples */
+
+typedef struct RrAudioStreamRing {
+    int16_t *buf;       /* interleaved stereo: cap * 2 int16_t */
+    uint32_t cap;
+    uint32_t read_pos;
+    uint32_t write_pos;
+    uint32_t count;     /* queued stereo frames */
+    double   frac_pos;
+    double   src_rate;
+    float    gain;
+    int      active;
+    int32_t  s1[2];
+    int32_t  s2[2];
+} RrAudioStreamRing;
+
+static RrAudioStreamRing g_music_ring  = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 44100.0, 0.35f, 0, {0,0}, {0,0} };
+static RrAudioStreamRing g_speech_ring = { NULL, RR_SPEECH_RING_CAP, 0, 0, 0, 0.0, 22050.0, 0.55f, 0, {0,0}, {0,0} };
 
 static int audio_trace_enabled(void) {
     if (g_audio_trace < 0) {
@@ -451,6 +478,19 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                     rr_audio_update_tagged(tag, pitch, gl, gr);
                 }
             }
+        } else if (op == 0x01) {
+            g_music_ring.active = 1;
+        } else if (op == 0x02) {
+            voice_lock();
+            g_speech_ring.read_pos = 0;
+            g_speech_ring.write_pos = 0;
+            g_speech_ring.count = 0;
+            g_speech_ring.frac_pos = 0.0;
+            g_speech_ring.active = 0;
+            g_speech_ring.s1[0] = g_speech_ring.s2[0] = 0;
+            voice_unlock();
+        } else if (op == 0x18) {
+            g_speech_ring.active = 1;
         } else if (op == 0x11) {
             rr_audio_stop_range(1, 0);
         } else if (op == 0x0F) {
@@ -495,6 +535,160 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
     }
 }
 
+/* --- Streaming VAG decoder & ring helpers --- */
+
+static uint32_t rr_decode_vag_stream_ch(const uint8_t *vag, uint32_t num_blocks,
+                                        int16_t *out_mono, int32_t *io_s1, int32_t *io_s2) {
+    int32_t s1 = *io_s1;
+    int32_t s2 = *io_s2;
+    uint32_t n = 0;
+    for (uint32_t b = 0; b < num_blocks; ++b) {
+        const uint8_t *blk = vag + b * 16u;
+        uint8_t sf = blk[0];
+        uint8_t flags = blk[1];
+        if (flags == 7) break;
+        int shift = sf & 0x0F;
+        int filter = (sf >> 4) & 0x0F;
+        if (filter > 4) filter = 0;
+        if (shift > 12) shift = 9;
+        int32_t f0 = kVagF0[filter];
+        int32_t f1 = kVagF1[filter];
+        for (int i = 0; i < 14; ++i) {
+            uint8_t byte = blk[2 + i];
+            for (int nib = 0; nib < 2; ++nib) {
+                int32_t raw = (nib == 0) ? (byte & 0x0F) : (byte >> 4);
+                int32_t d = (raw << 28) >> 16; /* sign-extend 4-bit to 16-bit */
+                int32_t sample = (d >> shift) + ((s1 * f0 + s2 * f1 + 32) >> 6);
+                if (sample > 32767) sample = 32767;
+                if (sample < -32768) sample = -32768;
+                s2 = s1;
+                s1 = sample;
+                out_mono[n++] = (int16_t)sample;
+            }
+        }
+    }
+    *io_s1 = s1;
+    *io_s2 = s2;
+    return n;
+}
+
+static void rr_stream_ring_push_stereo(RrAudioStreamRing *ring, const int16_t *l, const int16_t *r, uint32_t frames) {
+    if (frames == 0) return;
+    voice_lock();
+    if (!ring->buf) {
+        ring->buf = (int16_t *)malloc(ring->cap * 2u * sizeof(int16_t));
+        if (!ring->buf) {
+            voice_unlock();
+            return;
+        }
+    }
+    /* If ring would overflow, drop oldest frames to keep streaming non-blocking. */
+    if (frames >= ring->cap) {
+        l += (frames - ring->cap);
+        if (r) r += (frames - ring->cap);
+        frames = ring->cap;
+        ring->read_pos = 0;
+        ring->write_pos = 0;
+        ring->count = 0;
+    } else if (ring->count + frames > ring->cap) {
+        uint32_t drop = (ring->count + frames) - ring->cap;
+        ring->read_pos = (ring->read_pos + drop) % ring->cap;
+        ring->count -= drop;
+    }
+    uint32_t wp = ring->write_pos;
+    for (uint32_t i = 0; i < frames; ++i) {
+        int16_t sl = l[i];
+        int16_t sr = r ? r[i] : sl;
+        ring->buf[wp * 2u + 0u] = sl;
+        ring->buf[wp * 2u + 1u] = sr;
+        if (++wp == ring->cap) wp = 0;
+    }
+    ring->write_pos = wp;
+    ring->count += frames;
+    ring->active = 1;
+    voice_unlock();
+}
+
+static void rr_stream_submit_music(const uint8_t *chunk, uint32_t size) {
+    if (!chunk || size <= 0x40u) return;
+    uint32_t pay_bytes = size - 0x40u;
+    uint32_t half_blocks = (pay_bytes / 2u) / 16u;
+    if (half_blocks == 0) return;
+    if (half_blocks > 2048u) half_blocks = 2048u;
+    uint32_t max_samp = half_blocks * 28u;
+    int16_t *tmp_l = (int16_t *)malloc(max_samp * 2u * sizeof(int16_t));
+    if (!tmp_l) return;
+    int16_t *tmp_r = tmp_l + max_samp;
+    const uint8_t *pay = chunk + 0x40u;
+    uint32_t nl = rr_decode_vag_stream_ch(pay, half_blocks, tmp_l, &g_music_ring.s1[0], &g_music_ring.s2[0]);
+    uint32_t nr = rr_decode_vag_stream_ch(pay + half_blocks * 16u, half_blocks, tmp_r, &g_music_ring.s1[1], &g_music_ring.s2[1]);
+    uint32_t n = (nl < nr) ? nl : nr;
+    if (n > 0) {
+        rr_stream_ring_push_stereo(&g_music_ring, tmp_l, tmp_r, n);
+        g_stat_music_frames += n;
+    }
+    free(tmp_l);
+    g_stat_music_chunks++;
+    if (audio_trace_enabled() && g_stat_music_chunks <= 6) {
+        fprintf(stderr, "[audio-music] chunk=%u size=0x%x frames=%u queued=%u\n",
+                g_stat_music_chunks, size, n, g_music_ring.count);
+    }
+}
+
+static void rr_stream_submit_speech(const uint8_t *chunk, uint32_t size, int is_vagb) {
+    if (!chunk || size <= 0x40u) return;
+    uint32_t pay_bytes = size - 0x40u;
+    uint32_t blocks = pay_bytes / 16u;
+    if (blocks == 0) return;
+    if (blocks > 4096u) blocks = 4096u;
+    uint32_t be_rate = ((uint32_t)chunk[0x38] << 8) | (uint32_t)chunk[0x39];
+    if (be_rate >= 8000u && be_rate <= 48000u) {
+        g_speech_ring.src_rate = (double)be_rate;
+    } else {
+        g_speech_ring.src_rate = 22050.0;
+    }
+    int16_t *tmp = (int16_t *)malloc(blocks * 28u * sizeof(int16_t));
+    if (!tmp) return;
+    uint32_t n = rr_decode_vag_stream_ch(chunk + 0x40u, blocks, tmp, &g_speech_ring.s1[0], &g_speech_ring.s2[0]);
+    if (n > 0) {
+        rr_stream_ring_push_stereo(&g_speech_ring, tmp, NULL, n);
+        g_stat_speech_frames += n;
+    }
+    free(tmp);
+    if (is_vagb) g_stat_vagb_chunks++;
+    else g_stat_speech_chunks++;
+    if (audio_trace_enabled() && (g_stat_vagb_chunks + g_stat_speech_chunks) <= 6) {
+        fprintf(stderr, "[audio-speech] kind=%s size=0x%x rate=%.0f frames=%u queued=%u\n",
+                is_vagb ? "VAGB" : "VAGM-A", size, g_speech_ring.src_rate, n, g_speech_ring.count);
+    }
+}
+
+static void rr_mix_stream_ring(RrAudioStreamRing *ring, float *out_stereo, uint32_t frame_count, uint32_t sample_rate) {
+    if (!ring->active || !ring->buf || ring->count == 0 || sample_rate == 0) return;
+    double step = ring->src_rate / (double)sample_rate;
+    float g = ring->gain;
+    for (uint32_t i = 0; i < frame_count; ++i) {
+        if (ring->count == 0) break;
+        uint32_t idx = ring->read_pos;
+        float sl = (float)ring->buf[idx * 2u + 0u] * (1.0f / 32768.0f);
+        float sr = (float)ring->buf[idx * 2u + 1u] * (1.0f / 32768.0f);
+        out_stereo[i * 2u + 0u] += sl * g;
+        out_stereo[i * 2u + 1u] += sr * g;
+        ring->frac_pos += step;
+        uint32_t adv = (uint32_t)ring->frac_pos;
+        if (adv > 0) {
+            ring->frac_pos -= (double)adv;
+            if (adv >= ring->count) {
+                ring->read_pos = ring->write_pos;
+                ring->count = 0;
+            } else {
+                ring->read_pos = (ring->read_pos + adv) % ring->cap;
+                ring->count -= adv;
+            }
+        }
+    }
+}
+
 /* --- IOP boundary overrides --- */
 
 int32_t audio_iop_init(int32_t arg0, void *arg1) {
@@ -517,6 +711,16 @@ int32_t audio_iop_shutdown(void) {
         g_banks[i].data = NULL;
     }
     g_num_banks = 0;
+    voice_lock();
+    free(g_music_ring.buf);
+    g_music_ring.buf = NULL;
+    g_music_ring.read_pos = g_music_ring.write_pos = g_music_ring.count = 0;
+    g_music_ring.active = 0;
+    free(g_speech_ring.buf);
+    g_speech_ring.buf = NULL;
+    g_speech_ring.read_pos = g_speech_ring.write_pos = g_speech_ring.count = 0;
+    g_speech_ring.active = 0;
+    voice_unlock();
     return 0;
 }
 
@@ -527,21 +731,68 @@ int32_t audio_poll_iop_reply(void) {
     return 1;
 }
 
-int32_t audio_iop_music_ring_free_slots(void) { return 0; }
-int32_t audio_iop_speech_ring_free_slots(void) { return 0; }
-int32_t audio_iop_music_ring_count(void) { return 0; }
-void    audio_iop_music_ring_reset(void) {}
-void    audio_iop_speech_ring_reset(void) {}
+int32_t audio_iop_music_ring_count(void) {
+    uint32_t c = (g_music_ring.count + RR_STREAM_CHUNK_FRM - 1u) / RR_STREAM_CHUNK_FRM;
+    if (c > 10u) c = 10u;
+    return (int32_t)c;
+}
+int32_t audio_iop_music_ring_free_slots(void) {
+    return 10 - audio_iop_music_ring_count();
+}
+int32_t audio_iop_speech_ring_free_slots(void) {
+    uint32_t c = (g_speech_ring.count + RR_STREAM_CHUNK_FRM - 1u) / RR_STREAM_CHUNK_FRM;
+    if (c > 3u) c = 3u;
+    return 3 - (int32_t)c;
+}
+void audio_iop_music_ring_reset(void) {
+    voice_lock();
+    g_music_ring.read_pos = 0;
+    g_music_ring.write_pos = 0;
+    g_music_ring.count = 0;
+    g_music_ring.frac_pos = 0.0;
+    g_music_ring.s1[0] = g_music_ring.s2[0] = 0;
+    g_music_ring.s1[1] = g_music_ring.s2[1] = 0;
+    voice_unlock();
+}
+void audio_iop_speech_ring_reset(void) {
+    voice_lock();
+    g_speech_ring.read_pos = 0;
+    g_speech_ring.write_pos = 0;
+    g_speech_ring.count = 0;
+    g_speech_ring.frac_pos = 0.0;
+    g_speech_ring.s1[0] = g_speech_ring.s2[0] = 0;
+    voice_unlock();
+}
 void    audio_iop_queue_reset(void) {}
 void    audio_iop_reset_stream_ptrs(void) {}
-void    audio_iop_send_ctrl(int32_t a, int32_t b, int32_t c) { (void)a; (void)b; (void)c; }
+void    audio_iop_send_ctrl(int32_t a, int32_t b, int32_t c) {
+    (void)b; (void)c;
+    if (a == 2) audio_iop_music_ring_reset();
+}
 void    audio_iop_sync_ctrl(void) {}
+
+extern void stream_chunk_release_enqueue(void *chunk);
 
 int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size, int32_t a3) {
     (void)a3;
     if (kind == 0 || kind == 1 || kind == 2) {
         rr_audio_store_bank(kind, (const RrResNodeView *)(uintptr_t)node_addr);
         return 1; /* should_free = 1: EE can free the ResNode */
+    }
+    if (kind == 3) {
+        rr_stream_submit_music((const uint8_t *)(uintptr_t)node_addr, aligned_size);
+        stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
+        return 1;
+    }
+    if (kind == 4) {
+        rr_stream_submit_speech((const uint8_t *)(uintptr_t)node_addr, aligned_size, 1);
+        stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
+        return 1;
+    }
+    if (kind == 7) {
+        rr_stream_submit_speech((const uint8_t *)(uintptr_t)node_addr, aligned_size, 0);
+        stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
+        return 1;
     }
     if (kind == 5) {
         rr_audio_parse_cmd_buffer((const uint8_t *)(uintptr_t)node_addr, aligned_size);
@@ -583,7 +834,19 @@ void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate)
             vo->pos += step;
         }
     }
+    rr_mix_stream_ring(&g_music_ring, out_stereo, frame_count, sample_rate);
+    rr_mix_stream_ring(&g_speech_ring, out_stereo, frame_count, sample_rate);
     voice_unlock();
+}
+
+void rr_audio_get_stream_stats(uint32_t *music_chunks, uint32_t *vagb_chunks,
+                               uint32_t *speech_chunks, uint32_t *music_frames,
+                               uint32_t *speech_frames) {
+    if (music_chunks) *music_chunks = g_stat_music_chunks;
+    if (vagb_chunks) *vagb_chunks = g_stat_vagb_chunks;
+    if (speech_chunks) *speech_chunks = g_stat_speech_chunks;
+    if (music_frames) *music_frames = g_stat_music_frames;
+    if (speech_frames) *speech_frames = g_stat_speech_frames;
 }
 
 void rr_audio_get_stats(uint32_t *cvkh, uint32_t *cvkb, uint32_t *cshd,

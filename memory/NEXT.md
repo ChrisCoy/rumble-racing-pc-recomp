@@ -279,7 +279,13 @@ Result (rr_game 6 s, 1801 kicks): NO fault, 9/9 ctest; `[gsv] nonadc=900448 insc
 - Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
 - `rr_game.exe` (`RR_MAX_FRAMES=580 RR_AUDIO_TRACE=1` into SE1 race): NO fault; 8 persistent 3D SE1 track SFX channels (`bank=0x33`, `sfx=229/231/233/240`, `tag=1..8`, `loop=1`) and all 8 car engine RPM loops (`racer=0..7`, `bank=0x2..0x7`, `32k-98k` samples, `loop_start=28/56/84`) decode and mix cleanly; `[audio] banks=(cvkh=16,cvkb=16,cshd=4) cmd_bufs=558 cmds=310 sfx2d=10 sfx3d=8 voices=26 pcm_frames=1290240` (was `sfx3d=1 voices=10`).
 
+## N3 slice 22 result (iter 84): real `.TRK`/`.AV` stereo `VAGM` background music & `VAGB`/`VAGM-A` commentary streaming
+- Root cause fixed: `rr_cd_poll()` was only called from `gs_wait_vsync()` (used during loading), not from `gs_swap_buffers()` (the per-frame boundary in frontend and race loops), leaving `D_001EF9D5` (`inflight=1`) stuck forever on the very first `0x1f8c000` music read. Calling `rr_cd_poll()` inside `gs_swap_buffers()` in `src/game/overrides/gs_ot_kick.c` unblocks continuous CD streaming.
+- `src/game/overrides/audio_iop_host.c`: implemented persistent-state streaming VAG ADPCM decoding (`rr_decode_vag_stream_ch`) and lock-protected stereo PCM ring buffers (`g_music_ring` @ 44.1 kHz, `g_speech_ring` @ 22.05 kHz / header rate) for `audio_iop_submit` kinds `3` (stereo `VAGM` music), `4` (`VAGB` commentary), and `7` (`VAGM-A` speech), calling `stream_chunk_release_enqueue()` on each submitted chunk, plus real `audio_iop_music_ring_count`/`free_slots`/`reset`, `audio_iop_speech_ring_free_slots`/`reset`, `0x01`/`0x02`/`0x18` command opcodes, and `rr_audio_get_stream_stats()` (printed in `tests/rr_game.cpp`).
+- Result: `cmake --build build-32` + `ctest --test-dir build-32`: 9/9 passed.
+- `rr_game.exe` (`RR_MAX_FRAMES=560 RR_AUDIO_TRACE=1` into SE1 race): NO fault; **86 stereo `VAGM` music chunks (`1,839,712` stereo frames = ~41.7 s)** stream, decode (`21,392` frames/chunk), and mix into miniaudio across frontend (`FE2.TRK`) and SE1 race (`SE.AV`); `[audio] banks=(cvkh=16,cvkb=16,cshd=4) cmd_bufs=538 cmds=275 sfx2d=10 sfx3d=8 voices=28 streams=(music=86/1839712f,vagb=0,speech=0/0f) pcm_frames=1604160`.
+
 ## Next
-1. The real game streams `.AV`/`.AV2` background music and race commentary (`audio_iop_music_ring_*`/`audio_iop_speech_ring_*` + `audio_iop_submit` kinds `3`/`4`/`7` in `audio_iop_host.c`).
-2. The real game plays `.FLM` intro movies (`frontend_play_intro_movies` + FFmpeg/IPU) or reaches Race Results after finishing a race.
-3. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).
+1. The real game plays `.FLM` intro movies (`frontend_play_intro_movies` + FFmpeg/IPU) or reaches Race Results after finishing a race.
+2. The real game renders `.LSC` loadscreen quads during `frontend_show_loadscreen` (currently `frame=10` draws only the 2 untextured progress-bar tris; check why `GP32(0x142c)` isn't drawn in the fade loop).
+3. Local save-file persistence replacing the PS2 memcard SDK boundary (`memcard_*`) so unlocked cars/trophies and audio/controller options persist across runs.
