@@ -141,3 +141,5 @@ Append short, concrete facts discovered while porting (struct layouts, format qu
 - gen_link_support stubs any undefined symbol in the legacy lib, incl. CRT (fflush, opendir...): a stubbed fflush crashes every test. Add CRT calls used by overrides to its exclusion list (line ~22) before regenerating.
 - Link layer stubs CRT stat/opendir/readdir (return 0/NULL): host overrides must use Win32 API (GetFileAttributesA, FindFirstFileA) for filesystem queries.
 - memcard layer: status byte 4=done, 3=error(code in D_00245435), memcard_write/read buffer must be 64B-aligned (err 0x15).
+
+- memcard_ui_poll_state resets D_0022B1D9/D_0022B1CC to 0 every frame when no card UI is active; host-driven save state machines must run after/instead of it.

@@ -144,3 +144,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-06 iter 95: memcard layer real (37 files) + mc_host.c sceMc* host dir backend; 11 distinct stubs left, no fault; gen_link_support CRT exclusions (fflush/dirent/stdio). 10/10 ctest.
 - 2026-12-06 iter 96: mc_host fixed (stat/opendir were link stubs -> Win32 API) + ctest rr_mc_host; still no save written in game. 11/11 ctest.
 - 2026-12-06 iter 97: ctest rr_memcard_layer: real memcard_* layer full write/read round-trip over mc_host works (aligned buf needed); game itself still doesn't trigger a save. 12/12 ctest.
+- 2026-12-06 iter 98: RR_FORCE_SAVE hook: real game code mkdir'd BASLUS-20174RUMRAC in local/memcard0; write states reset by frontend memcard_ui_poll_state each frame (next: suppress poll). No fault. ctest 12/12.
