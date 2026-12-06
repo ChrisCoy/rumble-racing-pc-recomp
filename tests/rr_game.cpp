@@ -46,6 +46,14 @@ std::atomic<uint64_t> g_textured_tris_total{0};
 std::unordered_map<uint64_t, rr::platform::TextureHandle> g_tex_cache;
 uint32_t g_tex_cache_gen = 0;
 std::vector<uint8_t> g_tex_scratch;
+bool g_profile = false;
+uint64_t g_prof_batches = 0;
+uint64_t g_prof_tex_flushes = 0;
+uint64_t g_prof_tex_uploads = 0;
+double g_prof_game_ms = 0.0;
+double g_prof_present_ms = 0.0;
+std::chrono::steady_clock::time_point g_prof_last_end{};
+bool g_prof_has_last = false;
 const char* g_screenshot_path = nullptr;
 uint64_t g_screenshot_frame = 5;
 bool g_screenshot_saved = false;
@@ -134,6 +142,7 @@ rr::platform::TextureHandle get_or_upload_tex(uint64_t tex0) {
         }
         g_tex_cache.clear();
         g_tex_cache_gen = gen;
+        ++g_prof_tex_flushes;
     }
     auto it = g_tex_cache.find(tex0);
     if (it != g_tex_cache.end()) return it->second;
@@ -145,6 +154,7 @@ rr::platform::TextureHandle get_or_upload_tex(uint64_t tex0) {
     rr::platform::TextureHandle th{};
     if (rr_gs_decode_tex0(tex0, &w, &h, g_tex_scratch.data(), static_cast<uint32_t>(g_tex_scratch.size()))) {
         th = g_video->create_texture_rgba8(w, h, g_tex_scratch.data());
+        ++g_prof_tex_uploads;
     }
     g_tex_cache.emplace(tex0, th);
     return th;
@@ -152,6 +162,10 @@ rr::platform::TextureHandle get_or_upload_tex(uint64_t tex0) {
 
 void gs_present_frame() {
     if (!g_video || !g_video->is_ready()) return;
+    const auto t_start = std::chrono::steady_clock::now();
+    if (g_profile && g_prof_has_last) {
+        g_prof_game_ms += std::chrono::duration<double, std::milli>(t_start - g_prof_last_end).count();
+    }
     uint32_t nverts = 0;
     const RrGsTriVert* verts = rr_gs_get_tri_verts(&nverts);
     const uint64_t* tri_tex0 = rr_gs_get_tri_tex0();
@@ -179,6 +193,7 @@ void gs_present_frame() {
             else rs.blend = rr::platform::BlendMode::Opaque;
             g_video->set_render_state(rs);
             g_video->draw_triangles_2d(v2d + i * 3, static_cast<size_t>(j - i) * 3, th);
+            ++g_prof_batches;
             i = j;
         }
         g_frames_nonempty.fetch_add(1, std::memory_order_relaxed);
@@ -197,6 +212,38 @@ void gs_present_frame() {
         }
     }
     g_video->end_frame();
+    if (g_profile) {
+        const auto t_end = std::chrono::steady_clock::now();
+        g_prof_present_ms += std::chrono::duration<double, std::milli>(t_end - t_start).count();
+        g_prof_last_end = t_end;
+        g_prof_has_last = true;
+        if (f % 30 == 0) {
+            const uint32_t gp = 0x001F16F0u;
+            const int32_t d9e0 = *reinterpret_cast<const int32_t*>(gp + 0x9e0);
+            const int8_t da55 = *reinterpret_cast<const int8_t*>(gp + 0xa55);
+            const uint8_t daf4 = *reinterpret_cast<const uint8_t*>(gp + 0xaf4);
+            const int32_t dbc4 = *reinterpret_cast<const int32_t*>(gp + 0xbc4);
+            const uint32_t car = *reinterpret_cast<const uint32_t*>(gp + 0xbb0);
+            float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+            if (car >= 0x00100000u && car < 0x02000000u) {
+                cx = *reinterpret_cast<const float*>(car + 0x40);
+                cy = *reinterpret_cast<const float*>(car + 0x44);
+                cz = *reinterpret_cast<const float*>(car + 0x48);
+            }
+            std::fprintf(stderr, "[prof] f=%llu tris=%u game=%.1fms/f present=%.1fms/f batches=%.0f/f flushes=%llu uploads=%llu | 9e0=%d a55=%d af4=%u bc4=%d car=(%.1f,%.1f,%.1f)\n",
+                         static_cast<unsigned long long>(f), ntris,
+                         g_prof_game_ms / 30.0, g_prof_present_ms / 30.0,
+                         static_cast<double>(g_prof_batches) / 30.0,
+                         static_cast<unsigned long long>(g_prof_tex_flushes),
+                         static_cast<unsigned long long>(g_prof_tex_uploads),
+                         d9e0, static_cast<int>(da55), static_cast<unsigned>(daf4), dbc4, cx, cy, cz);
+            g_prof_game_ms = 0.0;
+            g_prof_present_ms = 0.0;
+            g_prof_batches = 0;
+            g_prof_tex_flushes = 0;
+            g_prof_tex_uploads = 0;
+        }
+    }
     if (g_windowed && g_video->should_close()) {
         std::fprintf(stderr, "[gs-present] window closed at frame=%llu\n", static_cast<unsigned long long>(f));
         std::fflush(stderr);
@@ -306,6 +353,7 @@ int main() {
     rr::platform::Input input;
     input.init();
     g_input = &input;
+    g_profile = (std::getenv("RR_PROFILE") != nullptr);
     parse_input_script(std::getenv("RR_INPUT_SCRIPT"));
     rr_pad_set_poll_cb(pad_poll_host);
     const bool no_video = std::getenv("RR_NO_VIDEO") != nullptr;

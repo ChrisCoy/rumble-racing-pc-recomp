@@ -175,6 +175,12 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         endforeach()
         # Hand-written replacements for legacy functions (listed in src/game/legacy_exclude.txt so they are not duplicated)
         file(GLOB RR_LEGACY_OVERRIDES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/*.c")
+        set_source_files_properties(
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/vu1_exec.c"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/gs_ot_kick.c"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/gs_load_image.c"
+            PROPERTIES COMPILE_OPTIONS "-O2"
+        )
         add_library(rr_game_legacy STATIC ${RR_LEGACY_ALL_SOURCES} ${RR_LEGACY_OVERRIDES})
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
         target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)

@@ -99,11 +99,9 @@ rr_u64 pad_set_small_motor(void) { rr_stub_hit("pad_set_small_motor"); return 0;
 rr_u64 pad_set_vibration_enabled(void) { rr_stub_hit("pad_set_vibration_enabled"); return 0; }
 rr_u64 pad_shutdown(void) { rr_stub_hit("pad_shutdown"); return 0; }
 rr_u64 pad_stop_all_vibration(void) { rr_stub_hit("pad_stop_all_vibration"); return 0; }
-rr_u64 race_poll_player_inputs(void) { rr_stub_hit("race_poll_player_inputs"); return 0; }
 rr_u64 sceGsExecStoreImage(void) { rr_stub_hit("sceGsExecStoreImage"); return 0; }
 rr_u64 sceGsSetDefStoreImage(void) { rr_stub_hit("sceGsSetDefStoreImage"); return 0; }
 rr_u64 sceGsSyncPath(void) { rr_stub_hit("sceGsSyncPath"); return 0; }
-rr_u64 scePadGetState(void) { rr_stub_hit("scePadGetState"); return 0; }
 rr_u64 timer_init(void) { rr_stub_hit("timer_init"); return 0; }
 rr_u64 vu0_sys_init(void) { rr_stub_hit("vu0_sys_init"); return 0; }
 rr_u64 ChangeThreadPriority(void) { rr_stub_hit("ChangeThreadPriority"); return 0; }

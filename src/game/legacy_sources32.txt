@@ -1349,3 +1349,4 @@ game/ui/ui_text_set_alpha.c
 game/ui/ui_text_set_outline.c
 game/ui/ui_text_set_shadow.c
 engine/audio/RR_HandleCtos.c
+engine/platform/pad/race_poll_player_inputs.c

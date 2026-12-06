@@ -69,3 +69,8 @@ void *pad_get_analog_data(int port) {
     if (port < 0 || port >= 2) return 0;
     return pad_buf_ptr(port) + 0x04;
 }
+
+int scePadGetState(int port, int slot) {
+    (void)slot;
+    return (port == 0 || port == 1) ? 6 : 0; /* scePadStateStable = 6 */
+}
