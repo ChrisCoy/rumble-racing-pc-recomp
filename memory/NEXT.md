@@ -16,12 +16,12 @@ Progress = how far the real game gets and what it draws/plays itself. Do NOT ext
   - **2P Split-Screen SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Address resolution: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (needs `llvm-nm` on PATH).
 
-## Last Step (iter 114)
-Added opt-in `RR_TEST_FINISH_FRAME=<N>` debug trigger in `tests/rr_game.cpp` (sets P1's lap counter `*(s16*)(car+0xf2) = race_laps` to invoke the real `race_on_car_finish(P1)` in `race_update_cars`) and verified the full post-race finish flow: `race_on_car_finish` -> `D_001F21E4=13` -> in-race **"Race Results for True Grits"** overlay (`00:00.42`, `Restart Race / Show Replay / Exit Race: NO/YES ?`) -> `Exit Race: YES` -> `race_finalize_standings` -> **`frontend_screen_race_results` ("PLAYER STATISTICS")**.
-- **Measured result:** 1,350 frames, 9.57M tris (`8.51M` textured), **0 faults**, 12/12 ctest. Visual check (`rr_iter32_results.png`, `rr_iter32_exit_results.png`, `rr_iter32_post_exit.png`) caught a real rendering bug on `PLAYER STATISTICS`: the d-pad arrows glyph is drawn in place of some characters/digits/button icons (e.g. `[arrows]0.51`, `[arrows]dvance` instead of `00:00.51` / `Advance`).
+## Last Step (iter 115)
+Fixed the glyph/icon corruption on `PLAYER STATISTICS` and `TRACK RECORDS` (`tools/legacy_common.py`): `ui_text_draw.c` declared `extern s64 text_locate_char(...)` while `text_locate_char.c` returns `s32` (`-1` in `eax` only, leaving `edx` garbage on i686 cdecl), causing `status != -1` to trigger all 10 icon slots on every string. Patched the prepped prototype to `s32`.
+- **Measured result:** 1,600 frames, 13.96M tris (`13.10M` textured), **0 faults**, 12/12 ctest. Visually verified both `PLAYER STATISTICS` (`local/rr_iter33_stats.png`: all digits, colons, `0/6`, and `[X] Advance` clean) and advancing to `TRACK RECORDS` (`local/rr_iter33_after_stats.png`: `True Grits` leaderboard with `Player 1` gold entry + `[X] Advance`).
 
 ## Next
-0. Fix the glyph/font rendering bug on `frontend_screen_race_results` ("PLAYER STATISTICS", where d-pad arrows replace characters/icons like `00:` and `A` in `Advance`), and verify advancing past PLAYER STATISTICS back to the frontend / Championship save-game round-trip.
+0. Verify Championship / save-game round-trip in the real game loop (advance past `TRACK RECORDS` back to the frontend, save progress to `RR_MC_DIR`, reload and confirm persistence).
 1. (cosmetic, large) MPEG-2 decoder for `.FLM` intro movies (see iter 86 demux notes in `memory/journal.md`).
 
 ## Open Notes

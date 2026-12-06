@@ -1243,6 +1243,10 @@ def prep(text, mode32=False):
             'extern void strcpy(u64 dst, u32 src);',
             'extern void strcpy(u32 dst, u32 src);',
         )
+        text = text.replace(
+            'extern s64 text_locate_char(s32, void *, u32, s32, s8, f32 *, s32, f32 *, f32 *);',
+            'extern s32 text_locate_char(s32, void *, u32, s32, s8, f32 *, s32, f32 *, f32 *);',
+        )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
         text = _GLOBAL_REG.sub(

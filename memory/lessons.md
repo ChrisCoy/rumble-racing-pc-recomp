@@ -23,7 +23,7 @@ Older frozen M1/M3 scaffold notes were archived verbatim in `memory/archive/less
 ## 32-bit Legacy ABI & `$gp` Hazards
 - R5900 `div`/`divu` by 0 does not trap (x86 `#DE`): handled by `fix_div_by_zero` in `tools/legacy_common.py`.
 - File-scope `register ... __asm__("$28")` pins must initialize to `GAME_GP = 0x001F16F0` (not 0); `D_0000XXXX` with `0x8000 <= XXXX < 0x10000` (e.g. `g_scene_mgr_gp` = `D_000099B8`) are negative signed 16-bit `$gp` offsets (`GAME_GP + (a - 0x10000)`).
-- On i686 cdecl, a decomp prototype with `u64` for a pointer arg (e.g. `strcpy(u64 dst, u32 src)`) pushes 8 bytes and shifts subsequent args -> NULL deref; patch via `tools/legacy_common.py`.
+- On i686 cdecl, a decomp prototype with `u64` for a pointer arg (e.g. `strcpy(u64 dst, u32 src)`) pushes 8 bytes and shifts subsequent args -> NULL deref; likewise, declaring an `s32`-returning function as `extern s64` (e.g. `text_locate_char` in `ui_text_draw.c`) reads garbage `edx` in `edx:eax` so `status != -1` is always true. Patch both via `tools/legacy_common.py`.
 - `src/game/overrides/*.c` are NOT prepped by `legacy_common.py`: when calling or overriding a prepped legacy function that mixes `f32` and integer params (e.g. `hud_anim_mgr_set_origin`, `func_0013F280`), match `fix_float_arg_order` (floats first).
 - `SLUS_201.74` ELF `.text` has `p_vaddr=0x100000`, `p_off=0x100` -> file offset = `vaddr - 0x100000 + 0x100` (not `+0x1000`).
 - `func_001CB780` (`gfx_plate_o3d_hook.c`) = O3D license plate `TEX0` hook at `*D_001E9AB8` (`a1==0 && a2==0x1420`, table `*(u8**)0x001EDAA0 + slot*0x30`). `func_0013F280` (`car_attach_mesh_update.c`) = rotating car attachment mesh updater (`0.125s` 4-state 90-deg step + VU0 `mat4x4 * vec4`).
