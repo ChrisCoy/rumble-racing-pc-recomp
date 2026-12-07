@@ -38,6 +38,8 @@ typedef struct RrResNodeView {
 #define RR_MAX_AUDIO_BANKS 64
 #define RR_MAX_VOICES      32
 
+#define RR_UI_PREVIEW_TAG 0x7FFF0001
+
 typedef struct RrAudioBank {
     uint8_t  kind;     /* 0=Cvkh, 1=Cvkb, 2=Cshd */
     uint32_t param1;   /* bank/slot id */
@@ -47,8 +49,10 @@ typedef struct RrAudioBank {
 
 typedef struct RrAudioVoice {
     int      active;
+    int      releasing; /* 1 = SPU2 Key-Off exponential release tail */
     int      loop;
-    int32_t  tag;       /* 0=one-shot, >0=3D channel id, <0=engine slot -(r+1) */
+    int32_t  tag;       /* 0=one-shot, >0=3D channel id (or RR_UI_PREVIEW_TAG), <0=engine slot -(r+1) */
+    uint8_t  vol_ch;    /* 0=fixed 1.0, 1..5=g_ch_vol[vol_ch] */
     int16_t *pcm;       /* decoded mono PCM16 samples */
     uint32_t num_samples;
     uint32_t loop_start;
@@ -293,7 +297,14 @@ static void rr_audio_stop_tagged(int32_t tag) {
     voice_lock();
     for (int i = 0; i < RR_MAX_VOICES; ++i) {
         if (g_voices[i].active && g_voices[i].tag == tag) {
-            g_voices[i].active = 0;
+            if (tag == RR_UI_PREVIEW_TAG) {
+                /* SPU2 Key-Off triggers hardware ADSR release (~140 ms tail) rather than instant mute */
+                g_voices[i].releasing = 1;
+                g_voices[i].tag = 0;
+            } else {
+                g_voices[i].active = 0;
+                g_voices[i].releasing = 0;
+            }
         }
     }
     voice_unlock();
@@ -320,9 +331,9 @@ static void rr_audio_stop_all_voices(void) {
 void audio_iop_music_ring_reset(void);
 void audio_iop_speech_ring_reset(void);
 
-static void rr_audio_start_voice_ex(int16_t *pcm, uint32_t num_samples, uint32_t loop_start,
-                                    int loop, int32_t tag, float base_rate, float pitch,
-                                    float gain_l, float gain_r) {
+static void rr_audio_start_voice_ch(int16_t *pcm, uint32_t num_samples, uint32_t loop_start,
+                                    int loop, int32_t tag, uint8_t vol_ch, float base_rate,
+                                    float pitch, float gain_l, float gain_r) {
     if (!pcm || num_samples == 0) {
         free(pcm);
         return;
@@ -365,14 +376,24 @@ static void rr_audio_start_voice_ex(int16_t *pcm, uint32_t num_samples, uint32_t
     g_voices[slot].loop_start = (loop_start < num_samples) ? loop_start : 0;
     g_voices[slot].loop = loop;
     g_voices[slot].tag = tag;
+    g_voices[slot].vol_ch = (vol_ch <= 5u) ? vol_ch : 1u;
     g_voices[slot].pos = 0.0;
     g_voices[slot].base_rate = base_rate;
     g_voices[slot].step = ((double)base_rate * (double)pitch) / 48000.0;
     g_voices[slot].gain_l = gain_l;
     g_voices[slot].gain_r = gain_r;
+    g_voices[slot].releasing = 0;
     g_voices[slot].active = 1;
     g_stat_voices_started++;
     voice_unlock();
+}
+
+static void rr_audio_start_voice_ex(int16_t *pcm, uint32_t num_samples, uint32_t loop_start,
+                                    int loop, int32_t tag, float base_rate, float pitch,
+                                    float gain_l, float gain_r) {
+    uint8_t vol_ch = (tag < 0) ? 5u : 1u;
+    rr_audio_start_voice_ch(pcm, num_samples, loop_start, loop, tag, vol_ch,
+                            base_rate, pitch, gain_l, gain_r);
 }
 
 static void rr_audio_update_tagged(int32_t tag, float pitch, float gain_l, float gain_r) {
@@ -412,7 +433,7 @@ static const RrAudioBank *rr_audio_find_bank(uint8_t kind, uint32_t param1) {
     return NULL;
 }
 
-static void rr_audio_play_sfx_ex(uint16_t sfx_id, int32_t tag, int force_loop,
+static void rr_audio_play_sfx_ch(uint16_t sfx_id, int32_t tag, int force_loop, uint8_t vol_ch,
                                  float pitch, float gain_l, float gain_r) {
     for (int b = g_num_banks - 1; b >= 0; --b) {
         if (g_banks[b].kind != 2 || g_banks[b].size < 12) continue;
@@ -450,12 +471,18 @@ static void rr_audio_play_sfx_ex(uint16_t sfx_id, int32_t tag, int force_loop,
                         (unsigned)spu_pitch, src_rate,
                         vag_off, num_samples, force_loop ? 1 : vag_loops, (int)tag);
             }
-            rr_audio_start_voice_ex(pcm, num_samples, loop_start,
-                                    force_loop ? 1 : vag_loops, tag,
+            rr_audio_start_voice_ch(pcm, num_samples, loop_start,
+                                    force_loop ? 1 : vag_loops, tag, vol_ch,
                                     src_rate, pitch, gain_l, gain_r);
             return;
         }
     }
+}
+
+static void rr_audio_play_sfx_ex(uint16_t sfx_id, int32_t tag, int force_loop,
+                                 float pitch, float gain_l, float gain_r) {
+    uint8_t vol_ch = (tag < 0) ? 5u : 1u;
+    rr_audio_play_sfx_ch(sfx_id, tag, force_loop, vol_ch, pitch, gain_l, gain_r);
 }
 
 static void rr_audio_start_engine_bank(int racer_idx, int sample_idx, float pitch, float gain_l, float gain_r) {
@@ -513,11 +540,22 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
         const uint8_t *pkt = buf + 0x40u + (uint32_t)i * 0x40u;
         uint8_t op = pkt[0];
         if (op == 0x21) {
-            if (pkt[1] == 1) {
+            /* Per AUDIO.IRX 0x08610 / 0x08a60 / 0x08ca4:
+             * pkt[1]==0: audio_stop_ui_sfx() stops the persistent UI preview voice.
+             * pkt[1]!=0: (int8_t)pkt[4] < 0 -> one-shot UI click at fixed 0x1FFF vol;
+             *            (int8_t)pkt[4] 1..5 -> looping slider preview scaled by g_ch_vol[ch]. */
+            if (pkt[1] == 0) {
+                rr_audio_stop_tagged(RR_UI_PREVIEW_TAG);
+            } else {
                 uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
-                float vol = (float)pkt[4] * (0.4f / 255.0f);
+                int8_t ch = (int8_t)pkt[4];
                 g_stat_sfx_2d++;
-                rr_audio_play_sfx_ex(sfx_id, 0, 0, 1.0f, vol, vol);
+                if (ch < 0) {
+                    rr_audio_play_sfx_ch(sfx_id, 0, 0, 0u, 1.0f, 0.25f, 0.25f);
+                } else if (ch >= 1 && ch <= 5) {
+                    rr_audio_stop_tagged(RR_UI_PREVIEW_TAG);
+                    rr_audio_play_sfx_ch(sfx_id, RR_UI_PREVIEW_TAG, 1, (uint8_t)ch, 1.0f, 0.50f, 0.50f);
+                }
             }
         } else if (op == 0x13) {
             uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
@@ -1116,10 +1154,22 @@ void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate)
             RrAudioVoice *vo = &g_voices[v];
             if (!vo->active || !vo->pcm || vo->num_samples == 0) continue;
             double step = vo->step * rate_scale;
-            float ch_g = (vo->tag < 0) ? g_ch_vol[5] : g_ch_vol[1];
+            float ch_g = g_ch_vol[vo->vol_ch <= 5u ? vo->vol_ch : 1u];
             float gl = vo->gain_l * ch_g * (1.0f / 32768.0f);
             float gr = vo->gain_r * ch_g * (1.0f / 32768.0f);
+            float rel_decay = vo->releasing ? expf(-1.0f / (0.06f * (float)sample_rate)) : 1.0f;
             for (uint32_t i = 0; i < frame_count; ++i) {
+                if (vo->releasing) {
+                    vo->gain_l *= rel_decay;
+                    vo->gain_r *= rel_decay;
+                    gl = vo->gain_l * ch_g * (1.0f / 32768.0f);
+                    gr = vo->gain_r * ch_g * (1.0f / 32768.0f);
+                    if (vo->gain_l < 1e-4f && vo->gain_r < 1e-4f) {
+                        vo->active = 0;
+                        vo->releasing = 0;
+                        break;
+                    }
+                }
                 uint32_t idx = (uint32_t)vo->pos;
                 if (idx >= vo->num_samples) {
                     if (vo->loop && vo->num_samples > vo->loop_start) {
