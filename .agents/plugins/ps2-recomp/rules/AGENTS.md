@@ -22,6 +22,7 @@ This repository builds a **portable native port** of *Rumble Racing* (PS2, NTSC-
    - Static analyzer for `SLUS_201.74` (`r5900:LE:32:default`) when inspecting raw data tables, asset formats, VU1 microcode (`gVu1_code`), or IOP `.IRX` modules.
 2. **`pcsx2` (`PCSX2-MCP`)**:
    - Live PS2 emulator ground-truth oracle for verifying ported physics/rendering/asset behavior and running `ps2-decomp/mods/debug_sandbox/` A/B scenarios.
+   - Native-vs-PS2 video/audio/timing parity pipeline in `tools/parity/` (see `tools/parity/README.md`; never run two PCSX2-driving processes concurrently, and set breakpoints only while the EE is paused).
 3. **`rea` (`rea-agents`)**:
    - **Frida runtime instrumentation** on `build/rumble_racing_pc.exe` (Windows x64) using `tools/rea/frida/`.
    - **Offline ELF / `.IRX` / PE inspection** (`inspect_pe_imports`, `inspect_binary_hardening`, `inspect_byte_entropy`, `inspect_with_objdump`). Do not call `inspect_binary_layout` on Windows x64 (`pwntools-elf` requires Linux x64).

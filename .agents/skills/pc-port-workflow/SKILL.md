@@ -26,7 +26,10 @@ boots from `memory/`, does ONE increment (`prompts/step.md`; `prompts/fix.md` wh
 gate is red), commits, and ends with a `STATUS:` line. It stops on done/blocked/need-user, 2 iterations without a
 commit, `--total-budget`, or `local/agent_loop/STOP`. Ledger/logs: `local/agent_loop/<profile>/` (`--report`).
 `--profile readable --repo <ps2-code-recomp-translation>` runs `readable-c` auto ticks the same way (sonnet/low,
-no commits, progress = work-tree diff). So NEXT.md must always name one concrete, verifiable next step.
+no commits, progress = work-tree diff). `--profile parity` runs the native-vs-PCSX2 video/audio/timing parity
+loop via `run.py` (Claude, `--total-budget`) or `run_gemini.py` (Antigravity `agy -p`, bound with `--iters`,
+model `gemini-4-neon-medium`, stop file `local/agent_loop/PARITY_STOP`): queue in `memory/PARITY.md`, pipeline
+tools in `tools/parity/README.md`. So NEXT.md must always name one concrete, verifiable next step.
 
 ## End of session (mandatory, also when the user stops mid-task)
 1. Rewrite `memory/NEXT.md`: phase, last step, next step (concrete, actionable), open questions.

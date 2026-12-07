@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Gemini variant of run.py: same pipeline, one fresh Antigravity CLI (`agy -p`) session per iteration.
 
-Reuses run.py for the gate, prompts (prompts/*.md), STATUS parsing, progress detection, ledger and stop
-rules; only the agent call differs. Default model: gemini-4-neon-low (Gemini 4 Neon, low effort; the effort
-is part of the model id, see `agy models`).
+Reuses run.py (`run.PROFILES`) for repo/needs/gate/prompts (step/fix/compact)/stop_file/progress, STATUS
+parsing, progress detection, ledger and stop rules; only the agent call differs. Default models (effort is
+encoded in the model id, see `agy models`):
+  - `port` / `readable`: gemini-4-neon-low (Gemini 4 Neon, low effort)
+  - `parity`: gemini-4-neon-medium recommended and default (root-cause parity investigation against PCSX2,
+    decomp, GS, and audio needs more reasoning effort than `port` steps).
+
+Cost / stopping: `agy` does not report dollar cost (`cost_usd` is always 0 and there is no `--total-budget`
+flag). Bound unattended `parity` (and other) runs with `--iters` (e.g. `--iters 5`) and/or the profile stop
+file (`local/agent_loop/PARITY_STOP` for `parity`, `local/agent_loop/STOP` for `port`).
 
 Verified against agy 1.5.25 on Windows 10 (2026-12-06):
   - `agy -p --output-format json` prints one object: {conversation_id, status: "SUCCESS", response,
@@ -12,18 +19,24 @@ Verified against agy 1.5.25 on Windows 10 (2026-12-06):
   - permissions: `--mode auto` needs the Win11 24H2 sandbox; on Win10 agy silently falls back to the default
     mode (request-review), where headless runs soft-deny EVERY shell command and cancel the whole turn
     (rc=0, empty response, denied_actions set). `permissions.allow` rules passed via --settings are ignored
-    in that case, and `permissions.deny` is ignored under always-proceed. So the runner uses
-    --settings {"toolPermission": "always-proceed"} and enforces safety itself:
+    in that case, and `permissions.deny` is ignored under always-proceed. Because `agy` also has no
+    `--allowedTools`/`--disallowedTools` flags, the runner uses --settings {"toolPermission": "always-proceed"}
+    and enforces/mirrors profile `tools`/`deny` itself:
       * `git push` is blocked via GIT_CONFIG_* env (origin pushurl -> invalid URL; agy's shell inherits it);
       * before each call the working tree is snapshotted (`git stash create`, pinned under
         refs/agent-loop/gemini-<n>) so a stray `reset --hard` of tracked files can be undone;
-      * `git clean` / deletes outside the repo are only asked for in the prompt (not enforceable).
+      * profile `deny` rules and workspace MCP server hints from `tools` are mirrored in the appended runner
+        safety note (`build_safety_note(prof)`), since `git clean` / deletes outside the repo are not CLI-enforced.
 
 Usage (from this repo's root):
   python tools/agent_loop/run_gemini.py --iters 1
   python tools/agent_loop/run_gemini.py --model gemini-4-neon-medium
+  python tools/agent_loop/run_gemini.py --profile parity --model gemini-4-neon-medium --iters 5
+  python tools/agent_loop/run_gemini.py --profile parity --dry-run --iters 1
+  python tools/agent_loop/run_gemini.py --profile parity --report
   python tools/agent_loop/run_gemini.py --profile readable --repo D:/path/to/ps2-code-recomp-translation
   python tools/agent_loop/run_gemini.py --report
+  # stop parity after the current iteration: create local/agent_loop/PARITY_STOP
 """
 from __future__ import annotations
 
@@ -42,8 +55,26 @@ import run  # noqa: E402  (shared gate/prompt/status/ledger helpers)
 import timing  # noqa: E402
 
 DEFAULT_MODEL = "gemini-4-neon-low"
-SAFETY_NOTE = ("\n\nRunner safety rules (not enforced by the CLI, follow them): never run `git push`, "
-               "`git reset --hard`, `git clean`, or delete files outside this repo.\n")
+PROFILE_MODELS = {"parity": "gemini-4-neon-medium"}
+
+
+def build_safety_note(prof: dict) -> str:
+    """Mirror profile deny/tools hints into the prompt (agy ignores permissions.deny under always-proceed)."""
+    lines = [
+        "Runner safety rules (not enforced by the CLI, follow them): never run `git push`, "
+        "`git reset --hard`, `git clean`, `git add -A`/`-u`, `git commit -a`, "
+        "`taskkill`/`pkill`/`Stop-Process`, or delete files outside this repo."
+    ]
+    base_deny = set(run.rules(run.BASE_DENY))
+    extra_deny = [r for r in run.rules(prof.get("deny", "")) if r not in base_deny]
+    if extra_deny:
+        lines.append("Profile disallowed actions/tools (do not use): " + ", ".join(extra_deny) + ".")
+    allowed = set(run.rules(prof.get("tools", "")))
+    mcp_map = [("mcp__pcsx2", "ps2-recomp_pcsx2"), ("mcp__ghydra", "ps2-recomp_ghydra")]
+    mcp_hints = [f"{cl} -> {ag}" for cl, ag in mcp_map if cl in allowed]
+    if mcp_hints:
+        lines.append("Antigravity MCP server names for this workspace: " + ", ".join(mcp_hints) + ".")
+    return "\n\n" + "\n".join(lines) + "\n"
 
 
 def parse_agy_result(raw: str) -> dict:
@@ -140,7 +171,8 @@ def main() -> int:
     ap.add_argument("--repo")
     ap.add_argument("--iters", type=int, default=20)
     ap.add_argument("--iter-timeout", type=int, default=60, help="minutes per agy call (default 60)")
-    ap.add_argument("--model", default=DEFAULT_MODEL, help=f"agy model id (default {DEFAULT_MODEL}; see `agy models`)")
+    ap.add_argument("--model", default=None,
+                    help=f"agy model id (default: {DEFAULT_MODEL}; parity: {PROFILE_MODELS['parity']}; see `agy models`)")
     ap.add_argument("--effort", default="", help="extra --effort for agy (normally encoded in the model id)")
     ap.add_argument("--permission", default="always-proceed", choices=["always-proceed", "request-review", "strict"],
                     help="agy toolPermission (headless: anything but always-proceed denies all shell commands)")
@@ -161,6 +193,8 @@ def main() -> int:
     a = ap.parse_args()
 
     prof = run.PROFILES[a.profile]
+    a.model = a.model or PROFILE_MODELS.get(a.profile, DEFAULT_MODEL)
+    safety_note = build_safety_note(prof)
     log_dir = run.ROOT / "local" / "agent_loop" / f"gemini-{a.profile}"
     log_dir.mkdir(parents=True, exist_ok=True)
     ledger = log_dir / "ledger.jsonl"
@@ -203,7 +237,7 @@ def main() -> int:
         mem_stats = ""
         if not ok:
             mode = "fix"
-            prompt = run.build_prompt(run.PROMPTS / prof["fix"], n=n, gate=gate_summary, stop_file=stop_file) + SAFETY_NOTE
+            prompt = run.build_prompt(run.PROMPTS / prof["fix"], n=n, gate=gate_summary, stop_file=stop_file) + safety_note
         else:
             need_c, mem_stats = (run.needs_compact(repo, a.compact_kb, a.compact_next_kb)
                                  if compact_t else (False, ""))
@@ -214,10 +248,10 @@ def main() -> int:
                 prompt = run.build_prompt(
                     compact_t, n=n, memory_stats=mem_stats, archive_paths=", ".join(archived),
                     stop_file=stop_file, next_limit_kb=f"{a.compact_next_kb:g}", total_limit_kb=f"{a.compact_kb:g}",
-                ) + SAFETY_NOTE
+                ) + safety_note
             else:
                 mode = "step"
-                prompt = run.build_prompt(run.PROMPTS / prof["step"], n=n, gate=gate_summary, stop_file=stop_file) + SAFETY_NOTE
+                prompt = run.build_prompt(run.PROMPTS / prof["step"], n=n, gate=gate_summary, stop_file=stop_file) + safety_note
         extra = f" ({mem_stats})" if mode == "compact" else ""
         print(f"[gemini] {a.profile} #{n} {dt.datetime.now():%H:%M} gate={'ok' if ok else 'RED'}({gate_info['secs']:.1f}s) -> {mode}{extra} "
               f"(model={a.model})")
