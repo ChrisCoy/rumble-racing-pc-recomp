@@ -1247,6 +1247,10 @@ def prep(text, mode32=False):
             'extern s64 text_locate_char(s32, void *, u32, s32, s8, f32 *, s32, f32 *, f32 *);',
             'extern s32 text_locate_char(s32, void *, u32, s32, s8, f32 *, s32, f32 *, f32 *);',
         )
+        text = text.replace(
+            'u32 val = *(u32 *)(*(u8 **)D_001EDB00 + 0x178);',
+            'u32 val = *(u32 *)((u8 *)D_001EDB00 + 0x178);',
+        )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
         text = _GLOBAL_REG.sub(

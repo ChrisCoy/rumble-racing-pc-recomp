@@ -1,0 +1,32 @@
+#! passes audio
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> Single Race -> Car Select -> Track Preview -> 1P SE1 Race (countdown + 10s driving).
+# Audio-only for now while display is asleep (PrintWindow lit=0); add `video` pass once display is awake.
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+until s16 SCREEN == 200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1300 timeout 600
+wait 40
+press cross
+until u32 SCREEN_PTR == 0 timeout 1200
+until u8 STATE == 4 timeout 1200
+mark race_countdown
+wait 240
+mark race_drive
+hold cross
+wait 600
+release
+mark race_end
+wait 30
+end
