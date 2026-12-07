@@ -170,10 +170,10 @@ void Video::destroy_render_target(RenderTargetHandle rt) {
     }
 }
 
-void Video::begin_render_target(RenderTargetHandle rt) {
+void Video::begin_render_target(RenderTargetHandle rt, bool clear, Color8 clear_color) {
     if (auto it = impl_->targets.find(rt.id); it != impl_->targets.end()) {
         BeginTextureMode(it->second);
-        ClearBackground(::Color{40, 20, 60, 255});
+        if (clear) ClearBackground(to_rl(clear_color));
     }
 }
 void Video::end_render_target() { EndTextureMode(); }
@@ -238,8 +238,12 @@ void Video::draw_texture_2d(TextureHandle t, float x, float y, float w, float h,
                        {x, y, w, h}, {0, 0}, 0.0f, to_rl(tint));
     } else if (auto rt = impl_->targets.find(t.id); rt != impl_->targets.end()) {
         const Texture2D& tex = rt->second.texture;
+        rlDrawRenderBatchActive();
+        rlDisableColorBlend();
         DrawTexturePro(tex, {0, 0, static_cast<float>(tex.width), -static_cast<float>(tex.height)},
                        {x, y, w, h}, {0, 0}, 0.0f, to_rl(tint));
+        rlDrawRenderBatchActive();
+        rlEnableColorBlend();
     }
 }
 

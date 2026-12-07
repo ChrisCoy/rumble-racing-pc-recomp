@@ -205,9 +205,20 @@ void gs_present_frame() {
     const uint8_t* tri_flags = rr_gs_get_tri_flags();
     static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
 
-    g_video->begin_frame({0, 0, 0, 255});
+    static rr::platform::RenderTargetHandle g_gs_fb[2] = {};
+    if (g_gs_fb[0].id == 0) {
+        g_gs_fb[0] = g_video->create_render_target(640, 448);
+        g_gs_fb[1] = g_video->create_render_target(640, 448);
+    }
     const uint32_t ntris = nverts / 3;
-    {
+    bool is_fade_only = (ntris > 0);
+    for (uint32_t k = 0; k < ntris && is_fade_only; ++k) {
+        if (tri_tex0[k] != 0 || !(tri_flags[k] & 16u)) is_fade_only = false;
+    }
+    g_video->begin_frame({0, 0, 0, 255});
+    const size_t fb_idx = static_cast<size_t>(g_frames_presented.load(std::memory_order_relaxed) & 1u);
+    g_video->begin_render_target(g_gs_fb[fb_idx], !is_fade_only, {0, 0, 0, 255});
+    if (!is_fade_only) {
         /* Loadscreen: the original scans the uploaded image out of GS VRAM; show it when nothing textured is drawn. */
         bool any_tex = false;
         for (uint32_t k = 0; k < ntris && !any_tex; ++k) any_tex = tri_tex0[k] != 0;
@@ -274,6 +285,8 @@ void gs_present_frame() {
         g_tris_drawn_total.fetch_add(ntris, std::memory_order_relaxed);
         g_textured_tris_total.fetch_add(tex_tris, std::memory_order_relaxed);
     }
+    g_video->end_render_target();
+    g_video->draw_texture_2d(g_video->render_target_texture(g_gs_fb[fb_idx]), 0, 0, 640, 448, {255, 255, 255, 255});
     const uint64_t f = g_frames_presented.fetch_add(1, std::memory_order_relaxed) + 1;
     const uint64_t ne = g_frames_nonempty.load(std::memory_order_relaxed);
     if (g_screenshot_path && !g_screenshot_saved && ne >= g_screenshot_frame) {

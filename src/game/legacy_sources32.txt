@@ -1478,3 +1478,4 @@ engine/platform/memcard/memcard_validate_port_slot.c
 engine/platform/memcard/memcard_write.c
 engine/video/mpeg_render_begin.c
 engine/video/mpeg_render_end.c
+engine/video/mpeg_play_movie.c

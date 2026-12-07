@@ -89,7 +89,7 @@ public:
     // Off-screen render targets (split-screen / mirror cam / previews).
     RenderTargetHandle create_render_target(uint32_t w, uint32_t h);
     void               destroy_render_target(RenderTargetHandle rt);
-    void               begin_render_target(RenderTargetHandle rt);
+    void               begin_render_target(RenderTargetHandle rt, bool clear = true, Color8 clear_color = {0, 0, 0, 255});
     void               end_render_target();
     TextureHandle      render_target_texture(RenderTargetHandle rt) const;
 

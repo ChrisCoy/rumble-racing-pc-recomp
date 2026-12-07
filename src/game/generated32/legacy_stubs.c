@@ -280,7 +280,6 @@ rr_u64 mpeg_init_ring_bounds(void) { rr_stub_hit("mpeg_init_ring_bounds"); retur
 rr_u64 mpeg_ipu_reset_mpeg1(void) { rr_stub_hit("mpeg_ipu_reset_mpeg1"); return 0; }
 rr_u64 mpeg_ipu_vdec_motion_code(void) { rr_stub_hit("mpeg_ipu_vdec_motion_code"); return 0; }
 rr_u64 mpeg_is_ready_stub(void) { rr_stub_hit("mpeg_is_ready_stub"); return 0; }
-rr_u64 mpeg_play_movie(void) { rr_stub_hit("mpeg_play_movie"); return 0; }
 rr_u64 mpeg_player_create(void) { rr_stub_hit("mpeg_player_create"); return 0; }
 rr_u64 mpeg_player_destroy(void) { rr_stub_hit("mpeg_player_destroy"); return 0; }
 rr_u64 mpeg_player_reset_stream(void) { rr_stub_hit("mpeg_player_reset_stream"); return 0; }

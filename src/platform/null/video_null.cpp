@@ -33,7 +33,7 @@ TextureHandle Video::create_texture_rgba8(uint32_t, uint32_t, const uint8_t*) {
 void Video::destroy_texture(TextureHandle) {}
 RenderTargetHandle Video::create_render_target(uint32_t, uint32_t) { return {impl_->next_id++}; }
 void Video::destroy_render_target(RenderTargetHandle) {}
-void Video::begin_render_target(RenderTargetHandle) {}
+void Video::begin_render_target(RenderTargetHandle, bool, Color8) {}
 void Video::end_render_target() {}
 TextureHandle Video::render_target_texture(RenderTargetHandle rt) const { return {rt.id}; }
 void Video::draw_quad_2d(float, float, float, float, Color8) {}

@@ -52,7 +52,7 @@ static struct {
     int dirty;
 } gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, 1};
 static struct {
-    int skip, tme, fst, use_fix;
+    int skip, tme, fst, use_fix, inv_alpha;
     uint32_t ctxt;
     uint8_t flags, fix_a;
     float x_scale, y_scale, ox, oy, inv_tw, inv_th;
@@ -148,6 +148,7 @@ static void gs_update_cached_state(void) {
     if (!((gsx.zbuf[ctxt] >> 32) & 1u)) flags |= 2u; /* depth_write */
     gsc.use_fix = 0;
     gsc.fix_a = 0;
+    gsc.inv_alpha = 0;
     if ((eff_prim >> 6) & 1u) {
         flags |= 4u; /* alpha_blend */
         uint32_t a_sel = (uint32_t)(gsx.alpha[ctxt] & 3u);
@@ -155,6 +156,11 @@ static void gs_update_cached_state(void) {
         uint32_t c_sel = (uint32_t)((gsx.alpha[ctxt] >> 4) & 3u);
         uint32_t d_sel = (uint32_t)((gsx.alpha[ctxt] >> 6) & 3u);
         if (a_sel == 0u && b_sel == 2u && d_sel == 1u) flags |= 8u; /* additive */
+        else if (a_sel == 1u && b_sel == 2u && d_sel == 2u) {
+            /* ALPHA = (Cd - 0) * C + 0 = Cd * C (e.g. 0x89 fade/clear quad). */
+            flags |= 16u;
+            gsc.inv_alpha = 1;
+        }
         if (c_sel == 2u) {
             gsc.use_fix = 1;
             gsc.fix_a = gs_col((uint8_t)((gsx.alpha[ctxt] >> 32) & 0xFFu));
@@ -168,7 +174,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     if (__builtin_expect(gsx.dirty, 0)) gs_update_cached_state();
     if (gsc.skip) return;
-    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix;
+    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha;
     const uint8_t fix_a = gsc.fix_a;
     const float x_scale = gsc.x_scale, y_scale = gsc.y_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
     const uint64_t tex0 = gsc.tex0;
@@ -209,7 +215,12 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
         } else {
             o->u = 0.0f; o->v = 0.0f;
         }
-        o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = use_fix ? fix_a : gs_col(vs[i]->a);
+        const uint8_t a = use_fix ? fix_a : gs_col(vs[i]->a);
+        if (inv_alpha) {
+            o->r = 0; o->g = 0; o->b = 0; o->a = (uint8_t)(255u - a);
+        } else {
+            o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = a;
+        }
     }
 }
 static inline void gs_set_prim(uint32_t v) { gsx.prim = v & 0x7FF; gsx.nv = 0; gsx.dirty = 1; }

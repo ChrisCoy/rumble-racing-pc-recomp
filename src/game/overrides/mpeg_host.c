@@ -6,6 +6,7 @@
 typedef int (*rr_mpeg_play_fn)(const char* path, int allow_skip);
 static rr_mpeg_play_fn g_mpeg_play_cb = NULL;
 
+extern void mpeg_play_movie(unsigned int flags);
 extern void mpeg_render_begin(void);
 extern void mpeg_render_end(void);
 
@@ -18,8 +19,8 @@ void mpeg_sys_shutdown(void) {}
 
 void mpeg_play_file(void* path, const void* skip_cb, int a2, int a3) {
     (void)a2;
-    (void)a3;
     if (!path || !g_mpeg_play_cb) return;
+    mpeg_play_movie(((unsigned int)a3 & 0xffu) | 1u);
     mpeg_render_begin();
     g_mpeg_play_cb((const char*)path, skip_cb != NULL ? 1 : 0);
     mpeg_render_end();
