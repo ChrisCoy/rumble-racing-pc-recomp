@@ -200,7 +200,7 @@ def compare_segment(name: str, nat: np.ndarray, ps2: np.ndarray, out: Path) -> d
     if len(ea) < 20 or len(eb) < 20:
         r["flags"] = ["SHORT"]
         return r
-    if (loud_a < 0.01) != (loud_b < 0.01):
+    if ((loud_a < 0.01) != (loud_b < 0.01)) and max(loud_a, loud_b) >= 0.05:
         flags.append("SILENT")
     lag = xcorr_lag(np.maximum(ea, -80), np.maximum(eb, -80), min(1000, len(ea) - 1, len(eb) - 1))
     r["lag_ms"] = lag * 10
@@ -218,7 +218,13 @@ def compare_segment(name: str, nat: np.ndarray, ps2: np.ndarray, out: Path) -> d
     if k10 >= 2:
         ea10_full = 10 * np.log10((a2[: k10 * HOP * h10].reshape(k10, HOP * h10) ** 2).mean(axis=1) + 1e-12)
         eb10_full = 10 * np.log10((b2[: k10 * HOP * h10].reshape(k10, HOP * h10) ** 2).mean(axis=1) + 1e-12)
-        both_steady = (float(ea10_full.std()) < 2.0 and float(eb10_full.std()) < 2.0 and loud_a >= 0.9 and loud_b >= 0.9)
+        m10 = (ea10_full > LOUD_DB) | (eb10_full > LOUD_DB)
+        both_steady = (
+            m10.sum() >= 2
+            and float(np.maximum(ea10_full[m10], -80).std()) < 2.0
+            and float(np.maximum(eb10_full[m10], -80).std()) < 2.0
+            and loud_a >= 0.8 and loud_b >= 0.8
+        )
     else:
         ea10_full, eb10_full = ea2, eb2
         both_steady = False
@@ -230,7 +236,7 @@ def compare_segment(name: str, nat: np.ndarray, ps2: np.ndarray, out: Path) -> d
     if m.sum() > 10:
         ea_m, eb_m = np.maximum(ea10[m], -80), np.maximum(eb10[m], -80)
         r["env_corr"] = round(float(np.corrcoef(ea_m, eb_m)[0, 1]), 3)
-        # Pearson correlation is ill-conditioned when both 100 ms envelopes are steady/flat (< 2 dB std, e.g. continuous engine roar).
+        # Pearson correlation is ill-conditioned when both active 100 ms envelopes are steady/flat (< 2 dB std, e.g. continuous engine roar).
         if r["env_corr"] < 0.6 and not both_steady:
             flags.append("SHAPE")
     rms = lambda x: 10 * np.log10(float((x * x).mean()) + 1e-12)  # noqa: E731

@@ -69,6 +69,9 @@ static float        g_listener_pos[3] = { 0.0f, 0.0f, 0.0f };
 static float        g_listener_right[3] = { 1.0f, 0.0f, 0.0f };
 static int          g_listener_has_mtx = 0;
 static uint32_t     g_racer_bank[8] = { 2, 3, 4, 5, 6, 7, 2, 3 };
+static uint32_t     g_racer_active_bank[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+static int          g_racer_sample[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+static float        g_racer_rpm_scale[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
 /* Per-channel volumes from func_001AC3F0 (0..127 normalized to 0..1):
  * ch1=SFX (0x4B), ch2=Music (0x38), ch3=Misc (0x40), ch4=Speech (0x4B), ch5=Engine (0x40). */
 static float        g_ch_vol[6] = {
@@ -324,7 +327,7 @@ static void rr_audio_start_voice_ex(int16_t *pcm, uint32_t num_samples, uint32_t
         free(pcm);
         return;
     }
-    if (pitch < 0.25f) pitch = 0.25f;
+    if (pitch < 0.05f) pitch = 0.05f;
     if (pitch > 4.0f)  pitch = 4.0f;
     voice_lock();
     int slot = -1;
@@ -373,7 +376,7 @@ static void rr_audio_start_voice_ex(int16_t *pcm, uint32_t num_samples, uint32_t
 }
 
 static void rr_audio_update_tagged(int32_t tag, float pitch, float gain_l, float gain_r) {
-    if (pitch < 0.25f) pitch = 0.25f;
+    if (pitch < 0.05f) pitch = 0.05f;
     if (pitch > 4.0f)  pitch = 4.0f;
     voice_lock();
     for (int i = 0; i < RR_MAX_VOICES; ++i) {
@@ -439,10 +442,12 @@ static void rr_audio_play_sfx_ex(uint16_t sfx_id, int32_t tag, int force_loop,
             int vag_loops = 0;
             int16_t *pcm = rr_decode_vag(cvkb->data + vag_off, cvkb->size - vag_off,
                                          &num_samples, &loop_start, &vag_loops);
-            float src_rate = 22050.0f;
+            uint16_t spu_pitch = *(const uint16_t *)(desc + 0x12);
+            float src_rate = (spu_pitch > 0) ? ((float)spu_pitch * (48000.0f / 4096.0f)) : 22050.0f;
             if (audio_trace_enabled()) {
-                fprintf(stderr, "[audio-play] sfx=%u bank=0x%x idx=%u vag_off=0x%x samples=%u loop=%d tag=%d\n",
+                fprintf(stderr, "[audio-play] sfx=%u bank=0x%x idx=%u pitch=0x%04x(%.0fHz) vag_off=0x%x samples=%u loop=%d tag=%d\n",
                         (unsigned)sfx_id, (unsigned)bank_id, (unsigned)sample_idx,
+                        (unsigned)spu_pitch, src_rate,
                         vag_off, num_samples, force_loop ? 1 : vag_loops, (int)tag);
             }
             rr_audio_start_voice_ex(pcm, num_samples, loop_start,
@@ -453,25 +458,35 @@ static void rr_audio_play_sfx_ex(uint16_t sfx_id, int32_t tag, int force_loop,
     }
 }
 
-static void rr_audio_start_engine_bank(int racer_idx, float pitch, float gain_l, float gain_r) {
+static void rr_audio_start_engine_bank(int racer_idx, int sample_idx, float pitch, float gain_l, float gain_r) {
     uint32_t bank_id = (racer_idx >= 0 && racer_idx < 8) ? g_racer_bank[racer_idx] : (2u + (uint32_t)(racer_idx % 6));
     const RrAudioBank *cvkh = rr_audio_find_bank(0, bank_id);
     const RrAudioBank *cvkb = rr_audio_find_bank(1, bank_id);
     if (!cvkh || !cvkb || cvkh->size < 0x14u) return;
-    uint32_t desc_off = *(const uint32_t *)(cvkh->data + 0x10u);
+    uint8_t num_samp = cvkh->data[4];
+    if (sample_idx < 0 || (uint8_t)sample_idx >= num_samp) sample_idx = 0;
+    if (0x10u + ((uint32_t)sample_idx + 1u) * 4u > cvkh->size) return;
+    uint32_t desc_off = *(const uint32_t *)(cvkh->data + 0x10u + (uint32_t)sample_idx * 4u);
     if (desc_off == 0 || desc_off + 24u > cvkh->size) return;
-    uint32_t vag_off = *(const uint32_t *)(cvkh->data + desc_off + 20u);
+    const uint8_t *desc = cvkh->data + desc_off;
+    uint16_t spu_pitch = *(const uint16_t *)(desc + 0x12u);
+    float base_rate = (spu_pitch > 0) ? ((float)spu_pitch * (48000.0f / 4096.0f)) : 24000.0f;
+    uint32_t vag_off = *(const uint32_t *)(desc + 20u);
     if (vag_off >= cvkb->size) return;
     uint32_t num_samples = 0, loop_start = 0;
     int vag_loops = 0;
     int16_t *pcm = rr_decode_vag(cvkb->data + vag_off, cvkb->size - vag_off,
                                  &num_samples, &loop_start, &vag_loops);
     if (audio_trace_enabled()) {
-        fprintf(stderr, "[audio-engine] racer=%d bank=0x%x vag_off=0x%x samples=%u loop_start=%u\n",
-                racer_idx, bank_id, vag_off, num_samples, loop_start);
+        fprintf(stderr, "[audio-engine] racer=%d bank=0x%x samp=%d pitch=0x%04x(%.0fHz) vag_off=0x%x samples=%u loop_start=%u\n",
+                racer_idx, bank_id, sample_idx, (unsigned)spu_pitch, base_rate, vag_off, num_samples, loop_start);
+    }
+    if (racer_idx >= 0 && racer_idx < 8) {
+        g_racer_active_bank[racer_idx] = bank_id;
+        g_racer_sample[racer_idx] = sample_idx;
     }
     rr_audio_start_voice_ex(pcm, num_samples, loop_start, 1, -(racer_idx + 1),
-                            11025.0f, pitch, gain_l, gain_r);
+                            base_rate, pitch, gain_l, gain_r);
 }
 
 static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
@@ -546,12 +561,13 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                 rr_audio_play_sfx_ex(sfx_id, tag, 0, 1.0f, gl, gr);
             }
         } else if (op == 0x10) {
-            /* audio_race_init: per-car engine bank table at pkt[6 + i*4] */
+            /* audio_race_init: per-car engine bank index (1..6 -> Cvkh param1 2..7,
+             * because AUDIO.IRX cvkh_table[0]=MAIN.VKH param1=1, [1..6]=engines param1=2..7) */
             int n = (int)pkt[3];
             if (n > 8) n = 8;
             for (int r = 0; r < n; ++r) {
                 uint8_t b = pkt[6 + r * 4];
-                if (b >= 2 && b <= 7) g_racer_bank[r] = b;
+                if (b >= 1 && b <= 6) g_racer_bank[r] = (uint32_t)b + 1u;
                 else g_racer_bank[r] = 2u + (uint32_t)(b % 6u);
             }
         } else if (op == 0x1B) {
@@ -578,7 +594,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                 if (vol > 1.0f)  vol = 1.0f;
                 if (pitch <= 0.0f) pitch = 1.0f;
                 float gl = 0.0f, gr = 0.0f;
-                rr_audio_calc_3d_gain(x, y, z, vol * 0.4f, &gl, &gr);
+                rr_audio_calc_3d_gain(x, y, z, vol * 0.12f, &gl, &gr);
                 if (subop == 0) {
                     g_stat_sfx_3d++;
                     rr_audio_play_sfx_ex(sfx_id, tag, 1, pitch, gl, gr);
@@ -641,20 +657,37 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                 rr_audio_stop_tagged(tag);
                 continue;
             }
+            /* Per AUDIO.IRX 0x0a2c4: slot[0x3c] overrides 1-based engine bank index (1..6 -> param1 2..7) */
+            if (slot[0x3c] >= 1 && slot[0x3c] <= 6) {
+                g_racer_bank[r] = (uint32_t)slot[0x3c] + 1u;
+            }
+            /* Per AUDIO.IRX 0x0c2c0: slot[0x22] initializes per-car RPM scale into [0x1000..0x74aa] */
+            if (slot[0x22] != 0) {
+                int32_t car_max = *(const int32_t *)(slot + 0x30);
+                int32_t car_min = *(const int32_t *)(slot + 0x34);
+                g_racer_rpm_scale[r] = (car_max > car_min)
+                    ? ((float)(0x74AA - 0x1000) / (float)(car_max - car_min))
+                    : 1.0f;
+            }
             float x = (float)(*(const int32_t *)(slot + 0x04)) * (1.0f / 4096.0f);
             float y = (float)(*(const int32_t *)(slot + 0x08)) * (1.0f / 4096.0f);
             float z = (float)(*(const int32_t *)(slot + 0x0C)) * (1.0f / 4096.0f);
+            /* Per AUDIO.IRX 0x0a6e4 + 0x0a9d0: map rpm_fp -> [0x1000..0x74aa], divide by ref 0x5b00 */
             int32_t rpm_fp = *(const int32_t *)(slot + 0x14);
-            float rpm = (float)rpm_fp * (60.0f / 256.0f);
-            if (rpm < 0.0f) rpm = 0.0f;
-            float pitch = 0.30f + (rpm / 5000.0f) * 1.00f;
-            if (pitch < 0.30f) pitch = 0.30f;
-            if (pitch > 2.20f) pitch = 2.20f;
-            float base_vol = (slot[3] != 0) ? 0.26f : 0.18f;
+            float clamped_fp = (rpm_fp > 0x1000)
+                ? (4096.0f + (float)(rpm_fp - 0x1000) * g_racer_rpm_scale[r])
+                : 4096.0f;
+            if (clamped_fp < 4096.0f)  clamped_fp = 4096.0f;
+            if (clamped_fp > 29866.0f) clamped_fp = 29866.0f;
+            float pitch = clamped_fp / 23296.0f; /* 0x5b00 = 91 RPS = 5460 RPM */
+            int sample_idx = (slot[3] != 0) ? 0 : 1; /* 0x0aa9c: thr=1 -> s0, thr=0 -> s1 */
+            float base_vol = (slot[3] != 0) ? 0.22f : 0.11f;
             float gl = 0.0f, gr = 0.0f;
             rr_audio_calc_3d_gain(x, y, z, base_vol, &gl, &gr);
-            if (!rr_audio_has_tagged(tag)) {
-                rr_audio_start_engine_bank(r, pitch, gl, gr);
+            if (!rr_audio_has_tagged(tag) ||
+                g_racer_active_bank[r] != g_racer_bank[r] ||
+                g_racer_sample[r] != sample_idx) {
+                rr_audio_start_engine_bank(r, sample_idx, pitch, gl, gr);
             } else {
                 rr_audio_update_tagged(tag, pitch, gl, gr);
             }
