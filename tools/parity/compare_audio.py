@@ -77,9 +77,10 @@ def env_db(x: np.ndarray) -> np.ndarray:
 
 
 def xcorr_lag(a: np.ndarray, b: np.ndarray, max_lag: int) -> int:
-    """Lag L (in hops) maximizing overlap Pearson corr(a[t], b[t+L]) with >=50% overlap."""
+    """Lag L (in hops) maximizing overlap Pearson corr(a[t], b[t+L]) with >=50% overlap (or >=200 ms on <0.8s clips)."""
     la, lb = len(a), len(b)
-    min_ov = max(20, min(la, lb) // 2)
+    sh = min(la, lb)
+    min_ov = max(20, sh // 2) if sh >= 80 else min(20, sh // 2)
     max_pos = min(max_lag, lb - min_ov)
     max_neg = min(max_lag, la - min_ov)
     if max_pos < 0 and max_neg < 0:

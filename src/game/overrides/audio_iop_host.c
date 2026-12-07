@@ -69,6 +69,7 @@ static RrAudioVoice g_voices[RR_MAX_VOICES];
 static int          g_audio_trace = -1;
 static int          g_audio_paused = 0;
 static int          g_world_paused = 0; /* set by op 0x05/0x19 (pause/stop), cleared by op 0x04 (resume) */
+static int          g_engine_preview_mode = 0; /* set by op 0x1F (showroom car_select), cleared by op 0x10/0x05/0x19 */
 static float        g_listener_pos[3] = { 0.0f, 0.0f, 0.0f };
 static float        g_listener_right[3] = { 1.0f, 0.0f, 0.0f };
 static int          g_listener_has_mtx = 0;
@@ -128,7 +129,7 @@ static uint32_t g_stat_flm_frames = 0;
 /* Streaming stereo PCM ring buffers for VAGM music (kind 3), VAGB/VAGM-A speech (kinds 4/7),
  * and .FLM MGAV movie audio. Per MODULES/AUDIO.IRX @ 0x7e7c & 0x81ec, both VAGM/MGAV streams
  * run at 22,050 Hz stereo with 0x2fc0 bytes/ch (764 blocks * 28 = 21,392 frames/chunk). */
-#define RR_MUSIC_RING_CAP   262144u /* ~11.9s @ 22.05 kHz (>12 chunks of 21,392 frames) */
+#define RR_MUSIC_RING_CAP   524288u /* ~23.8s @ 22.05 kHz (>24 chunks; holds 10 IOP + 2 SPU2 DMA) */
 #define RR_SPEECH_RING_CAP  131072u /* ~5.9s @ 22.05 kHz (>6 chunks) */
 #define RR_STREAM_CHUNK_FRM 21392u  /* 764 VAG blocks * 28 samples */
 
@@ -297,8 +298,8 @@ static void rr_audio_stop_tagged(int32_t tag) {
     voice_lock();
     for (int i = 0; i < RR_MAX_VOICES; ++i) {
         if (g_voices[i].active && g_voices[i].tag == tag) {
-            if (tag == RR_UI_PREVIEW_TAG) {
-                /* SPU2 Key-Off triggers hardware ADSR release (~140 ms tail) rather than instant mute */
+            if (tag == RR_UI_PREVIEW_TAG || tag < 0) {
+                /* SPU2 Key-Off triggers hardware ADSR release rather than instant mute */
                 g_voices[i].releasing = 1;
                 g_voices[i].tag = 0;
             } else {
@@ -315,7 +316,10 @@ static void rr_audio_stop_range(int stop_3d, int stop_engines) {
     for (int i = 0; i < RR_MAX_VOICES; ++i) {
         if (!g_voices[i].active) continue;
         if (stop_3d && g_voices[i].tag > 0) g_voices[i].active = 0;
-        if (stop_engines && g_voices[i].tag < 0) g_voices[i].active = 0;
+        if (stop_engines && g_voices[i].tag < 0) {
+            g_voices[i].releasing = 1;
+            g_voices[i].tag = 0;
+        }
     }
     voice_unlock();
 }
@@ -601,6 +605,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
         } else if (op == 0x10) {
             /* audio_race_init: per-car engine bank index (1..6 -> Cvkh param1 2..7,
              * because AUDIO.IRX cvkh_table[0]=MAIN.VKH param1=1, [1..6]=engines param1=2..7) */
+            g_engine_preview_mode = 0;
             int n = (int)pkt[3];
             if (n > 8) n = 8;
             for (int r = 0; r < n; ++r) {
@@ -673,10 +678,14 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             /* audio_set_pause(1): resume world audio */
             g_audio_paused = 0;
             g_world_paused = 0;
+        } else if (op == 0x1F) {
+            /* audio_set_engine_preview_car: showroom engine preview mode */
+            g_engine_preview_mode = 1;
         } else if (op == 0x05 || op == 0x19) {
             /* audio_set_pause(0) / audio_reset_all (race pause): stop all active voices & streams
                and suspend world/engine audio until op 0x04, while keeping UI SFX (op 0x21) active. */
             g_world_paused = 1;
+            g_engine_preview_mode = 0;
             rr_audio_stop_all_voices();
             audio_iop_music_ring_reset();
             g_music_ring.active = 0;
@@ -719,10 +728,16 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             if (clamped_fp > 29866.0f) clamped_fp = 29866.0f;
             float pitch = clamped_fp / 23296.0f; /* 0x5b00 = 91 RPS = 5460 RPM */
             int sample_idx = (slot[3] != 0) ? 0 : 1; /* 0x0aa9c: thr=1 -> s0, thr=0 -> s1 */
-            float base_vol = (slot[3] != 0) ? 0.22f : 0.11f;
+            /* Showroom preview (op 0x1F) plays single car idle at full 0.22f; in-race 6-car grid
+               keeps off-throttle idle at 0.11f so countdown doesn't overpower announcer/SFX. */
+            float base_vol = (slot[3] != 0 || g_engine_preview_mode) ? 0.22f : 0.11f;
             float gl = 0.0f, gr = 0.0f;
             rr_audio_calc_3d_gain(x, y, z, base_vol, &gl, &gr);
-            if (!rr_audio_has_tagged(tag) ||
+            if (gl < 1e-4f && gr < 1e-4f) {
+                /* Out of audible range (e.g. distant AI car or car_select exit teleport):
+                   release any active voice smoothly without respawning a silent voice. */
+                rr_audio_stop_tagged(tag);
+            } else if (!rr_audio_has_tagged(tag) ||
                 g_racer_active_bank[r] != g_racer_bank[r] ||
                 g_racer_sample[r] != sample_idx) {
                 rr_audio_start_engine_bank(r, sample_idx, pitch, gl, gr);
@@ -1004,7 +1019,13 @@ int32_t audio_poll_iop_reply(void) {
 }
 
 int32_t audio_iop_music_ring_count(void) {
-    uint32_t c = (g_music_ring.count + RR_STREAM_CHUNK_FRM - 1u) / RR_STREAM_CHUNK_FRM;
+    /* On PS2, AUDIO.IRX pulls 1 chunk out of the 10-slot IOP RAM ring into the SPU2 DMA
+       buffer (decrementing D_001F4028 as soon as playback of that chunk starts). Using floor
+       division after subtracting that 1-chunk SPU2 buffer keeps D_001EF76C aligned with PS2
+       on stop/resume (e.g. car_select). */
+    uint32_t iop_rem = (g_music_ring.count > RR_STREAM_CHUNK_FRM)
+                     ? (g_music_ring.count - RR_STREAM_CHUNK_FRM) : 0u;
+    uint32_t c = iop_rem / RR_STREAM_CHUNK_FRM;
     if (c > 10u) c = 10u;
     return (int32_t)c;
 }

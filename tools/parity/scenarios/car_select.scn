@@ -1,0 +1,35 @@
+#! passes audio
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> Single Race (200) -> Car Select (1200):
+# Tests music fade-down + engine preview audio (op 0x1F) while browsing cars,
+# colour switch SFX, and music fade-up on accepting car -> Track Preview (1300).
+# Audio-only for now while display is asleep (PrintWindow lit=0); add `video` pass once display is awake.
+define SCREEN [gp+0x120C]
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+until s16 SCREEN == 200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1200 timeout 600
+mark car_select_enter
+wait 120
+mark car_browse
+press right
+wait 90
+press right
+wait 90
+press up
+wait 60
+press left
+wait 90
+mark car_accept
+press cross
+until s16 SCREEN == 1300 timeout 600
+wait 150
+mark car_select_end
+wait 30
+end
