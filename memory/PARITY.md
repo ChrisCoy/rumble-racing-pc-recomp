@@ -7,22 +7,29 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | passes | last result (date) |
 |---|---|---|
-| boot_menu | video audio | 2026-12-07: video 5/5 ok (title ssim 0.9725); timing 0 off (state 4 at 780 vs 780); audio boot SILENT/DROPOUT, after_memcard SHAPE/LEVEL/DROPOUT |
-| menu_music | audio | 2026-12-06: menu SHAPE/LEVEL (native -25.7 dBFS vs PS2 -35.0, env_corr 0.20) |
+| boot_menu | video audio | 2026-12-07: video 5/5 ok (title ssim 0.9725); timing 0 off (state 4 at 780 vs 780); audio ref invalid (PCSX2 muted in Volume Mixer, Dec 6 ref had desktop audio) |
+| menu_music | audio | 2026-12-07: BLOCKED (PCSX2 muted in Windows Volume Mixer -> 0.0 silence; Dec 6 ref was desktop audio) |
 | title_attract | video | 2026-12-07: OK (video 24/24 ok, timing 0 off, state 4 at 779 vs 779) |
 
 ## Queue (open mismatches, highest priority first)
-1. **Audio: menu music brighter/louder than PS2** (menu_music, the calibration scenario; user reports "som mais
-   agudo" and dropouts). Spectrogram (runs/menu_music/cmp_audio/spec_menu.png): native has broadband energy up to
-   10 kHz on every note, PS2 is band-limited and ~9 dB quieter; PS2 music also seems to start ~5 s later after state
-   4. Hypotheses: 22050 Hz voices upsampled to 48 kHz without interpolation/filter (imaging = extra highs), missing
-   SPU2 gaussian interpolation, missing master/voice volume or ADSR scaling, a VAGM pitch register mis-scaled.
-   Then the boot segment (PS2 has sound during boot/memcard check, native silent) and after_memcard (FMV audio).
-   Tool caveats: PS2 audio on this Win10 19045 box is endpoint loopback (keep the desktop silent while recording);
-   long segments mixing FMV and menu do not align with one lag: add `mark`s (`until` on STATE) to split them.
-   Known suspects: VAGM sample rate handling (commit 04a9666 changed it), FLM audio at 22050 Hz stereo resampling,
-   miniaudio device buffer underruns when the game loop stalls (look at `underruns` in audio.json: exact-zero runs
-   are device starvation, not game data).
+1. **Audio: menu music brighter/louder than PS2** (menu_music, calibration scenario; user reports "som mais agudo" and
+   dropouts).
+   - **BLOCKED on user:** `D:\programas\PCSX2-MCP\pcsx2-qt.exe` is **muted** (and at 62.5% volume) in Windows Volume
+     Mixer (`HKCU\...\Audio\PolicyConfig\PropertyStore\3ff39b67_0\{219ED5A0-9CBF-4F3A-B927-37C9E5C5F14F}`: val `5` =
+     `VT_BOOL 0xFFFF` muted, val `3` = `0x3F1FEF40` = 0.625). Dec 6 cached refs (`menu_music`, `boot_menu`) only had
+     audio from another desktop app (`-31..-37 dB` during silent PS2 boot `0..15s`, `env_corr <= 0.28` vs `FE2.TRK`
+     `MGAV` at all rates). Fresh `--refresh-ref` on a quiet desktop recorded `4,488,000` frames of exact `0.0` silence
+     (`rr_loopback --system` verified OK with a 440 Hz tone, peak `0.383`). Unmute `pcsx2-qt.exe` at 100% in Volume
+     Mixer, then re-record `menu_music` and `boot_menu` (`--refresh-ref`). Added pure-silence rejection (`rc=5`) to
+     `tools/parity/ps2_run.py` so muted captures are never cached.
+   - **Native bugs already identified (ready to fix once clean PS2 ref exists):**
+     - `FE2.TRK` `MGAV` (173 chunks @ `0x1f8c040`) stereo layout (`L/R` `0x2fc0` halves) & VAG decode verified clean
+       (smooth chunk boundaries, L/R corr `+0.54..+0.85`).
+     - `rr_mix_stream_ring` & `rr_audio_mix` (`src/game/overrides/audio_iop_host.c`) use zero-order hold resampling
+       `22050->48000 Hz` (`-20.1 dB` imaging in `10-24 kHz` = "som mais agudo") -> implement 4-point SPU2 Gaussian
+       interpolation.
+     - `func_001AC3F0(ch, vol)` (`src/game/overrides/audio_set_channel_volume.c`) is a no-op (`audio_init.c` sets
+       `ch1..5 = 0x4B, 0x38, 0x40, 0x4B, 0x40`); wire to mixer gains and calibrate against clean PS2 dBFS.
 2. **Coverage: add scenarios** for menu -> 1P race (in-race video + engine/music audio), the intro FMV (audio
    sync), pause menu and results screen. One scenario per iteration, then file its mismatches.
 

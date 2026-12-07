@@ -182,6 +182,15 @@ def audio_pass(steps, out: Path, max_seconds: float) -> int:
     for m in marks:
         m["sample"] = round((m["qpc100"] - meta["origin_qpc100"]) * rate / 10_000_000)
     (out / "marks.json").write_text(json.dumps({"marks": marks, "failed": it.failed, **meta}, indent=1))
+    # Reject pure-silence captures (e.g. PCSX2 muted in Windows Volume Mixer) so they are never cached as ok.json.
+    if rc == 0 and wav.exists() and wav.stat().st_size > 44:
+        with open(wav, "rb") as wf:
+            wf.seek(44)
+            nonzero = any(chunk.strip(b"\x00") for chunk in iter(lambda: wf.read(65536), b""))
+        if not nonzero:
+            print("[ps2] ERROR: audio.wav is pure silence (all zeros) — check Windows Volume Mixer / PCSX2 SPU2 mute",
+                  flush=True)
+            rc = 5
     print(f"[ps2] audio pass done: {len(marks)} events, {meta['frames'] / rate:.1f} s rc={rc}", flush=True)
     return rc
 
