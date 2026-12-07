@@ -135,7 +135,7 @@ typedef struct RrAudioStreamRing {
 
 static RrAudioStreamRing g_music_ring  = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.38f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
 static RrAudioStreamRing g_speech_ring = { NULL, RR_SPEECH_RING_CAP, 0, 0, 0, 0.0, 22050.0, 0.90f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
-static RrAudioStreamRing g_flm_ring    = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.45f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
+static RrAudioStreamRing g_flm_ring    = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.50f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
 
 static void rr_stream_ring_reset_hist(RrAudioStreamRing *ring) {
     memset(ring->hist, 0, sizeof(ring->hist));
@@ -1015,7 +1015,7 @@ void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate)
         rr_mix_stream_ring(&g_music_ring, out_stereo, frame_count, sample_rate, g_ch_vol[2]);
         rr_mix_stream_ring(&g_speech_ring, out_stereo, frame_count, sample_rate, g_ch_vol[4]);
     }
-    rr_mix_stream_ring(&g_flm_ring, out_stereo, frame_count, sample_rate, 1.0f);
+    rr_mix_stream_ring(&g_flm_ring, out_stereo, frame_count, sample_rate, g_ch_vol[3]);
     voice_unlock();
 }
 

@@ -10,11 +10,15 @@ shot boot_030
 wait 370
 shot memcard_dialog
 press cross
-mark after_memcard
+mark ea_logo
 wait 60
 shot after_memcard_060
+mark title
 wait 200
 shot after_memcard_260
-wait 400
+mark intro_fmv
+wait 108
+mark menu
+wait 291
 shot after_memcard_660
 end

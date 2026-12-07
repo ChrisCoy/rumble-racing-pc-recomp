@@ -77,23 +77,40 @@ def env_db(x: np.ndarray) -> np.ndarray:
 
 
 def xcorr_lag(a: np.ndarray, b: np.ndarray, max_lag: int) -> int:
-    """Lag L (in hops) maximizing overlap-normalized corr(a[t], b[t+L])."""
+    """Lag L (in hops) maximizing overlap Pearson corr(a[t], b[t+L]) with >=50% overlap."""
     la, lb = len(a), len(b)
-    min_ov = min(20, min(la, lb) // 2)
+    min_ov = max(20, min(la, lb) // 2)
     max_pos = min(max_lag, lb - min_ov)
     max_neg = min(max_lag, la - min_ov)
     if max_pos < 0 and max_neg < 0:
         return 0
-    a = a - a.mean()
-    b = b - b.mean()
+    af = a.astype(np.float64)
+    bf = b.astype(np.float64)
     n = 1 << int(np.ceil(np.log2(la + lb + 1)))
-    c = np.fft.irfft(np.conj(np.fft.rfft(a, n)) * np.fft.rfft(b, n), n)
+    c = np.fft.irfft(np.conj(np.fft.rfft(af, n)) * np.fft.rfft(bf, n), n)
+    pa = np.r_[0.0, np.cumsum(af)]
+    pa2 = np.r_[0.0, np.cumsum(af * af)]
+    pb = np.r_[0.0, np.cumsum(bf)]
+    pb2 = np.r_[0.0, np.cumsum(bf * bf)]
     pos = np.arange(0, max(0, max_pos) + 1)
     neg = np.arange(-max(0, max_neg), 0)
     lags = np.r_[pos, neg]
-    vals = np.r_[c[: len(pos)], c[n - len(neg):] if len(neg) else np.empty(0)]
-    ov = np.where(lags >= 0, np.minimum(la, lb - lags), np.minimum(la + lags, lb))
-    return int(lags[int(np.argmax(vals / np.maximum(ov, 1)))])
+    ab = np.r_[c[: len(pos)], c[n - len(neg):] if len(neg) else np.empty(0)]
+    sa0 = np.where(lags >= 0, 0, -lags)
+    sa1 = np.where(lags >= 0, np.minimum(la, lb - lags), np.minimum(la, lb - lags))
+    sb0 = sa0 + lags
+    sb1 = sa1 + lags
+    ov = np.maximum(sa1 - sa0, 1)
+    sum_a = pa[sa1] - pa[sa0]
+    sum_a2 = pa2[sa1] - pa2[sa0]
+    sum_b = pb[sb1] - pb[sb0]
+    sum_b2 = pb2[sb1] - pb2[sb0]
+    num = ab - (sum_a * sum_b) / ov
+    va = np.maximum(sum_a2 - (sum_a * sum_a) / ov, 0.0)
+    vb = np.maximum(sum_b2 - (sum_b * sum_b) / ov, 0.0)
+    den = np.sqrt(va * vb)
+    corr = np.divide(num, den, out=np.full_like(num, -2.0), where=den > 1e-9)
+    return int(lags[int(np.argmax(corr))])
 
 
 def log_spectrum(x: np.ndarray, nfft: int = 8192) -> np.ndarray:
@@ -195,9 +212,17 @@ def compare_segment(name: str, nat: np.ndarray, ps2: np.ndarray, out: Path) -> d
     n = min(len(a2), len(b2))
     a2, b2 = a2[:n], b2[:n]
     ea2, eb2 = env_db(a2), env_db(b2)
-    m = (ea2 > LOUD_DB) | (eb2 > LOUD_DB)
+    # 100 ms envelope for SHAPE correlation (immune to +-50 ms PCSX2 SPU2 timestretcher drift on 50 s FMVs)
+    h10 = 10
+    k10 = len(ea2) // h10
+    if k10 > 10:
+        ea10 = 10 * np.log10((a2[: k10 * HOP * h10].reshape(k10, HOP * h10) ** 2).mean(axis=1) + 1e-12)
+        eb10 = 10 * np.log10((b2[: k10 * HOP * h10].reshape(k10, HOP * h10) ** 2).mean(axis=1) + 1e-12)
+    else:
+        ea10, eb10 = ea2, eb2
+    m = (ea10 > LOUD_DB) | (eb10 > LOUD_DB)
     if m.sum() > 10:
-        r["env_corr"] = round(float(np.corrcoef(np.maximum(ea2[m], -80), np.maximum(eb2[m], -80))[0, 1]), 3)
+        r["env_corr"] = round(float(np.corrcoef(np.maximum(ea10[m], -80), np.maximum(eb10[m], -80))[0, 1]), 3)
         if r["env_corr"] < 0.6:
             flags.append("SHAPE")
     rms = lambda x: 10 * np.log10(float((x * x).mean()) + 1e-12)  # noqa: E731
