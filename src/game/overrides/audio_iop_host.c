@@ -61,6 +61,36 @@ static RrAudioVoice g_voices[RR_MAX_VOICES];
 static int          g_audio_trace = -1;
 static int          g_audio_paused = 0;
 static float        g_listener_pos[3] = { 0.0f, 0.0f, 0.0f };
+/* Per-channel volumes from func_001AC3F0 (0..127 normalized to 0..1):
+ * ch1=SFX (0x4B), ch2=Music (0x38), ch3=Misc (0x40), ch4=Speech (0x4B), ch5=Engine (0x40). */
+static float        g_ch_vol[6] = {
+    1.0f, 75.0f / 127.0f, 56.0f / 127.0f, 64.0f / 127.0f, 75.0f / 127.0f, 64.0f / 127.0f
+};
+/* PS2 SPU2 4-point Gaussian interpolation table (256 fractional phases x 4 taps, sigma=0.58). */
+static float        g_spu_gauss[256][4];
+static int          g_spu_gauss_ready = 0;
+
+static void rr_audio_init_gauss(void) {
+    if (g_spu_gauss_ready) return;
+    const double inv_2s2 = 1.0 / (2.0 * 0.58 * 0.58);
+    for (int i = 0; i < 256; ++i) {
+        double f = (double)i / 256.0;
+        double d0 = f + 1.0;
+        double d1 = f;
+        double d2 = 1.0 - f;
+        double d3 = 2.0 - f;
+        double w0 = exp(-d0 * d0 * inv_2s2);
+        double w1 = exp(-d1 * d1 * inv_2s2);
+        double w2 = exp(-d2 * d2 * inv_2s2);
+        double w3 = exp(-d3 * d3 * inv_2s2);
+        double inv_sum = 1.0 / (w0 + w1 + w2 + w3);
+        g_spu_gauss[i][0] = (float)(w0 * inv_sum);
+        g_spu_gauss[i][1] = (float)(w1 * inv_sum);
+        g_spu_gauss[i][2] = (float)(w2 * inv_sum);
+        g_spu_gauss[i][3] = (float)(w3 * inv_sum);
+    }
+    g_spu_gauss_ready = 1;
+}
 
 /* Stats for headless verification */
 static uint32_t g_stat_cvkh = 0;
@@ -99,11 +129,18 @@ typedef struct RrAudioStreamRing {
     int      active;
     int32_t  s1[2];
     int32_t  s2[2];
+    int16_t  hist[4][2]; /* 4-sample stereo shift register for SPU2 Gaussian interpolation */
+    int      hist_primed;
 } RrAudioStreamRing;
 
-static RrAudioStreamRing g_music_ring  = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.35f, 0, {0,0}, {0,0} };
-static RrAudioStreamRing g_speech_ring = { NULL, RR_SPEECH_RING_CAP, 0, 0, 0, 0.0, 22050.0, 0.55f, 0, {0,0}, {0,0} };
-static RrAudioStreamRing g_flm_ring    = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.45f, 0, {0,0}, {0,0} };
+static RrAudioStreamRing g_music_ring  = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.38f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
+static RrAudioStreamRing g_speech_ring = { NULL, RR_SPEECH_RING_CAP, 0, 0, 0, 0.0, 22050.0, 0.90f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
+static RrAudioStreamRing g_flm_ring    = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.45f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
+
+static void rr_stream_ring_reset_hist(RrAudioStreamRing *ring) {
+    memset(ring->hist, 0, sizeof(ring->hist));
+    ring->hist_primed = 0;
+}
 
 static int audio_trace_enabled(void) {
     if (g_audio_trace < 0) {
@@ -494,6 +531,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             g_speech_ring.active = 0;
             g_speech_ring.s1[0] = g_speech_ring.s2[0] = 0;
             g_speech_ring.s1[1] = g_speech_ring.s2[1] = 0;
+            rr_stream_ring_reset_hist(&g_speech_ring);
             voice_unlock();
         } else if (op == 0x18) {
             g_speech_ring.active = 1;
@@ -687,27 +725,59 @@ static void rr_stream_submit_speech(const uint8_t *chunk, uint32_t size, int is_
     }
 }
 
-static void rr_mix_stream_ring(RrAudioStreamRing *ring, float *out_stereo, uint32_t frame_count, uint32_t sample_rate) {
-    if (!ring->active || !ring->buf || ring->count == 0 || sample_rate == 0) return;
+static void rr_mix_stream_ring(RrAudioStreamRing *ring, float *out_stereo, uint32_t frame_count,
+                               uint32_t sample_rate, float ch_scale) {
+    if (!ring->active || !ring->buf || (ring->count == 0 && !ring->hist_primed) || sample_rate == 0) return;
     double step = ring->src_rate / (double)sample_rate;
-    float g = ring->gain;
+    float g = ring->gain * ch_scale * (1.0f / 32768.0f);
+    if (!ring->hist_primed) {
+        ring->hist[0][0] = ring->hist[0][1] = 0;
+        for (int k = 1; k < 4; ++k) {
+            if (ring->count > 0) {
+                uint32_t idx = ring->read_pos;
+                ring->hist[k][0] = ring->buf[idx * 2u + 0u];
+                ring->hist[k][1] = ring->buf[idx * 2u + 1u];
+                if (++ring->read_pos == ring->cap) ring->read_pos = 0;
+                ring->count--;
+            } else {
+                ring->hist[k][0] = ring->hist[k - 1][0];
+                ring->hist[k][1] = ring->hist[k - 1][1];
+            }
+        }
+        ring->hist_primed = 1;
+    }
     for (uint32_t i = 0; i < frame_count; ++i) {
-        if (ring->count == 0) break;
-        uint32_t idx = ring->read_pos;
-        float sl = (float)ring->buf[idx * 2u + 0u] * (1.0f / 32768.0f);
-        float sr = (float)ring->buf[idx * 2u + 1u] * (1.0f / 32768.0f);
+        int fi = (int)(ring->frac_pos * 256.0);
+        if (fi < 0) fi = 0;
+        if (fi > 255) fi = 255;
+        const float *w = g_spu_gauss[fi];
+        float sl = w[0] * (float)ring->hist[0][0] + w[1] * (float)ring->hist[1][0] +
+                   w[2] * (float)ring->hist[2][0] + w[3] * (float)ring->hist[3][0];
+        float sr = w[0] * (float)ring->hist[0][1] + w[1] * (float)ring->hist[1][1] +
+                   w[2] * (float)ring->hist[2][1] + w[3] * (float)ring->hist[3][1];
         out_stereo[i * 2u + 0u] += sl * g;
         out_stereo[i * 2u + 1u] += sr * g;
         ring->frac_pos += step;
-        uint32_t adv = (uint32_t)ring->frac_pos;
-        if (adv > 0) {
-            ring->frac_pos -= (double)adv;
-            if (adv >= ring->count) {
-                ring->read_pos = ring->write_pos;
-                ring->count = 0;
+        while (ring->frac_pos >= 1.0) {
+            ring->frac_pos -= 1.0;
+            ring->hist[0][0] = ring->hist[1][0]; ring->hist[0][1] = ring->hist[1][1];
+            ring->hist[1][0] = ring->hist[2][0]; ring->hist[1][1] = ring->hist[2][1];
+            ring->hist[2][0] = ring->hist[3][0]; ring->hist[2][1] = ring->hist[3][1];
+            if (ring->count > 0) {
+                uint32_t idx = ring->read_pos;
+                ring->hist[3][0] = ring->buf[idx * 2u + 0u];
+                ring->hist[3][1] = ring->buf[idx * 2u + 1u];
+                if (++ring->read_pos == ring->cap) ring->read_pos = 0;
+                ring->count--;
             } else {
-                ring->read_pos = (ring->read_pos + adv) % ring->cap;
-                ring->count -= adv;
+                ring->hist[3][0] = 0;
+                ring->hist[3][1] = 0;
+                if (ring->hist[0][0] == 0 && ring->hist[0][1] == 0 &&
+                    ring->hist[1][0] == 0 && ring->hist[1][1] == 0 &&
+                    ring->hist[2][0] == 0 && ring->hist[2][1] == 0) {
+                    ring->hist_primed = 0;
+                    return;
+                }
             }
         }
     }
@@ -740,14 +810,17 @@ int32_t audio_iop_shutdown(void) {
     g_music_ring.buf = NULL;
     g_music_ring.read_pos = g_music_ring.write_pos = g_music_ring.count = 0;
     g_music_ring.active = 0;
+    rr_stream_ring_reset_hist(&g_music_ring);
     free(g_speech_ring.buf);
     g_speech_ring.buf = NULL;
     g_speech_ring.read_pos = g_speech_ring.write_pos = g_speech_ring.count = 0;
     g_speech_ring.active = 0;
+    rr_stream_ring_reset_hist(&g_speech_ring);
     free(g_flm_ring.buf);
     g_flm_ring.buf = NULL;
     g_flm_ring.read_pos = g_flm_ring.write_pos = g_flm_ring.count = 0;
     g_flm_ring.active = 0;
+    rr_stream_ring_reset_hist(&g_flm_ring);
     voice_unlock();
     return 0;
 }
@@ -780,6 +853,7 @@ void audio_iop_music_ring_reset(void) {
     g_music_ring.frac_pos = 0.0;
     g_music_ring.s1[0] = g_music_ring.s2[0] = 0;
     g_music_ring.s1[1] = g_music_ring.s2[1] = 0;
+    rr_stream_ring_reset_hist(&g_music_ring);
     voice_unlock();
 }
 void audio_iop_speech_ring_reset(void) {
@@ -790,6 +864,7 @@ void audio_iop_speech_ring_reset(void) {
     g_speech_ring.frac_pos = 0.0;
     g_speech_ring.s1[0] = g_speech_ring.s2[0] = 0;
     g_speech_ring.s1[1] = g_speech_ring.s2[1] = 0;
+    rr_stream_ring_reset_hist(&g_speech_ring);
     voice_unlock();
 }
 void    audio_iop_queue_reset(void) {}
@@ -835,6 +910,16 @@ int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size
 
 /* --- Host mixer & stats (called from rr::platform::Audio / tests/rr_game.cpp) --- */
 
+void rr_audio_set_channel_volume(int channel, unsigned vol) {
+    if (vol > 127u) vol = 127u;
+    if (channel >= 1 && channel <= 5) {
+        g_ch_vol[channel] = (float)vol / 127.0f;
+        if (audio_trace_enabled()) {
+            fprintf(stderr, "[audio-vol] ch=%d vol=%u (%.3f)\n", channel, vol, g_ch_vol[channel]);
+        }
+    }
+}
+
 void rr_audio_flm_reset(void) {
     voice_lock();
     g_flm_ring.read_pos = 0;
@@ -844,6 +929,7 @@ void rr_audio_flm_reset(void) {
     g_flm_ring.active = 0;
     g_flm_ring.s1[0] = g_flm_ring.s2[0] = 0;
     g_flm_ring.s1[1] = g_flm_ring.s2[1] = 0;
+    rr_stream_ring_reset_hist(&g_flm_ring);
     voice_unlock();
 }
 
@@ -873,7 +959,22 @@ void rr_audio_get_flm_stats(uint32_t *chunks, uint32_t *frames) {
     if (frames) *frames = g_stat_flm_frames;
 }
 
+static inline uint32_t rr_voice_idx(const RrAudioVoice *vo, int32_t idx) {
+    if (idx < 0) {
+        return (vo->loop && vo->num_samples > vo->loop_start) ? (vo->num_samples - 1u) : 0u;
+    }
+    if ((uint32_t)idx >= vo->num_samples) {
+        if (vo->loop && vo->num_samples > vo->loop_start) {
+            uint32_t span = vo->num_samples - vo->loop_start;
+            return vo->loop_start + (((uint32_t)idx - vo->loop_start) % span);
+        }
+        return vo->num_samples - 1u;
+    }
+    return (uint32_t)idx;
+}
+
 void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate) {
+    rr_audio_init_gauss();
     memset(out_stereo, 0, frame_count * 2u * sizeof(float));
     double rate_scale = (sample_rate > 0) ? (48000.0 / (double)sample_rate) : 1.0;
     voice_lock();
@@ -882,6 +983,9 @@ void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate)
             RrAudioVoice *vo = &g_voices[v];
             if (!vo->active || !vo->pcm || vo->num_samples == 0) continue;
             double step = vo->step * rate_scale;
+            float ch_g = (vo->tag < 0) ? g_ch_vol[5] : g_ch_vol[1];
+            float gl = vo->gain_l * ch_g * (1.0f / 32768.0f);
+            float gr = vo->gain_r * ch_g * (1.0f / 32768.0f);
             for (uint32_t i = 0; i < frame_count; ++i) {
                 uint32_t idx = (uint32_t)vo->pos;
                 if (idx >= vo->num_samples) {
@@ -895,16 +999,23 @@ void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate)
                         break;
                     }
                 }
-                float s = (float)vo->pcm[idx] * (1.0f / 32768.0f);
-                out_stereo[i * 2 + 0] += s * vo->gain_l;
-                out_stereo[i * 2 + 1] += s * vo->gain_r;
+                int fi = (int)((vo->pos - (double)idx) * 256.0);
+                if (fi < 0) fi = 0;
+                if (fi > 255) fi = 255;
+                const float *w = g_spu_gauss[fi];
+                float s = w[0] * (float)vo->pcm[rr_voice_idx(vo, (int32_t)idx - 1)] +
+                          w[1] * (float)vo->pcm[idx] +
+                          w[2] * (float)vo->pcm[rr_voice_idx(vo, (int32_t)idx + 1)] +
+                          w[3] * (float)vo->pcm[rr_voice_idx(vo, (int32_t)idx + 2)];
+                out_stereo[i * 2 + 0] += s * gl;
+                out_stereo[i * 2 + 1] += s * gr;
                 vo->pos += step;
             }
         }
-        rr_mix_stream_ring(&g_music_ring, out_stereo, frame_count, sample_rate);
-        rr_mix_stream_ring(&g_speech_ring, out_stereo, frame_count, sample_rate);
+        rr_mix_stream_ring(&g_music_ring, out_stereo, frame_count, sample_rate, g_ch_vol[2]);
+        rr_mix_stream_ring(&g_speech_ring, out_stereo, frame_count, sample_rate, g_ch_vol[4]);
     }
-    rr_mix_stream_ring(&g_flm_ring, out_stereo, frame_count, sample_rate);
+    rr_mix_stream_ring(&g_flm_ring, out_stereo, frame_count, sample_rate, 1.0f);
     voice_unlock();
 }
 

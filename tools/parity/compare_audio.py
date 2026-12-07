@@ -77,14 +77,23 @@ def env_db(x: np.ndarray) -> np.ndarray:
 
 
 def xcorr_lag(a: np.ndarray, b: np.ndarray, max_lag: int) -> int:
-    """Lag L (in hops) maximizing corr(a[t], b[t+L])."""
+    """Lag L (in hops) maximizing overlap-normalized corr(a[t], b[t+L])."""
+    la, lb = len(a), len(b)
+    min_ov = min(20, min(la, lb) // 2)
+    max_pos = min(max_lag, lb - min_ov)
+    max_neg = min(max_lag, la - min_ov)
+    if max_pos < 0 and max_neg < 0:
+        return 0
     a = a - a.mean()
     b = b - b.mean()
-    n = 1 << int(np.ceil(np.log2(len(a) + len(b) + 1)))
+    n = 1 << int(np.ceil(np.log2(la + lb + 1)))
     c = np.fft.irfft(np.conj(np.fft.rfft(a, n)) * np.fft.rfft(b, n), n)
-    lags = np.r_[np.arange(0, max_lag + 1), np.arange(-max_lag, 0)]
-    vals = np.r_[c[: max_lag + 1], c[n - max_lag:]]
-    return int(lags[int(np.argmax(vals))])
+    pos = np.arange(0, max(0, max_pos) + 1)
+    neg = np.arange(-max(0, max_neg), 0)
+    lags = np.r_[pos, neg]
+    vals = np.r_[c[: len(pos)], c[n - len(neg):] if len(neg) else np.empty(0)]
+    ov = np.where(lags >= 0, np.minimum(la, lb - lags), np.minimum(la + lags, lb))
+    return int(lags[int(np.argmax(vals / np.maximum(ov, 1)))])
 
 
 def log_spectrum(x: np.ndarray, nfft: int = 8192) -> np.ndarray:
@@ -193,7 +202,7 @@ def compare_segment(name: str, nat: np.ndarray, ps2: np.ndarray, out: Path) -> d
             flags.append("SHAPE")
     rms = lambda x: 10 * np.log10(float((x * x).mean()) + 1e-12)  # noqa: E731
     r["level_db"] = round(rms(a2) - rms(b2), 2)
-    if abs(r["level_db"]) > 6 and "SILENT" not in flags:
+    if abs(r["level_db"]) > 6 and "SILENT" not in flags and (loud_a >= 0.01 or loud_b >= 0.01):
         flags.append("LEVEL")
     if loud_a > 0.05 and loud_b > 0.05 and r.get("env_corr", 0) >= 0.5:   # pitch only once aligned
         c = pitch_cents(a2, b2)
