@@ -1,0 +1,43 @@
+#! passes audio
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> Race Mode (200) -> Stunt Mode (sel=2, D_0022871B=5) -> Car Select (1200) ->
+# Track Preview (1300) -> Stunt Mode countdown + solo driving/steering (time-bonus pickups, stunt audio).
+# Audio-only for now while display is asleep (PrintWindow lit=0); add `video` pass once display is awake.
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+until s16 SCREEN == 200 timeout 600
+wait 40
+press down
+wait 20
+press down
+wait 20
+press cross
+until s16 SCREEN == 1200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1300 timeout 600
+wait 40
+press cross
+until u32 SCREEN_PTR == 0 timeout 1200
+until u8 STATE == 4 timeout 1200
+mark stunt_countdown
+wait 240
+mark stunt_drive
+hold cross
+wait 180
+hold cross+left
+wait 60
+hold cross+right
+wait 60
+hold cross
+wait 180
+release
+mark stunt_end
+wait 30
+end

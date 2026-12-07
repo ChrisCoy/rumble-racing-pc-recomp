@@ -244,7 +244,7 @@ def compare_segment(name: str, nat: np.ndarray, ps2: np.ndarray, out: Path) -> d
     r["level_db"] = round(rms(a2) - rms(b2), 2)
     if abs(r["level_db"]) > 6 and "SILENT" not in flags and (loud_a >= 0.01 or loud_b >= 0.01):
         flags.append("LEVEL")
-    if loud_a > 0.05 and loud_b > 0.05 and r.get("env_corr", 0) >= 0.5:   # pitch only once aligned
+    if loud_a > 0.05 and loud_b > 0.05 and r.get("env_corr", 0) >= 0.5 and not both_steady:   # pitch only once aligned
         c = pitch_cents(a2, b2)
         if c is not None:
             r["cents"] = round(c, 1)

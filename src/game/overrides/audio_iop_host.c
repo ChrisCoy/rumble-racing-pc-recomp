@@ -728,9 +728,18 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             if (clamped_fp > 29866.0f) clamped_fp = 29866.0f;
             float pitch = clamped_fp / 23296.0f; /* 0x5b00 = 91 RPS = 5460 RPM */
             int sample_idx = (slot[3] != 0) ? 0 : 1; /* 0x0aa9c: thr=1 -> s0, thr=0 -> s1 */
-            /* Showroom preview (op 0x1F) plays single car idle at full 0.22f; in-race 6-car grid
-               keeps off-throttle idle at 0.11f so countdown doesn't overpower announcer/SFX. */
-            float base_vol = (slot[3] != 0 || g_engine_preview_mode) ? 0.22f : 0.11f;
+            /* Per AUDIO.IRX 0x0aa64..0x0aaa8: off-throttle (slot[3]==0) keeps high-RPM coasting
+               audible (~0.18f), while idle (pitch<=0.25, e.g. 6-car starting grid) stays at 0.11f
+               and showroom preview (op 0x1F) / on-throttle (slot[3]!=0) plays at 0.22f. */
+            float base_vol;
+            if (slot[3] != 0 || g_engine_preview_mode) {
+                base_vol = 0.22f;
+            } else {
+                float rpm_t = (pitch - 0.25f) * 4.0f;
+                if (rpm_t < 0.0f) rpm_t = 0.0f;
+                if (rpm_t > 1.0f) rpm_t = 1.0f;
+                base_vol = 0.11f + 0.07f * rpm_t;
+            }
             float gl = 0.0f, gr = 0.0f;
             rr_audio_calc_3d_gain(x, y, z, base_vol, &gl, &gr);
             if (gl < 1e-4f && gr < 1e-4f) {
