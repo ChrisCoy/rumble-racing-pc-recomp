@@ -64,6 +64,7 @@ static int          g_num_banks = 0;
 static RrAudioVoice g_voices[RR_MAX_VOICES];
 static int          g_audio_trace = -1;
 static int          g_audio_paused = 0;
+static int          g_world_paused = 0; /* set by op 0x05/0x19 (pause/stop), cleared by op 0x04 (resume) */
 static float        g_listener_pos[3] = { 0.0f, 0.0f, 0.0f };
 static float        g_listener_right[3] = { 1.0f, 0.0f, 0.0f };
 static int          g_listener_has_mtx = 0;
@@ -305,6 +306,17 @@ static void rr_audio_stop_range(int stop_3d, int stop_engines) {
     voice_unlock();
 }
 
+static void rr_audio_stop_all_voices(void) {
+    voice_lock();
+    for (int i = 0; i < RR_MAX_VOICES; ++i) {
+        g_voices[i].active = 0;
+    }
+    voice_unlock();
+}
+
+void audio_iop_music_ring_reset(void);
+void audio_iop_speech_ring_reset(void);
+
 static void rr_audio_start_voice_ex(int16_t *pcm, uint32_t num_samples, uint32_t loop_start,
                                     int loop, int32_t tag, float base_rate, float pitch,
                                     float gain_l, float gain_r) {
@@ -497,6 +509,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             g_stat_sfx_2d++;
             rr_audio_play_sfx_ex(sfx_id, 0, 0, 1.0f, 0.35f, 0.35f);
         } else if (op == 0x03) {
+            if (g_world_paused) continue;
             /* audio_cmd_play_3d_sfx: 20.12 pos, 16.16 vol, 16.16 pitch */
             uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
             float x = (float)(*(const int32_t *)(pkt + 0x08)) * (1.0f / 4096.0f);
@@ -514,6 +527,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                 rr_audio_play_sfx_ex(sfx_id, 0, 0, pitch, gl, gr);
             }
         } else if (op == 0x1A) {
+            if (g_world_paused) continue;
             /* audio_cmd_update_3d_pos: 3D impact/skid SFX (deduped by sfx_id tag so per-frame calls don't stack) */
             uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
             float x = (float)(*(const int32_t *)(pkt + 0x04)) * (1.0f / 4096.0f);
@@ -546,6 +560,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             g_listener_pos[1] = (float)(*(const int32_t *)(pkt + 0x08)) * (1.0f / 4096.0f);
             g_listener_pos[2] = (float)(*(const int32_t *)(pkt + 0x0C)) * (1.0f / 4096.0f);
         } else if (op == 0x1C) {
+            if (g_world_paused) continue;
             /* audio_cmd_3d_channel: subop 0=start, 1=update, 2=stop */
             int8_t subop = (int8_t)pkt[1];
             uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
@@ -587,19 +602,38 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
         } else if (op == 0x18) {
             g_speech_ring.active = 1;
             g_speech_was_playing = 1;
+        } else if (op == 0x09) {
+            /* audio_stop_music_stream */
+            audio_iop_music_ring_reset();
+            g_music_ring.active = 0;
+        } else if (op == 0x0E) {
+            /* audio_stop_speech_stream */
+            audio_iop_speech_ring_reset();
+            g_speech_ring.active = 0;
+            g_speech_was_playing = 0;
         } else if (op == 0x11) {
             rr_audio_stop_range(1, 0);
         } else if (op == 0x0F) {
             rr_audio_stop_range(0, 1);
         } else if (op == 0x04) {
-            g_audio_paused = (pkt[1] != 0) ? 1 : 0;
-        } else if (op == 0x05) {
-            rr_audio_stop_range(1, 1);
+            /* audio_set_pause(1): resume world audio */
+            g_audio_paused = 0;
+            g_world_paused = 0;
+        } else if (op == 0x05 || op == 0x19) {
+            /* audio_set_pause(0) / audio_reset_all (race pause): stop all active voices & streams
+               and suspend world/engine audio until op 0x04, while keeping UI SFX (op 0x21) active. */
+            g_world_paused = 1;
+            rr_audio_stop_all_voices();
+            audio_iop_music_ring_reset();
+            g_music_ring.active = 0;
+            audio_iop_speech_ring_reset();
+            g_speech_ring.active = 0;
+            g_speech_was_playing = 0;
         }
     }
 
     /* Per-frame car engine telemetry at buf+0xA40 (8 slots x 0x40 bytes) */
-    if (size >= 0xC40u && buf[0x14] != 0) {
+    if (!g_world_paused && size >= 0xC40u && buf[0x14] != 0) {
         for (int r = 0; r < 8; ++r) {
             const uint8_t *slot = buf + 0xA40u + (uint32_t)r * 0x40u;
             int32_t tag = -(r + 1);
