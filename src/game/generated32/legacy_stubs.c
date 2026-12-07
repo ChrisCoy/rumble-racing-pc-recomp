@@ -289,8 +289,6 @@ rr_u64 mpeg_player_set_fps_div(void) { rr_stub_hit("mpeg_player_set_fps_div"); r
 rr_u64 mpeg_player_stop(void) { rr_stub_hit("mpeg_player_stop"); return 0; }
 rr_u64 mpeg_player_update_all(void) { rr_stub_hit("mpeg_player_update_all"); return 0; }
 rr_u64 mpeg_print_error(void) { rr_stub_hit("mpeg_print_error"); return 0; }
-rr_u64 mpeg_render_begin(void) { rr_stub_hit("mpeg_render_begin"); return 0; }
-rr_u64 mpeg_render_end(void) { rr_stub_hit("mpeg_render_end"); return 0; }
 rr_u64 mpeg_wait_bs_buffered(void) { rr_stub_hit("mpeg_wait_bs_buffered"); return 0; }
 rr_u64 new_iob(void) { rr_stub_hit("new_iob"); return 0; }
 rr_u64 pad_poll_confirm_any(void) { rr_stub_hit("pad_poll_confirm_any"); return 0; }
