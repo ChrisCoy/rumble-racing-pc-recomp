@@ -54,7 +54,7 @@ static struct {
     int dirty;
 } gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, 1};
 static struct {
-    int skip, tme, fst, use_fix, inv_alpha, darken, flat;
+    int skip, tme, fst, use_fix, inv_alpha, darken, flat, mask_draw, mask_sample;
     uint32_t ctxt;
     uint16_t atest;
     uint8_t flags, fix_a;
@@ -108,6 +108,10 @@ static void gs_update_cached_state(void) {
     gsc.ctxt = ctxt;
     const uint32_t fbmsk = (uint32_t)((gsx.frame[ctxt] >> 32) & 0x00FFFFFFu);
     gsc.skip = (fbmsk == 0x00FFFFFFu);
+    /* RGB fully masked but alpha writable (FBMSK<31:24> != 0xFF): the dynamic car shadow silhouette, drawn into the
+     * frame buffer's ALPHA channel; routed into an offscreen mask the shadow quads later sample (PSMT8H @ FBP). */
+    gsc.mask_draw = gsc.skip && ((gsx.frame[ctxt] >> 56) & 0xFFu) != 0xFFu;
+    if (gsc.mask_draw) gsc.skip = 0;
     const uint32_t fbw = (uint32_t)((gsx.frame[ctxt] >> 16) & 0x3Fu);
     gsc.x_scale = (fbw > 0u && fbw < 10u) ? (640.0f / (float)(fbw * 64u)) : 1.0f;
     gsc.ox = gsx.ofx[ctxt] * (1.0f / 16.0f);
@@ -117,7 +121,12 @@ static void gs_update_cached_state(void) {
      * are always flat */
     gsc.flat = !((eff_prim >> 3) & 1) || (eff_prim & 7u) == 6u;
     gsc.fst = (eff_prim >> 8) & 1;
-    gsc.tex0 = gsc.tme ? gsx.tex0[ctxt] : 0ull;
+    gsc.tex0 = (gsc.tme && !gsc.mask_draw) ? gsx.tex0[ctxt] : 0ull;
+    {   /* texture = the frame buffer's own alpha channel as PSMT8H (dyn_shadow_flush_and_draw) */
+        const uint64_t t0 = gsx.tex0[ctxt];
+        gsc.mask_sample = gsc.tme && !gsc.mask_draw && ((t0 >> 20) & 0x3Fu) == 0x1Bu &&
+                          (t0 & 0x3FFFu) == (uint32_t)((gsx.frame[ctxt] & 0x1FFu) * 32u);
+    }
     uint32_t tw = (uint32_t)((gsc.tex0 >> 26) & 0xFu), th = (uint32_t)((gsc.tex0 >> 30) & 0xFu);
     if (tw > 10) tw = 10;
     if (th > 10) th = 10;
@@ -185,6 +194,8 @@ static void gs_update_cached_state(void) {
             gsc.fix_a = gs_col((uint8_t)((gsx.alpha[ctxt] >> 32) & 0xFFu));
         }
     }
+    if (gsc.mask_draw) flags = 32u; /* opaque white silhouette into the mask RT, no depth */
+    if (gsc.mask_sample) flags |= 64u;
     gsc.flags = flags;
     gsx.dirty = 0;
 }
@@ -197,6 +208,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     const uint8_t fix_a = gsc.fix_a;
     const float x_scale = gsc.x_scale, y_scale = gsc.y_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
     const uint64_t tex0 = gsc.tex0;
+    const int mask_draw = gsc.mask_draw, mask_sample = gsc.mask_sample;
     if (__builtin_expect(rr_gs_trace_on(), 0)) {
         if (!tme) {
             rr_gs_tme0++;
@@ -229,7 +241,16 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
         RrGsTriVert *o = &out[i];
         o->x = (vs[i]->x - ox) * x_scale; o->y = (vs[i]->y - oy) * y_scale;
         o->z = (float)(vs[i]->z & 0xFFFFFFu) * z_scale - 0.995f;
-        if (tme) {
+        if (mask_draw) {
+            o->u = 0.0f; o->v = 0.0f; o->q = 1.0f;
+            o->a = gs_col((flat ? c : vs[i])->a); o->r = o->g = o->b = o->a;/* ALPHA channel written as is (clears write 0) */
+            continue;
+        }
+        if (mask_sample) {   /* mask RT is screen space (512x448 buffer px -> 640x448 RT (silhouette drawn with y_scale 1)), GL v is flipped */
+            const float pu = fst ? vs[i]->u : vs[i]->s / vs[i]->q * (float)(1u << ((tex0 >> 26) & 0xFu));
+            const float pv = fst ? vs[i]->v : vs[i]->t / vs[i]->q * (float)(1u << ((tex0 >> 30) & 0xFu));
+            o->u = pu * (1.0f / 512.0f); o->v = 1.0f - pv * (1.0f / 448.0f); o->q = 1.0f;
+        } else if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; o->q = 1.0f; }
             else { o->u = vs[i]->s; o->v = vs[i]->t; o->q = vs[i]->q; }
         } else {

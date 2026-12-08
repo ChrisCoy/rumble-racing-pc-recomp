@@ -252,6 +252,7 @@ void Video::destroy_texture(TextureHandle t) {
 RenderTargetHandle Video::create_render_target(uint32_t w, uint32_t h) {
     const uint32_t id = impl_->next_id++;
     impl_->targets[id] = LoadRenderTexture(static_cast<int>(w), static_cast<int>(h));
+    SetTextureWrap(impl_->targets[id].texture, TEXTURE_WRAP_CLAMP);
     return {id};
 }
 
@@ -287,6 +288,8 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
     if (tex.id != 0) {
         if (auto it = impl_->textures.find(tex.id); it != impl_->textures.end()) {
             rl_tex_id = it->second.id;
+        } else if (auto rt = impl_->targets.find(tex.id); rt != impl_->targets.end()) {
+            rl_tex_id = rt->second.texture.id;
         }
     }
     const RenderState& rs = impl_->rs;

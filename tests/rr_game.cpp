@@ -241,6 +241,9 @@ static void gs_present_frame_impl() {
         g_gs_fb[0] = g_video->create_render_target(640, 448);
         g_gs_fb[1] = g_video->create_render_target(640, 448);
     }
+    static rr::platform::RenderTargetHandle g_shadow_mask = {};
+    if (g_shadow_mask.id == 0) g_shadow_mask = g_video->create_render_target(640, 448);
+    bool mask_need_clear = true;
     const uint32_t ntris = nverts / 3;
     if (std::getenv("RR_ATEST_STATS") && g_frames_presented.load(std::memory_order_relaxed) % 300 == 299) {
         std::map<uint32_t, uint32_t> hist;   /* (atest << 8 | flags) -> tris */
@@ -297,7 +300,31 @@ static void gs_present_frame_impl() {
             const uint16_t at = tri_atest[i];
             uint32_t j = i + 1;
             while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl && tri_scissor[j] == sc && tri_atest[j] == at) ++j;
+            if (fl & 32u) {
+                /* alpha-only silhouette draw (dynamic car shadow): coverage into the offscreen mask RT */
+                g_video->end_render_target();
+                g_video->begin_render_target(g_shadow_mask, mask_need_clear, {0, 0, 0, 0});
+                mask_need_clear = false;
+                rr::platform::RenderState rm{};
+                rm.blend = rr::platform::BlendMode::Opaque;
+                rm.depth_test = false;
+                rm.depth_write = false;
+                if (sc != 0) {
+                    rm.scissor = true;
+                    rm.scissor_x = static_cast<int>(sc & 0xFFFFu);
+                    rm.scissor_y = static_cast<int>((sc >> 16) & 0xFFFFu);
+                    rm.scissor_w = static_cast<int>((sc >> 32) & 0xFFFFu);
+                    rm.scissor_h = static_cast<int>((sc >> 48) & 0xFFFFu);
+                }
+                g_video->set_render_state(rm);
+                g_video->draw_triangles_2d(v2d + i * 3, static_cast<size_t>(j - i) * 3, {});
+                g_video->end_render_target();
+                g_video->begin_render_target(g_gs_fb[fb_idx], false, {0, 0, 0, 255});
+                i = j;
+                continue;
+            }
             rr::platform::TextureHandle th = get_or_upload_tex(t0);
+            if (fl & 64u) { th = g_video->render_target_texture(g_shadow_mask); mask_need_clear = true; }
             if (t0 != 0 && th.id == 0) {
                 /* Skip un-uploaded framebuffer/feedback self-blits (e.g. motion-blur TBP0=0x0700). */
                 i = j;
