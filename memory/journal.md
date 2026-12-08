@@ -202,3 +202,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-08 | parity #8 | race_1p: traced missing moving-car shadow to dyn_shadow render-to-framebuffer-alpha (PSMT8H@TBP0 + CLUT) which native skips (FBMSK alpha-only prims) and cannot sample; findings + fix plan in PARITY.md Queue #1; no code change
 2026-12-08 | parity #9 | race_1p: moving-car shadow mask path implemented (alpha-only prims -> offscreen mask RT, PSMT8H@FBP quads sample it); shadow now drawn but misplaced/oversized vs PS2, findings in PARITY.md; ssim noisy, no regressions (title_attract 24/24, 13/13 ctest)
 2026-12-08 | parity #10 | race_1p: moving-car shadow now matches PS2 (mask-sample quads were affine-interpolated; made perspective-correct via q); ssim drive_180 0.794; ctest 13/13
+2026-12-08 | parity #11 | race_1p mips on/off A/B = noise (no change); added car_select video pass (4 shots, 4/4 ok vs PS2)

@@ -1,4 +1,4 @@
-#! passes audio
+#! passes video audio
 #! memcard local/parity/memcard
 # Boot -> Main Menu -> Single Race (200) -> Car Select (1200):
 # Tests music fade-down + engine preview audio (op 0x1F) while browsing cars,
@@ -17,19 +17,23 @@ press cross
 until s16 SCREEN == 1200 timeout 600
 mark car_select_enter
 wait 120
+shot car_sel_enter
 mark car_browse
 press right
 wait 90
 press right
 wait 90
+shot car_sel_browse
 press up
 wait 60
 press left
 wait 90
+shot car_sel_left
 mark car_accept
 press cross
 until s16 SCREEN == 1300 timeout 600
 wait 150
+shot track_preview
 mark car_select_end
 wait 30
 end
