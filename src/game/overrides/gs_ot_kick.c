@@ -54,7 +54,7 @@ static struct {
     int dirty;
 } gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, 1};
 static struct {
-    int skip, tme, fst, use_fix, inv_alpha, flat;
+    int skip, tme, fst, use_fix, inv_alpha, darken, flat;
     uint32_t ctxt;
     uint16_t atest;
     uint8_t flags, fix_a;
@@ -163,6 +163,7 @@ static void gs_update_cached_state(void) {
     gsc.use_fix = 0;
     gsc.fix_a = 0;
     gsc.inv_alpha = 0;
+    gsc.darken = 0;
     if ((eff_prim >> 6) & 1u) {
         flags |= 4u; /* alpha_blend */
         uint32_t a_sel = (uint32_t)(gsx.alpha[ctxt] & 3u);
@@ -174,6 +175,10 @@ static void gs_update_cached_state(void) {
             /* ALPHA = (Cd - 0) * C + 0 = Cd * C (e.g. 0x89 fade/clear quad). */
             flags |= 16u;
             gsc.inv_alpha = 1;
+        }
+        if (a_sel == 2u && b_sel == 1u && d_sel == 1u) {
+            /* ALPHA = (0 - Cd) * A + Cd = Cd * (1 - A): car blob shadow (0x46). Blend black with alpha A. */
+            gsc.darken = 1;
         }
         if (c_sel == 2u) {
             gsc.use_fix = 1;
@@ -188,7 +193,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     if (__builtin_expect(gsx.dirty, 0)) gs_update_cached_state();
     if (gsc.skip) return;
-    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha, flat = gsc.flat;
+    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha, darken = gsc.darken, flat = gsc.flat;
     const uint8_t fix_a = gsc.fix_a;
     const float x_scale = gsc.x_scale, y_scale = gsc.y_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
     const uint64_t tex0 = gsc.tex0;
@@ -234,6 +239,8 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
         const uint8_t a = use_fix ? fix_a : gs_col(cv->a);
         if (inv_alpha) {
             o->r = 0; o->g = 0; o->b = 0; o->a = (uint8_t)(255u - a);
+        } else if (darken) {
+            o->r = 0; o->g = 0; o->b = 0; o->a = a;
         } else if (tme) {
             /* TFX MODULATE: Cv = Ct * Cf / 0x80, so 0x80 is 1.0 (the shader multiplies texel * vertex/255) */
             o->r = gs_col(cv->r); o->g = gs_col(cv->g); o->b = gs_col(cv->b); o->a = a;

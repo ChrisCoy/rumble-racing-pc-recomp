@@ -197,3 +197,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-08 | parity #3 | display awake (boot_menu video ref lit, 5/5 ok); enabled race_1p video (4 shots); fixed GS textures point-sampled -> bilinear in video_raylib.cpp (race_cd_060 ssim 0.742->0.776); race_1p video still 1/4 (sky bloom, mip blur, AI RNG) queued
 2026-12-08 | parity #4 | race_1p video investigation only: colours match, PS2 blurrier on both axes incl. HUD (not just mips), native ignores TEX1/MIPTBP; findings + next steps in PARITY.md Queue #1; no code change
 2026-12-08 | parity #5 | race_1p video: GL mipmaps+trilinear on GS textures (small ssim gain); drive shots limited by trajectory/AI divergence vs PS2, queued determinism work
+2026-12-08 | parity #6 | race_1p video: missing car shadow (GS ALPHA 0x46 = Cd*(1-As)) implemented as darken blend in gs_ot_kick.c; cd shots ssim 0.817/0.840 (2/4 ok); drive shots still trajectory-limited
