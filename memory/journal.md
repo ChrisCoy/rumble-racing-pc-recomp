@@ -199,3 +199,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-08 | parity #5 | race_1p video: GL mipmaps+trilinear on GS textures (small ssim gain); drive shots limited by trajectory/AI divergence vs PS2, queued determinism work
 2026-12-08 | parity #6 | race_1p video: missing car shadow (GS ALPHA 0x46 = Cd*(1-As)) implemented as darken blend in gs_ot_kick.c; cd shots ssim 0.817/0.840 (2/4 ok); drive shots still trajectory-limited
 2026-12-08 | parity #7 | race_1p: added drive_090/180 shots (2 more ok-able shots; trajectory matches until ~180f), found native car shadow missing while driving (drive_180); drive_300/600 determinism-limited; no code change
+2026-12-08 | parity #8 | race_1p: traced missing moving-car shadow to dyn_shadow render-to-framebuffer-alpha (PSMT8H@TBP0 + CLUT) which native skips (FBMSK alpha-only prims) and cannot sample; findings + fix plan in PARITY.md Queue #1; no code change
