@@ -219,9 +219,31 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
             "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/ipu_decode_image.c"
             PROPERTIES COMPILE_OPTIONS "-O3;-msse2;-mfpmath=sse"
         )
+        # VU1 microcode AOT translation (tools/gen_vu1_rec.py). BYOD: generated into the build tree from the user's
+        # ELF; without the ELF vu1_exec.c keeps using its interpreter.
+        set(RR_GAME_ELF "${CMAKE_CURRENT_SOURCE_DIR}/ps2gamefiles/extracted/SLUS_201.74")
+        set(RR_VU1_REC_DIR "${CMAKE_BINARY_DIR}/generated_vu1")
+        if(EXISTS "${RR_GAME_ELF}")
+            add_custom_command(OUTPUT "${RR_VU1_REC_DIR}/vu1_rec.inc"
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_vu1_rec.py" "${RR_GAME_ELF}" "${RR_VU1_REC_DIR}/vu1_rec.inc"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_vu1_rec.py" "${RR_GAME_ELF}"
+                COMMENT "Translating VU1 microcode (gen_vu1_rec.py)")
+            add_custom_target(rr_vu1_rec_gen DEPENDS "${RR_VU1_REC_DIR}/vu1_rec.inc")
+            set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/vu1_exec.c" APPEND PROPERTY
+                OBJECT_DEPENDS "${RR_VU1_REC_DIR}/vu1_rec.inc")
+            set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/vu1_exec.c" APPEND PROPERTY
+                COMPILE_DEFINITIONS RR_VU1_REC=1)
+            set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/game/overrides/vu1_exec.c" APPEND PROPERTY
+                INCLUDE_DIRECTORIES "${RR_VU1_REC_DIR}")
+        endif()
         add_library(rr_game_legacy STATIC ${RR_LEGACY_ALL_SOURCES} ${RR_LEGACY_OVERRIDES})
+        if(TARGET rr_vu1_rec_gen)
+            add_dependencies(rr_game_legacy rr_vu1_rec_gen)
+        endif()
         set_target_properties(rr_game_legacy PROPERTIES LINKER_LANGUAGE C C_STANDARD 11 C_EXTENSIONS ON)
         target_compile_definitions(rr_game_legacy PRIVATE PS2_FULL_BUILD)
+        # EE low RAM semantics for strcpy/strcat from/into NULL (src/game/overrides/ps2_low_ram_str.c), every consumer
+        target_link_options(rr_game_legacy INTERFACE "-Wl,--wrap=strcpy" "-Wl,--wrap=strcat")
         # int<->pointer conversions are intentional: legacy pointers are 32-bit arena addresses (zero-extend / truncate)
         target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off -fwrapv -fno-omit-frame-pointer
             -Wno-error=int-conversion -Wno-error=incompatible-pointer-types)
@@ -324,9 +346,24 @@ if(RR_BUILD_TESTS)
         target_link_options(rr_memcard_layer_tests PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         add_test(NAME rr_memcard_layer COMMAND rr_memcard_layer_tests)
         # N1: the real game entry point (not a ctest; see tests/rr_game.cpp)
-        add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp tests/rr_scenario.cpp $<TARGET_OBJECTS:rr_legacy_support>)
+        # Debug mods ported from the decomp (src/mods/, inert unless RR_MOD=sandbox,ai_driver) are wired with linker
+        # --wrap on the native game functions the PS2 mods hook by JAL patch; rr_game only, so the ctests are unaffected.
+        set(RR_MOD_SOURCES src/mods/rr_mods.c src/mods/debug_sandbox/debug_mod.c src/mods/ai_driver/ai_driver.c)
+        set(RR_MOD_WRAPS
+            frontend_run_screen frontend_screen_main_menu race_sim_update_frame race_render_frame
+            race_spawn_starting_grid scene_vis_draw_sectors actor_pickup_on_collect   # debug_sandbox (HOOK 0..6)
+            ai_update_car_throttle_steer car_actor_init)                               # ai_driver
+        set_source_files_properties(${RR_MOD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv;-Wno-int-conversion;-Wno-pointer-to-int-cast;-Wno-int-to-pointer-cast")
+        add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp tests/rr_scenario.cpp tests/rr_ctl_server.cpp
+            ${RR_MOD_SOURCES} $<TARGET_OBJECTS:rr_legacy_support>)
         target_link_libraries(rr_game PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_game PRIVATE ${RR_LEGACY_LINK_OPTIONS})
+        foreach(w ${RR_MOD_WRAPS})
+            target_link_options(rr_game PRIVATE "-Wl,--wrap=${w}")
+        endforeach()
+        if(WIN32)
+            target_link_libraries(rr_game PRIVATE ws2_32)
+        endif()
 
         # Experiment driver (not a test): real engine_init + game_mode_init.
         add_executable(rr_legacy_exp ${RR_ARENA_OBJECTS} tests/exp_legacy_race.cpp $<TARGET_OBJECTS:rr_legacy_support>)

@@ -150,7 +150,7 @@ typedef struct RrAudioStreamRing {
 } RrAudioStreamRing;
 
 static RrAudioStreamRing g_music_ring  = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.38f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
-static RrAudioStreamRing g_speech_ring = { NULL, RR_SPEECH_RING_CAP, 0, 0, 0, 0.0, 22050.0, 0.90f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
+static RrAudioStreamRing g_speech_ring = { NULL, RR_SPEECH_RING_CAP, 0, 0, 0, 0.0, 22050.0, 0.58f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
 static RrAudioStreamRing g_flm_ring    = { NULL, RR_MUSIC_RING_CAP,  0, 0, 0, 0.0, 22050.0, 0.50f, 0, {0,0}, {0,0}, {{0,0},{0,0},{0,0},{0,0}}, 0 };
 static int g_speech_was_playing = 0;
 
@@ -483,6 +483,51 @@ static void rr_audio_play_sfx_ch(uint16_t sfx_id, int32_t tag, int force_loop, u
     }
 }
 
+static void rr_audio_play_boot_click(void) {
+    /* Built-in boot/memcard dialog UI click from MODULES/AUDIO.IRX:
+     * 0x001dc..0x001fc transfers 0x2C0 bytes of VAG ADPCM from .data VA 0x0F0D0
+     * (file offset 0x0F160) to SPU2 RAM 0x15010; Batch 1 at 0x0F390 configures
+     * VOLL/VOLR=0x1FFF (0.25f), PITCH=0x0400 (12,000 Hz), and op 0x20 (0x00290)
+     * keys on the next core-0 voice. */
+    static uint8_t g_boot_click_vag[0x2C0];
+    static int g_boot_click_loaded = 0; /* 0=unloaded, 1=ok, -1=missing */
+
+    if (g_boot_click_loaded == 0) {
+        const char *dir = getenv("RR_DISC_DIR");
+        if (!dir || !dir[0]) dir = "ps2gamefiles/extracted";
+        char path[512];
+        snprintf(path, sizeof(path), "%s/MODULES/AUDIO.IRX", dir);
+        FILE *f = fopen(path, "rb");
+        if (f) {
+            if (fseek(f, 0x0F160L, SEEK_SET) == 0 &&
+                fread(g_boot_click_vag, 1, sizeof(g_boot_click_vag), f) == sizeof(g_boot_click_vag)) {
+                g_boot_click_loaded = 1;
+            } else {
+                g_boot_click_loaded = -1;
+            }
+            fclose(f);
+        } else {
+            g_boot_click_loaded = -1;
+        }
+    }
+    if (g_boot_click_loaded != 1) return;
+
+    uint32_t num_samples = 0, loop_start = 0;
+    int vag_loops = 0;
+    int16_t *pcm = rr_decode_vag(g_boot_click_vag, sizeof(g_boot_click_vag),
+                                 &num_samples, &loop_start, &vag_loops);
+    if (!pcm || num_samples == 0) {
+        free(pcm);
+        return;
+    }
+    if (audio_trace_enabled()) {
+        fprintf(stderr, "[audio-play] op=0x20 boot_click pitch=0x0400(12000Hz) samples=%u\n",
+                num_samples);
+    }
+    rr_audio_start_voice_ch(pcm, num_samples, loop_start, 0, 0, 0u,
+                            12000.0f, 1.0f, 0.25f, 0.25f);
+}
+
 static void rr_audio_play_sfx_ex(uint16_t sfx_id, int32_t tag, int force_loop,
                                  float pitch, float gain_l, float gain_r) {
     uint8_t vol_ch = (tag < 0) ? 5u : 1u;
@@ -543,7 +588,14 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
     for (int32_t i = 0; i < count; ++i) {
         const uint8_t *pkt = buf + 0x40u + (uint32_t)i * 0x40u;
         uint8_t op = pkt[0];
-        if (op == 0x21) {
+        if (audio_trace_enabled() && (op == 0x03 || op == 0x1A)) {
+            fprintf(stderr, "[audio-cmd] op=%02x id=0x%x paused=%d\n", op, *(const uint16_t *)(pkt + 2), g_world_paused);
+        }
+        if (op == 0x20) {
+            /* Per AUDIO.IRX 0x08770 -> 0x00290: key-on built-in boot/memcard dialog click. */
+            g_stat_sfx_2d++;
+            rr_audio_play_boot_click();
+        } else if (op == 0x21) {
             /* Per AUDIO.IRX 0x08610 / 0x08a60 / 0x08ca4:
              * pkt[1]==0: audio_stop_ui_sfx() stops the persistent UI preview voice.
              * pkt[1]!=0: (int8_t)pkt[4] < 0 -> one-shot UI click at fixed 0x1FFF vol;
@@ -564,6 +616,7 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
         } else if (op == 0x13) {
             uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
             g_stat_sfx_2d++;
+            if (audio_trace_enabled()) fprintf(stderr, "[audio-sfx] op=13 id=0x%x\n", sfx_id);
             rr_audio_play_sfx_ex(sfx_id, 0, 0, 1.0f, 0.35f, 0.35f);
         } else if (op == 0x03) {
             if (g_world_paused) continue;
@@ -579,6 +632,10 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             if (pitch <= 0.0f) pitch = 1.0f;
             float gl = 0.0f, gr = 0.0f;
             rr_audio_calc_3d_gain(x, y, z, vol * 0.45f, &gl, &gr);
+            if (audio_trace_enabled()) {
+                fprintf(stderr, "[audio-sfx] op=03 id=0x%x vol=%.3f pitch=%.3f gain=%.3f/%.3f\n", sfx_id, vol, pitch,
+                        gl, gr);
+            }
             g_stat_sfx_3d++;
             if (gl > 0.002f || gr > 0.002f) {
                 rr_audio_play_sfx_ex(sfx_id, 0, 0, pitch, gl, gr);
@@ -596,6 +653,10 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             float gl = 0.0f, gr = 0.0f;
             rr_audio_calc_3d_gain(x, y, z, scale * 0.20f, &gl, &gr);
             int32_t tag = 0x10000 + (int32_t)sfx_id;
+            if (audio_trace_enabled()) {
+                fprintf(stderr, "[audio-sfx] op=1A id=0x%x scale=%.3f raw=%d gain=%.3f/%.3f %s\n", sfx_id, scale,
+                        *(const int32_t *)(pkt + 0x10), gl, gr, rr_audio_has_tagged(tag) ? "update" : "start");
+            }
             if (rr_audio_has_tagged(tag)) {
                 rr_audio_update_tagged(tag, 1.0f, gl, gr);
             } else if (gl > 0.002f || gr > 0.002f) {
@@ -638,6 +699,10 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                 if (pitch <= 0.0f) pitch = 1.0f;
                 float gl = 0.0f, gr = 0.0f;
                 rr_audio_calc_3d_gain(x, y, z, vol * 0.12f, &gl, &gr);
+                if (audio_trace_enabled() && subop == 0) {
+                    fprintf(stderr, "[audio-sfx] op=1C start ch=%d id=0x%x vol=%.3f pitch=%.3f gain=%.3f/%.3f\n", ch,
+                            sfx_id, vol, pitch, gl, gr);
+                }
                 if (subop == 0) {
                     g_stat_sfx_3d++;
                     rr_audio_play_sfx_ex(sfx_id, tag, 1, pitch, gl, gr);

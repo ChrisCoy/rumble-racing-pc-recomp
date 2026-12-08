@@ -18,7 +18,7 @@ _RAW_WORD = re.compile(r'__asm__\s+volatile\s*\(\s*"\.word\s+0x[0-9A-Fa-f]+"\s*(
 # VU0 register-lane reads of never-written (stale) lanes: no host equivalent, deterministic 0 instead.
 _FP_BARRIER = re.compile(r'__asm__\s*(?:volatile)?\s*\(\s*""\s*:\s*"[+=]f"\(\s*\w+\s*\)\s*\)\s*;')
 _QMFC2 = re.compile(r'__asm__\s+volatile\s*\(\s*"qmfc2[^"]*"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
-_MFC0 = re.compile(r'__asm__\s+volatile\s*\(\s*"mfc0\s+%0,\s*\$\d+"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
+_MFC0 = re.compile(r'__asm__\s+volatile\s*\(\s*"mfc0\s+%0,\s*\$(\d+)"\s*:\s*"=r"\(\s*(\w+)\s*\)\s*\)\s*;')
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1078,6 +1078,8 @@ def fix_stack_address(text):
 _FLOAT_PARAM = re.compile(r"^(?:const\s+)?(?:f32|float)\b(?!\s*\*)")
 _DECL_FN = re.compile(r"^(?:[A-Za-z_][\w \t\*]*?)\b([A-Za-z_]\w*)[ \t]*\(([^()]*)\)[ \t]*(;|\{|\n\{)", re.M)
 _FN_CAST = re.compile(r"\(\s*((?:const\s+)?[A-Za-z_][\w\s\*]*?)\(\s*\*\s*\)\s*\(([^()]*)\)\s*\)")
+_FNPTR_NAMED = re.compile(r"\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(([^()]*)\)")
+_FNPTR_PTR_CAST = re.compile(r"\(\s*\*\s*\*\s*\)\s*\(([^()]*)\)")
 
 
 def _split_args(text):
@@ -1205,15 +1207,87 @@ def fix_float_arg_order(text):
         head = text[m.start():m.start(2)] + newp + text[m.end(2):m.end()]
         text = text[:m.start()] + head + text[m.end():call_open + 1] + newargs + text[call_close:]
         pos = m.start() + len(head)
+    # pointer-to-function-pointer casts: (*(RET (**)(PARAMS))(addr))
+    def fnptr_ptr_sub(m):
+        params = _split_args(m.group(1))
+        perm = _float_perm(params)
+        if perm is None:
+            return m.group(0)
+        newp = ", ".join(params[i].strip() for i in perm)
+        return m.group(0)[:m.start(1) - m.start(0)] + newp + m.group(0)[m.end(1) - m.start(0):]
+    text = _FNPTR_PTR_CAST.sub(fnptr_ptr_sub, text)
+    # named function-pointer locals & struct members: RET (*name)(PARAMS) + calls name(ARGS) / ->name(ARGS)
+    fn_var_perms = {}
+    def fnptr_named_sub(m):
+        params = _split_args(m.group(2))
+        perm = _float_perm(params)
+        if perm is None:
+            return m.group(0)
+        fn_var_perms[m.group(1)] = perm
+        newp = ", ".join(params[i].strip() for i in perm)
+        return m.group(0)[:m.start(2) - m.start(0)] + newp + m.group(0)[m.end(2) - m.start(0):]
+    text = _FNPTR_NAMED.sub(fnptr_named_sub, text)
+    for name, perm in fn_var_perms.items():
+        pos = 0
+        pat = re.compile(r"(?<![\w])" + re.escape(name) + r"\s*\(")
+        while True:
+            m = pat.search(text, pos)
+            if not m:
+                break
+            op = m.end() - 1
+            cl = _matching_paren(text, op)
+            if cl < 0:
+                break
+            args = _split_args(text[op + 1:cl])
+            if len(args) != len(perm):
+                pos = cl
+                continue
+            new = ", ".join(args[i].strip() for i in perm)
+            text = text[:op + 1] + new + text[cl:]
+            pos = op + 1 + len(new)
     return text
 
 
 _VU_QW_ASM = re.compile(r'__asm__\s+volatile\s*\(\s*(?:"[^"]*"\s*)+(?::[^;]*)?\)\s*;')
 
 
+_VU_QW_LINE = re.compile(r"([ls])qc2\s+\$vf(\d+)\s*,\s*(-?\d+)\(%0\)")
+_VU_QW_OPERAND = re.compile(r'"r"\s*\(')
+
+
+def _vu_qw_contact_regs(t):
+    """Hidden VU0 register contract vf20..vf27 (track_collide_obb_terrain -> phys_solve_wall_contacts: the 8 box
+    corners). Emulated with a host register file, else the wall solver reads 8 never-written contact points and
+    the car bounces off every wall. Returns C code, or None if the block is not a pure vf20..vf27 hand-off."""
+    ops = _VU_QW_LINE.findall(t)
+    if not ops or any(not (20 <= int(r) <= 27) for _, r, _ in ops):
+        return None
+    if any(k == "s" for k, _, _ in ops) and not any(k == "s" and r == "20" for k, r, _ in ops):
+        return None   # sqc2 of vf24..vf27 alone (shadow quads' stale lanes): stays a no-op
+    m = _VU_QW_OPERAND.search(t)
+    if not m:
+        return None
+    op = m.end() - 1
+    cl = _matching_paren(t, op)
+    if cl < 0:
+        return None
+    expr = t[op + 1:cl]
+    body = ["{ extern f32 rr_vu0_vf[32][4]; u8 *rr_vq_ = (u8 *)(%s);" % expr]
+    for k, r, off in ops:
+        if k == "l":
+            body.append(" __builtin_memcpy(rr_vu0_vf[%s], rr_vq_ + %s, 16);" % (r, off))
+        else:
+            body.append(" __builtin_memcpy(rr_vq_ + %s, rr_vu0_vf[%s], 16);" % (off, r))
+    body.append(" }")
+    return "".join(body)
+
+
 def _vu_qw_filter(m):
     t = m.group(0)
-    return ";" if ("lqc2" in t or "sqc2" in t) else t
+    if not ("lqc2" in t or "sqc2" in t):
+        return t
+    emu = _vu_qw_contact_regs(t)
+    return emu if emu is not None else ";"
 
 
 def fix_div_by_zero(text):
@@ -1221,6 +1295,34 @@ def fix_div_by_zero(text):
     legitimately be 0 on a fresh save are rewritten to the PS2 result (HI = dividend)."""
     return text.replace("uVar15 = math_rand_next_a() % cnt;",
                         "{ u32 r_ = math_rand_next_a(); uVar15 = cnt ? r_ % cnt : r_; }")
+
+
+def fix_null_low_reads(text):
+    """PS2 loads through a NULL pointer read low kernel RAM (no fault); the host faults. Known decomp sites reachable
+    with NULL are given a zeroed stand-in. gfx_plate_blit_string: an empty license-plate string (no profile loaded,
+    e.g. the sandbox mod's direct boot skips the frontend) has no glyph node for '\\0' and the original reads
+    NULL->info (+0x24) and that glyph's metrics; nothing is drawn for an empty string either way."""
+    if "void gfx_plate_blit_string(const char *str," in text:
+        text = text.replace("void gfx_plate_blit_string(const char *str,",
+                            "static struct GlyphInfo rr_null_glyph_; /* host: NULL node stand-in */\n"
+                            "void gfx_plate_blit_string(const char *str,", 1)
+        text = text.replace("glyph = node ? node->info : NULL;", "glyph = node ? node->info : &rr_null_glyph_;")
+    # frontend_screen_trophy_award (screen 0x708): the 0x80-byte message buffer at ctx+0xAEC is only allocated when
+    # the screen is not re-entered from itself, and the exit path frees it and zeroes the pointer; a 0x708 -> 0x708
+    # re-entry (several unlocks, e.g. "Congratulations ... unlocked" after leaving a race) then strcpy()s into and
+    # draws from address 0 (EE low RAM on the PS2: the message box shows empty); the field can also hold a small stale
+    # value (seen: a write to address 4). Any pointer below the arena gets a zeroed stand-in.
+    if "void frontend_screen_trophy_award(void) {" in text:
+        text = text.replace("void frontend_screen_trophy_award(void) {",
+                            "static char rr_trophy_null_msg_[0x80]; /* host: EE address 0 stand-in */\n"
+                            "#define RR_TROPHY_MSG(b) ((*(u32 *)((b) + 0xAEC) >= 0x100000u) ? *(char **)((b) + 0xAEC) "
+                            ": (rr_trophy_null_msg_[0] = 0, rr_trophy_null_msg_))\n"
+                            "void frontend_screen_trophy_award(void) {", 1)
+        n = text.count("*(char **)(base + 0xAEC)")
+        text = text.replace("*(char **)(base + 0xAEC)", "RR_TROPHY_MSG(base)")
+        assert n >= 4, "frontend_screen_trophy_award: ctx+0xAEC uses changed"
+        # (a NULL ui_string_get() source is handled by the strcpy/strcat wrap, src/game/overrides/ps2_low_ram_str.c)
+    return text
 
 
 def prep(text, mode32=False):
@@ -1235,6 +1337,7 @@ def prep(text, mode32=False):
         text = fix_float_arg_order(text)
         text = fix_stack_address(text)
         text = fix_div_by_zero(text)
+        text = fix_null_low_reads(text)
         text = text.replace(
             '#define ARGS_HI0() __asm__ volatile("pcpyld $4,$0,$4\\n\\tpcpyld $5,$0,$5\\n\\tpcpyld $6,$0,$6" ::: "$4", "$5", "$6")',
             '#define ARGS_HI0() ((void)0)',
@@ -1250,6 +1353,10 @@ def prep(text, mode32=False):
         text = text.replace(
             'u32 val = *(u32 *)(*(u8 **)D_001EDB00 + 0x178);',
             'u32 val = *(u32 *)((u8 *)D_001EDB00 + 0x178);',
+        )
+        text = text.replace(
+            'void cam_rig_fixed_update(StateData *state) {',
+            'void cam_rig_fixed_update(f32 dt, StateData *state) { (void)dt;',
         )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
@@ -1267,7 +1374,7 @@ def prep(text, mode32=False):
         # VU0 quadword hand-offs (lqc2/sqc2): no VU0 state on the host, keep only the memory ordering
         text = _VU_QW_ASM.sub(_vu_qw_filter, text)
         text = strip_empty_asm(text)
-        text = _MFC0.sub(lambda m: "%s = 0;" % m.group(1), text)
+        text = _MFC0.sub(lambda m: "%s = ps2_mfc0_count();" % m.group(2) if m.group(1) == "9" else "%s = 0;" % m.group(2), text)
         text = _QMFC2.sub(lambda m: "%s = 0;" % m.group(1), text)
         return _PIN.sub("", text)
     text = fix_fn_slot_derefs(text)

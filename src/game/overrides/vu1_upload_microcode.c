@@ -17,7 +17,19 @@ void vu1_upload_microcode(void) {
     }
 }
 
-/* Override of vu1_init_all (0x001B9BC0): the original = upload + double-buffer setup + MMIO pokes at 0x1100Cxxx
- * (VU1 data-mem init, no host meaning). Only the microcode capture is needed for now. */
+/* Override of vu1_init_all (0x001B9BC0): upload microcode, set up double-buffer, and initialize
+ * the 3 VU1 DMEM quadwords written via 0x1100C450 (DMEM[69]), 0x1100C5E0 (DMEM[94]), and
+ * 0x1100C7A0 (DMEM[122]) — the two triangle-fan GIFTAG headers used by the VU1 3D frustum clipper
+ * (XGKICK vi7 where vi7=69/94) and the (128,128,128,128) lighting constant. */
 extern void vu1_init_double_buffer(void);
-void vu1_init_all(void) { vu1_upload_microcode(); vu1_init_double_buffer(); }
+extern uint32_t rr_vu1_data[4096];
+void vu1_init_all(void) {
+    vu1_upload_microcode();
+    vu1_init_double_buffer();
+    static const uint32_t clip_giftag[4] = { 0x00008004u, 0x300EC000u, 0x00000412u, 0u };
+    for (int i = 0; i < 4; i++) {
+        rr_vu1_data[69 * 4 + i] = clip_giftag[i];
+        rr_vu1_data[94 * 4 + i] = clip_giftag[i];
+        rr_vu1_data[122 * 4 + i] = 0x43000000u;
+    }
+}

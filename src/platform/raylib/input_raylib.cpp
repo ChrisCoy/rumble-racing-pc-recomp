@@ -7,7 +7,7 @@ namespace rr::platform {
 bool Input::init() { return true; }
 void Input::shutdown() {}
 
-ControllerState Input::poll(uint32_t player_index) const {
+ControllerState Input::poll(uint32_t player_index, InputContext ctx) const {
     ControllerState s;
     if (!IsWindowReady()) {
         return s;
@@ -16,25 +16,65 @@ ControllerState Input::poll(uint32_t player_index) const {
         if (down) s.buttons |= bit;
     };
     if (player_index == 0) {
-        const bool up = IsKeyDown(KEY_UP) || IsKeyDown(KEY_W);
-        const bool dn = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
-        const bool lt = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A);
-        const bool rt = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D);
-        s.throttle = (IsKeyDown(KEY_Z) || IsKeyDown(KEY_SPACE) || up) ? 1.0f : 0.0f;
-        s.brake = (IsKeyDown(KEY_C) || dn) ? 1.0f : 0.0f;
-        s.steer = (rt ? 1.0f : 0.0f) - (lt ? 1.0f : 0.0f);
-        set(IsKeyDown(KEY_Z) || IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_SPACE), kPadCross);
-        set(IsKeyDown(KEY_C) || IsKeyDown(KEY_LEFT_SHIFT), kPadSquare);
-        set(IsKeyDown(KEY_V) || IsKeyDown(KEY_LEFT_CONTROL), kPadCircle);
-        set(IsKeyDown(KEY_X) || IsKeyDown(KEY_ESCAPE) || IsKeyDown(KEY_BACKSPACE), kPadTriangle);
-        set(IsKeyDown(KEY_Q), kPadL1);
-        set(IsKeyDown(KEY_E), kPadR1);
-        set(IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_P), kPadStart);
-        set(IsKeyDown(KEY_TAB), kPadSelect);
-        set(up, kPadUp);
-        set(dn, kPadDown);
-        set(lt, kPadLeft);
-        set(rt, kPadRight);
+        // Prevent held ESC/Space from immediately firing their new meaning across Menu <-> Race transitions.
+        static InputContext last_ctx = InputContext::Menu;
+        static bool suppress_esc = false;
+        static bool suppress_space = false;
+        if (ctx != last_ctx) {
+            if (IsKeyDown(KEY_ESCAPE)) suppress_esc = true;
+            if (IsKeyDown(KEY_SPACE))  suppress_space = true;
+            last_ctx = ctx;
+        }
+        if (!IsKeyDown(KEY_ESCAPE)) suppress_esc = false;
+        if (!IsKeyDown(KEY_SPACE))  suppress_space = false;
+
+        const bool esc = !suppress_esc && IsKeyDown(KEY_ESCAPE);
+        const bool space = !suppress_space && IsKeyDown(KEY_SPACE);
+        const bool enter = IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_KP_ENTER);
+
+        if (ctx == InputContext::Race) {
+            const bool stunt = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            const bool accel = IsKeyDown(KEY_W);
+            const bool rev   = IsKeyDown(KEY_S);
+            const bool lt    = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
+            const bool rt    = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
+
+            s.throttle = accel ? 1.0f : 0.0f;
+            s.brake = (!stunt && rev) ? 1.0f : 0.0f;
+            s.steer = (rt ? 1.0f : 0.0f) - (lt ? 1.0f : 0.0f);
+
+            set(accel, kPadCross);
+            set(!stunt && rev, kPadSquare);
+            set(space, kPadCircle);          // handbrake
+            set(stunt, kPadR2);              // spin / stunt
+            set(IsKeyDown(KEY_G) || (stunt && (accel || IsKeyDown(KEY_UP))), kPadUp);     // horn (or stunt pitch up)
+            set(stunt && (rev || IsKeyDown(KEY_DOWN)), kPadDown);                         // stunt pitch down
+            set(lt, kPadLeft);
+            set(rt, kPadRight);
+            set(IsKeyDown(KEY_R), kPadR1);   // look back
+            set(IsKeyDown(KEY_Q), kPadL1);   // activate powerup
+            set(IsKeyDown(KEY_E), kPadL2);   // secondary powerup slot
+            set(esc, kPadStart);             // pause menu
+            set(IsKeyDown(KEY_C), kPadTriangle); // cycle camera
+            set(IsKeyDown(KEY_TAB) || IsKeyDown(KEY_BACKSPACE), kPadSelect); // reset car
+        } else {
+            const bool up = IsKeyDown(KEY_UP) || IsKeyDown(KEY_W);
+            const bool dn = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
+            const bool lt = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A);
+            const bool rt = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D);
+            const bool confirm = enter || space;
+
+            s.throttle = (confirm || up) ? 1.0f : 0.0f;
+            s.brake = dn ? 1.0f : 0.0f;
+            s.steer = (rt ? 1.0f : 0.0f) - (lt ? 1.0f : 0.0f);
+
+            set(confirm, kPadCross);
+            set(esc || IsKeyDown(KEY_BACKSPACE), kPadTriangle);
+            set(up, kPadUp);
+            set(dn, kPadDown);
+            set(lt, kPadLeft);
+            set(rt, kPadRight);
+        }
     }
     // Gamepad overrides/augments keyboard (index == pad slot).
     const int pad = static_cast<int>(player_index);
@@ -52,6 +92,8 @@ ControllerState Input::poll(uint32_t player_index) const {
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_FACE_UP), kPadTriangle);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_TRIGGER_1), kPadL1);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1), kPadR1);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_TRIGGER_2) || ltr > 0.5f, kPadL2);
+        set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_RIGHT_TRIGGER_2) || rtr > 0.5f, kPadR2);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_MIDDLE_RIGHT), kPadStart);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_MIDDLE_LEFT), kPadSelect);
         set(IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_FACE_UP) || ay < -0.5f, kPadUp);

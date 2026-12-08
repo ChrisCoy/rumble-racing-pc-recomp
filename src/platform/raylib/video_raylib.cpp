@@ -55,11 +55,76 @@ void main() {
     finalColor = vec4(min(c.rgb, vec3(1.0)), c.a); // GS framebuffer clamps overbright
 }
 )";
+const char* kGs2dVs = R"(#version 330
+layout(location = 0) in vec3 vertexPosition;
+layout(location = 1) in vec3 vertexSTQ;
+layout(location = 2) in vec4 vertexColor;
+uniform mat4 mvp;
+out vec3 fragSTQ;
+out vec4 fragColor;
+void main() {
+    fragSTQ = vertexSTQ;
+    fragColor = vertexColor;
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+const char* kGs2dFs = R"(#version 330
+in vec3 fragSTQ;
+in vec4 fragColor;
+uniform sampler2D texture0;
+uniform int alphaMode;    // rr::platform::AlphaTest
+uniform float alphaRef;   // GS units: AREF / 128
+uniform int alphaInvert;  // 1: keep the pixels that fail (GS AFAIL pass)
+out vec4 finalColor;
+void main() {
+    vec2 uv = (abs(fragSTQ.z) > 1e-12) ? (fragSTQ.xy / fragSTQ.z) : fragSTQ.xy;
+    vec4 c = texture(texture0, uv) * fragColor;
+    if (alphaMode != 0) {
+        // GS alpha test: compare the fragment alpha in GS steps (0x80 == 1.0) against AREF
+        float a = floor(c.a * 128.0 + 0.5) / 128.0;
+        bool pass = true;
+        if (alphaMode == 1) pass = a > alphaRef;
+        else if (alphaMode == 2) pass = a >= alphaRef;
+        else if (alphaMode == 3) pass = a < alphaRef;
+        else if (alphaMode == 4) pass = a != alphaRef;
+        else if (alphaMode == 5) pass = false;
+        else if (alphaMode == 6) pass = a <= alphaRef;
+        else if (alphaMode == 7) pass = a == alphaRef;
+        if (pass == (alphaInvert != 0)) discard;
+    }
+    finalColor = c;
+}
+)";
+
+Matrix mat_mul(Matrix left, Matrix right) {
+    Matrix r{};
+    r.m0  = left.m0*right.m0  + left.m1*right.m4  + left.m2*right.m8   + left.m3*right.m12;
+    r.m1  = left.m0*right.m1  + left.m1*right.m5  + left.m2*right.m9   + left.m3*right.m13;
+    r.m2  = left.m0*right.m2  + left.m1*right.m6  + left.m2*right.m10  + left.m3*right.m14;
+    r.m3  = left.m0*right.m3  + left.m1*right.m7  + left.m2*right.m11  + left.m3*right.m15;
+    r.m4  = left.m4*right.m0  + left.m5*right.m4  + left.m6*right.m8   + left.m7*right.m12;
+    r.m5  = left.m4*right.m1  + left.m5*right.m5  + left.m6*right.m9   + left.m7*right.m13;
+    r.m6  = left.m4*right.m2  + left.m5*right.m6  + left.m6*right.m10  + left.m7*right.m14;
+    r.m7  = left.m4*right.m3  + left.m5*right.m7  + left.m6*right.m11  + left.m7*right.m15;
+    r.m8  = left.m8*right.m0  + left.m9*right.m4  + left.m10*right.m8  + left.m11*right.m12;
+    r.m9  = left.m8*right.m1  + left.m9*right.m5  + left.m10*right.m9  + left.m11*right.m13;
+    r.m10 = left.m8*right.m2  + left.m9*right.m6  + left.m10*right.m10 + left.m11*right.m14;
+    r.m11 = left.m8*right.m3  + left.m9*right.m7  + left.m10*right.m11 + left.m11*right.m15;
+    r.m12 = left.m12*right.m0 + left.m13*right.m4 + left.m14*right.m8  + left.m15*right.m12;
+    r.m13 = left.m12*right.m1 + left.m13*right.m5 + left.m14*right.m9  + left.m15*right.m13;
+    r.m14 = left.m12*right.m2 + left.m13*right.m6 + left.m14*right.m10 + left.m15*right.m14;
+    r.m15 = left.m12*right.m3 + left.m13*right.m7 + left.m14*right.m11 + left.m15*right.m15;
+    return r;
+}
 } // namespace
 
 struct Video::Impl {
     RenderState rs;
     Shader base{};
+    Shader gs2d{};
+    int loc_gs2d_mvp = -1, loc_gs2d_tex = -1, loc_gs2d_amode = -1, loc_gs2d_aref = -1, loc_gs2d_ainv = -1;
+    unsigned int gs2d_vao = 0, gs2d_vbo = 0;
+    size_t gs2d_vbo_cap = 0;
     int loc_scale = -1, loc_amode = -1, loc_aref = -1, loc_fogon = -1, loc_fogcol = -1,
         loc_fogrange = -1;
     uint32_t w = 0, h = 0;
@@ -105,6 +170,24 @@ bool Video::init(const VideoConfig& cfg) {
     impl_->cam.fovy = 45.0f;
     impl_->cam.projection = CAMERA_PERSPECTIVE;
     impl_->base = LoadShaderFromMemory(kVs, kFs);
+    impl_->gs2d = LoadShaderFromMemory(kGs2dVs, kGs2dFs);
+    impl_->loc_gs2d_mvp = GetShaderLocation(impl_->gs2d, "mvp");
+    impl_->loc_gs2d_tex = GetShaderLocation(impl_->gs2d, "texture0");
+    impl_->loc_gs2d_amode = GetShaderLocation(impl_->gs2d, "alphaMode");
+    impl_->loc_gs2d_aref = GetShaderLocation(impl_->gs2d, "alphaRef");
+    impl_->loc_gs2d_ainv = GetShaderLocation(impl_->gs2d, "alphaInvert");
+    impl_->gs2d_vao = rlLoadVertexArray();
+    impl_->gs2d_vbo_cap = 65536;
+    rlEnableVertexArray(impl_->gs2d_vao);
+    impl_->gs2d_vbo = rlLoadVertexBuffer(nullptr, static_cast<int>(impl_->gs2d_vbo_cap * sizeof(Vertex2D)), true);
+    rlSetVertexAttribute(0, 3, RL_FLOAT, false, sizeof(Vertex2D), 0);
+    rlEnableVertexAttribute(0);
+    rlSetVertexAttribute(1, 3, RL_FLOAT, false, sizeof(Vertex2D), 12);
+    rlEnableVertexAttribute(1);
+    rlSetVertexAttribute(2, 4, RL_UNSIGNED_BYTE, true, sizeof(Vertex2D), 24);
+    rlEnableVertexAttribute(2);
+    rlDisableVertexArray();
+    rlDisableVertexBuffer();
     impl_->loc_scale = GetShaderLocation(impl_->base, "colorScale");
     impl_->loc_amode = GetShaderLocation(impl_->base, "alphaMode");
     impl_->loc_aref = GetShaderLocation(impl_->base, "alphaRef");
@@ -128,6 +211,12 @@ void Video::shutdown() {
     impl_->textures.clear();
     impl_->targets.clear();
     UnloadShader(impl_->base);
+    UnloadShader(impl_->gs2d);
+    if (impl_->gs2d_vbo) rlUnloadVertexBuffer(impl_->gs2d_vbo);
+    if (impl_->gs2d_vao) rlUnloadVertexArray(impl_->gs2d_vao);
+    impl_->gs2d_vbo = 0;
+    impl_->gs2d_vao = 0;
+    impl_->gs2d_vbo_cap = 0;
     CloseWindow();
     impl_->ready = false;
 }
@@ -209,21 +298,42 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
     }
     rlDisableBackfaceCulling();
     if (rs.scissor) BeginScissorMode(rs.scissor_x, rs.scissor_y, rs.scissor_w, rs.scissor_h);
-    rlBegin(RL_TRIANGLES);
-    rlSetTexture(rl_tex_id);
-    for (size_t i = 0; i < n; i += 3) {
-        rlCheckRenderBatchLimit(3);
-        for (size_t k = 0; k < 3; ++k) {
-            const Vertex2D& v = verts[i + k];
-            rlColor4ub(v.r, v.g, v.b, v.a);
-            if (rl_tex_id != 0) rlTexCoord2f(v.u, v.v);
-            rlVertex3f(v.x, v.y, v.z);
-        }
+    if (n > impl_->gs2d_vbo_cap) {
+        while (impl_->gs2d_vbo_cap < n) impl_->gs2d_vbo_cap *= 2;
+        if (impl_->gs2d_vbo) rlUnloadVertexBuffer(impl_->gs2d_vbo);
+        rlEnableVertexArray(impl_->gs2d_vao);
+        impl_->gs2d_vbo = rlLoadVertexBuffer(nullptr, static_cast<int>(impl_->gs2d_vbo_cap * sizeof(Vertex2D)), true);
+        rlSetVertexAttribute(0, 3, RL_FLOAT, false, sizeof(Vertex2D), 0);
+        rlEnableVertexAttribute(0);
+        rlSetVertexAttribute(1, 3, RL_FLOAT, false, sizeof(Vertex2D), 12);
+        rlEnableVertexAttribute(1);
+        rlSetVertexAttribute(2, 4, RL_UNSIGNED_BYTE, true, sizeof(Vertex2D), 24);
+        rlEnableVertexAttribute(2);
+        rlDisableVertexArray();
+        rlDisableVertexBuffer();
     }
-    rlEnd();
-    rlDrawRenderBatchActive();
+    rlUpdateVertexBuffer(impl_->gs2d_vbo, verts, static_cast<int>(n * sizeof(Vertex2D)), 0);
+    rlEnableShader(impl_->gs2d.id);
+    const Matrix mvp = mat_mul(rlGetMatrixModelview(), rlGetMatrixProjection());
+    rlSetUniformMatrix(impl_->loc_gs2d_mvp, mvp);
+    const int tex_slot = 0;
+    rlSetUniform(impl_->loc_gs2d_tex, &tex_slot, RL_SHADER_UNIFORM_INT, 1);
+    const int amode = static_cast<int>(rs.alpha_test);
+    const int ainv = rs.alpha_test_invert ? 1 : 0;
+    rlSetUniform(impl_->loc_gs2d_amode, &amode, RL_SHADER_UNIFORM_INT, 1);
+    rlSetUniform(impl_->loc_gs2d_aref, &rs.alpha_ref, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(impl_->loc_gs2d_ainv, &ainv, RL_SHADER_UNIFORM_INT, 1);
+    if (!rs.color_write) rlColorMask(false, false, false, false);
+    rlActiveTextureSlot(0);
+    rlEnableTexture(rl_tex_id != 0 ? rl_tex_id : rlGetTextureIdDefault());
+    rlEnableVertexArray(impl_->gs2d_vao);
+    rlDrawVertexArray(0, static_cast<int>(n));
+    rlDisableVertexArray();
+    rlDisableVertexBuffer();
+    rlDisableTexture();
+    rlEnableShader(rlGetShaderIdDefault());
+    if (!rs.color_write) rlColorMask(true, true, true, true);
     if (rs.scissor) EndScissorMode();
-    rlSetTexture(0);
     rlEnableBackfaceCulling();
     if (rs.blend == BlendMode::Opaque) rlEnableColorBlend();
     else EndBlendMode();

@@ -1,0 +1,42 @@
+#! passes video
+#! memcard local/parity/memcard
+#! threshold 0.0
+# Car-vs-wall collision response: 1P SE1 race, full throttle steering hard left into the wall, then right.
+# Both sides log the player-1 phys body per frame (PS2: ps2_run.py car.log, native: RR_CAR_TRACE) -> compare
+# bounce height / angular velocity / speed loss at each wall contact.
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+until s16 SCREEN == 200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1300 timeout 600
+wait 40
+press cross
+until u32 SCREEN_PTR == 0 timeout 1200
+until u8 STATE == 4 timeout 1200
+mark race_countdown
+wait 240
+mark race_drive
+hold cross
+wait 120
+hold cross+left
+burst wall_left 20 6
+wait 240
+hold cross+right
+burst wall_right 20 6
+wait 240
+hold cross
+wait 120
+release
+mark race_end
+wait 10
+end

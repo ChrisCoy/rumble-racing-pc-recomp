@@ -7,7 +7,7 @@
 #   .\tools\run_game.ps1 -Headless -Seconds 15    # headless debug run (15s watchdog + resolved stack log)
 param(
     [switch]$Headless,
-    [int]$Seconds = 0,          # 0 = auto (86400s in windowed play mode, 15s in -Headless mode)
+    [int]$Seconds = 0,          # 0 = auto (no watchdog in windowed play mode, 15s in -Headless mode; <0 disables even in -Headless)
     [switch]$SkipMovies,
     [switch]$NoAudio,
     [switch]$Profile,
@@ -43,12 +43,14 @@ $managedVars = @(
     "RR_DISC_DIR", "RR_MC_DIR", "RR_GAME_SECONDS", "RR_WINDOW", "RR_NO_VIDEO",
     "RR_NO_AUDIO", "RR_SKIP_MOVIES", "RR_PLAY_MOVIES", "RR_STUB_QUIET",
     "RR_PROFILE", "RR_INPUT_SCRIPT", "RR_MAX_FRAMES",
-    # test/debug knobs that would break an interactive session if left over in the shell
+    # test/debug/parity knobs that would break an interactive session if left over in the shell
+    "RR_SCENARIO", "RR_PARITY_OUT", "RR_PACING", "RR_PACE", "RR_AUDIO_DUMP",
     "RR_SCREENSHOT", "RR_SCREENSHOT_FRAME", "RR_TEST_FINISH_FRAME", "RR_MAX_MOVIE_FRAMES",
     "RR_MAX_SPLASH_FRAMES", "RR_MOVIE_SCREENSHOT", "RR_MOVIE_SCREENSHOT_FRAME", "RR_FORCE_SAVE"
 )
 $playOnlyClear = @(
     "RR_NO_VIDEO", "RR_INPUT_SCRIPT", "RR_MAX_FRAMES", "RR_PLAY_MOVIES",
+    "RR_SCENARIO", "RR_PARITY_OUT", "RR_PACING", "RR_PACE", "RR_AUDIO_DUMP",
     "RR_SCREENSHOT", "RR_SCREENSHOT_FRAME", "RR_TEST_FINISH_FRAME", "RR_MAX_MOVIE_FRAMES",
     "RR_MAX_SPLASH_FRAMES", "RR_MOVIE_SCREENSHOT", "RR_MOVIE_SCREENSHOT_FRAME", "RR_FORCE_SAVE"
 )
@@ -68,7 +70,7 @@ function Set-OrClearEnv([string]$Name, [string]$Value) {
 
 $rc = 0
 try {
-    $watchdogSecs = if ($Seconds -gt 0) { $Seconds } elseif ($Headless) { 15 } else { 86400 }
+    $watchdogSecs = if ($Seconds -gt 0) { $Seconds } elseif ($Headless -and $Seconds -eq 0) { 15 } else { 0 }
 
     Set-OrClearEnv "RR_DISC_DIR"     $discDir
     Set-OrClearEnv "RR_MC_DIR"       $mcPath
@@ -85,7 +87,8 @@ try {
         foreach ($v in $playOnlyClear) { Set-OrClearEnv $v $null }
     }
 
-    $modeDesc = if ($Headless) { "headless (${watchdogSecs}s)" } else { "windowed (mc=$mcPath)" }
+    $wdDesc = if ($watchdogSecs -gt 0) { "${watchdogSecs}s" } else { "no watchdog" }
+    $modeDesc = if ($Headless) { "headless ($wdDesc)" } else { "windowed ($wdDesc, mc=$mcPath)" }
     Write-Host "Launching rr_game.exe [$modeDesc]..." -ForegroundColor Cyan
     if (-not $Headless) {
         Write-Host "  controls: arrows/WASD = steer/accel/brake | Z/Space/Enter = X (confirm/accel)" -ForegroundColor DarkGray

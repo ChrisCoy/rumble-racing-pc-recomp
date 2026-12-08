@@ -290,6 +290,8 @@ static std::unordered_map<const char*, uint64_t>& stub_hits() {
 static const char* g_last_stub = nullptr;
 // Host stand-in for VU0 register vf8's stale w lane (see tools/legacy_common.py, car_update_chassis_physics).
 extern "C" float rr_vu_vf8_w = 0.0f;
+/* VU0 register file for the lqc2/sqc2 hand-offs legacy_common.py emulates (vf20..vf27 box-corner contract). */
+extern "C" float rr_vu0_vf[32][4] = {};
 void rr_stub_hit(const char* name) {
     g_last_stub = name;
     if (++stub_hits()[name] == 1 && !std::getenv("RR_STUB_QUIET")) std::fprintf(stderr, "[rr] stub called: %s\n", name);

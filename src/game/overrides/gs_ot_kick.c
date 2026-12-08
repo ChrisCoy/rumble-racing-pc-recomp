@@ -34,13 +34,15 @@ unsigned long long rr_vif_cmds[128], rr_vif_unpack_qw, rr_gif_tags[4], rr_gif_pr
 /* ---- GS register decode: PACKED GIF data -> per-frame vertex list (rr_gs_verts) ---- */
 unsigned long long rr_gs_packed_regs[16];
 typedef struct { float x, y; uint32_t z; uint8_t r, g, b, a; float s, t, q, u, v; uint8_t prim, kick; uint64_t tex0; } RrGsVert;
-typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } RrGsTriVert;
+typedef struct { float x, y, z, u, v, q; uint8_t r, g, b, a; } RrGsTriVert;
 #define RR_GS_MAX_TRIV (1u << 20)
 uint32_t rr_gs_nverts;
 RrGsTriVert rr_gs_tri_verts[RR_GS_MAX_TRIV]; uint32_t rr_gs_ntriv;
 uint64_t rr_gs_tri_tex0[RR_GS_MAX_TRIV / 3];
 uint64_t rr_gs_tri_scissor[RR_GS_MAX_TRIV / 3];
 uint8_t rr_gs_tri_flags[RR_GS_MAX_TRIV / 3];
+/* GS TEST alpha test per triangle: 0 = off (ATE 0 / ATST ALWAYS), else bit 15 set | AFAIL << 12 | ATST << 8 | AREF */
+uint16_t rr_gs_tri_atest[RR_GS_MAX_TRIV / 3];
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
 static struct {
     uint32_t prim, prmode, prmodecont, nv;
@@ -52,8 +54,9 @@ static struct {
     int dirty;
 } gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, 1};
 static struct {
-    int skip, tme, fst, use_fix, inv_alpha;
+    int skip, tme, fst, use_fix, inv_alpha, flat;
     uint32_t ctxt;
+    uint16_t atest;
     uint8_t flags, fix_a;
     float x_scale, y_scale, ox, oy, inv_tw, inv_th;
     uint64_t tex0, sc_packed;
@@ -86,11 +89,13 @@ static void gs_put_dbuff_draw_env(void) {
         gs_write_reg(0x4E + c, d);
     }
 }
-void gs_swap_buffers(void) { rr_cd_poll(); rr_force_save_tick(); rr_gs_present(); gs_put_dbuff_draw_env(); }
+extern void rr_clock_vsync(void);
+void gs_swap_buffers(void) { rr_cd_poll(); rr_force_save_tick(); rr_gs_present(); rr_clock_vsync(); gs_put_dbuff_draw_env(); }
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 const uint64_t *rr_gs_get_tri_scissor(void) { return rr_gs_tri_scissor; }
 const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }
+const uint16_t *rr_gs_get_tri_atest(void) { return rr_gs_tri_atest; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
 static uint64_t rr_gs_tme0, rr_gs_tme1_z, rr_gs_tme1_nz;
 static void gs_update_cached_state(void) {
@@ -108,6 +113,9 @@ static void gs_update_cached_state(void) {
     gsc.ox = gsx.ofx[ctxt] * (1.0f / 16.0f);
     gsc.oy = gsx.ofy[ctxt] * (1.0f / 16.0f);
     gsc.tme = (eff_prim >> 4) & 1;
+    /* PRIM.IIP=0: flat shading, the whole primitive takes the colour of its last (drawing kick) vertex; sprites
+     * are always flat */
+    gsc.flat = !((eff_prim >> 3) & 1) || (eff_prim & 7u) == 6u;
     gsc.fst = (eff_prim >> 8) & 1;
     gsc.tex0 = gsc.tme ? gsx.tex0[ctxt] : 0ull;
     uint32_t tw = (uint32_t)((gsc.tex0 >> 26) & 0xFu), th = (uint32_t)((gsc.tex0 >> 30) & 0xFu);
@@ -146,6 +154,12 @@ static void gs_update_cached_state(void) {
     uint32_t ztst = (uint32_t)((gsx.test[ctxt] >> 17) & 3u);
     if (zte && ztst >= 2u) flags |= 1u; /* depth_test */
     if (!((gsx.zbuf[ctxt] >> 32) & 1u)) flags |= 2u; /* depth_write */
+    {   /* TEST: ATE bit 0, ATST bits 1-3, AREF bits 4-11, AFAIL bits 12-13 */
+        const uint64_t t = gsx.test[ctxt];
+        const uint32_t ate = (uint32_t)(t & 1u), atst = (uint32_t)((t >> 1) & 7u);
+        const uint32_t aref = (uint32_t)((t >> 4) & 0xFFu), afail = (uint32_t)((t >> 12) & 3u);
+        gsc.atest = (ate && atst != 1u) ? (uint16_t)(0x8000u | (afail << 12) | (atst << 8) | aref) : 0u;
+    }
     gsc.use_fix = 0;
     gsc.fix_a = 0;
     gsc.inv_alpha = 0;
@@ -174,7 +188,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     if (__builtin_expect(gsx.dirty, 0)) gs_update_cached_state();
     if (gsc.skip) return;
-    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha;
+    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha, flat = gsc.flat;
     const uint8_t fix_a = gsc.fix_a;
     const float x_scale = gsc.x_scale, y_scale = gsc.y_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
     const uint64_t tex0 = gsc.tex0;
@@ -201,6 +215,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     rr_gs_tri_tex0[ti] = tex0;
     rr_gs_tri_scissor[ti] = gsc.sc_packed;
     rr_gs_tri_flags[ti] = gsc.flags;
+    rr_gs_tri_atest[ti] = gsc.atest;
     const RrGsVert *vs[3] = {a, b, c};
     RrGsTriVert *out = &rr_gs_tri_verts[rr_gs_ntriv];
     rr_gs_ntriv += 3u;
@@ -210,16 +225,22 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
         o->x = (vs[i]->x - ox) * x_scale; o->y = (vs[i]->y - oy) * y_scale;
         o->z = (float)(vs[i]->z & 0xFFFFFFu) * z_scale - 0.995f;
         if (tme) {
-            if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; }
-            else { float q = vs[i]->q; if (q != 0.0f && q != 1.0f) { float iq = 1.0f / q; o->u = vs[i]->s * iq; o->v = vs[i]->t * iq; } else { o->u = vs[i]->s; o->v = vs[i]->t; } }
+            if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; o->q = 1.0f; }
+            else { o->u = vs[i]->s; o->v = vs[i]->t; o->q = vs[i]->q; }
         } else {
-            o->u = 0.0f; o->v = 0.0f;
+            o->u = 0.0f; o->v = 0.0f; o->q = 1.0f;
         }
-        const uint8_t a = use_fix ? fix_a : gs_col(vs[i]->a);
+        const RrGsVert *cv = flat ? c : vs[i];
+        const uint8_t a = use_fix ? fix_a : gs_col(cv->a);
         if (inv_alpha) {
             o->r = 0; o->g = 0; o->b = 0; o->a = (uint8_t)(255u - a);
+        } else if (tme) {
+            /* TFX MODULATE: Cv = Ct * Cf / 0x80, so 0x80 is 1.0 (the shader multiplies texel * vertex/255) */
+            o->r = gs_col(cv->r); o->g = gs_col(cv->g); o->b = gs_col(cv->b); o->a = a;
         } else {
-            o->r = gs_col(vs[i]->r); o->g = gs_col(vs[i]->g); o->b = gs_col(vs[i]->b); o->a = a;
+            /* TME=0: the GS writes the Gouraud/flat vertex colour as is (0xFF = full); alpha still blends in 0x80
+             * units. Doubling here made every untextured prim 2x too bright (sandbox A/B: sky, floor, trainer box). */
+            o->r = cv->r; o->g = cv->g; o->b = cv->b; o->a = a;
         }
     }
 }
@@ -270,7 +291,7 @@ static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     else if (addr == 1) { gsx.r = d[0]; gsx.g = d[0] >> 8; gsx.b = d[0] >> 16; gsx.a = d[0] >> 24; }
     else if (addr == 0x18 || addr == 0x19) { gsx.ofx[addr - 0x18] = d[0] & 0xFFFF; gsx.ofy[addr - 0x18] = d[1] & 0xFFFF; gsx.dirty = 1; }
     else if (addr == 0x1A) { gsx.prmodecont = d[0] & 1u; gsx.dirty = 1; }
-    else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.prmodecont = 0; gsx.dirty = 1; }
+    else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.dirty = 1; }
     else if (addr == 0x40 || addr == 0x41) { gsx.scissor[addr - 0x40] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
     else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
     else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
@@ -321,7 +342,23 @@ static void gs_packed(uint32_t reg, const uint32_t *d, uint32_t prim_hint) {
     (void)prim_hint;
 }
 
+/* RR_PROFILE breakdown of the kick: VU1 runs (incl. their XGKICK GIF parsing) and GIF parsing alone. */
+static int64_t rr_gs_prof_vu1_ticks, rr_gs_prof_gif_ticks;
+static uint64_t rr_gs_prof_mscal, rr_gs_prof_xgkicks;
+static inline int64_t rr_gs_qpc(void) {
+#ifdef _WIN32
+    LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart;
+#else
+    return 0;
+#endif
+}
+static void gif_parse_body(const uint32_t *p, uint32_t qw);
 static void gif_parse(const uint32_t *p, uint32_t qw) {
+    const int64_t t0 = rr_gs_qpc();
+    gif_parse_body(p, qw);
+    rr_gs_prof_gif_ticks += rr_gs_qpc() - t0;
+}
+static void gif_parse_body(const uint32_t *p, uint32_t qw) {
     while (qw) {
         uint64_t lo = ((const uint64_t *)p)[0];
         uint32_t nloop = lo & 0x7FFF, flg = (lo >> 58) & 3, nreg = (lo >> 60) & 15;
@@ -372,6 +409,20 @@ unsigned long long rr_vu1_starts, rr_vu1_unpack_oob, rr_vu1_unpack_fmt[16], rr_v
 extern void rr_vu1_run(uint32_t pc, int cont);
 extern void rr_vu1_invalidate_micro(void);
 static void gif_parse(const uint32_t *p, uint32_t qw);
+void rr_gs_take_kick_breakdown(double *vu1_ms, double *gif_ms, double *mscal, double *xgkicks) {
+#ifdef _WIN32
+    LARGE_INTEGER fq; QueryPerformanceFrequency(&fq);
+    const double k = 1000.0 / (double)fq.QuadPart;
+#else
+    const double k = 0.0;
+#endif
+    *vu1_ms = (double)rr_gs_prof_vu1_ticks * k; *gif_ms = (double)rr_gs_prof_gif_ticks * k;
+    extern unsigned long long rr_vu1_insns;
+    static unsigned long long last_insns;
+    *mscal = (double)rr_gs_prof_mscal; *xgkicks = (double)(rr_vu1_insns - last_insns);   /* VU1 instruction pairs */
+    last_insns = rr_vu1_insns;
+    rr_gs_prof_vu1_ticks = rr_gs_prof_gif_ticks = 0; rr_gs_prof_mscal = rr_gs_prof_xgkicks = 0;
+}
 /* XGKICK: GIF packet in VU1 data memory, runs until a tag with EOP (bounded by memory end). */
 void rr_gif_xgkick(const uint32_t *p) {
     const uint32_t *end = rr_vu1_data + 4096; const uint32_t *q = p; uint32_t qw = 0;
@@ -383,6 +434,7 @@ void rr_gif_xgkick(const uint32_t *p) {
         if ((lo >> 15) & 1) break;
     }
     if (q > end) { rr_vif_bad++; return; }
+    rr_gs_prof_xgkicks++;
     { static int dbg; if (rr_gs_trace_on() && dbg < 25) { dbg++; uint64_t t0 = ((const uint64_t *)p)[0]; fprintf(stderr, "[xgk] qoff=%u qw=%u nloop=%u nreg=%u v0=%08x %08x %08x %08x", (unsigned)((p - rr_vu1_data) / 4), qw, (unsigned)(t0 & 0x7FFF), (unsigned)((t0 >> 60) & 15), p[4*3+0], p[4*3+1], p[4*3+2], p[4*3+3]); fputc(10, stderr); if (dbg == 2) for (uint32_t k = 0; k < 20; k++) fprintf(stderr, "  xyzf[%u] %08x %08x %08x %08x%c", k, p[(2+2*k)*4], p[(2+2*k)*4+1], p[(2+2*k)*4+2], p[(2+2*k)*4+3], 10); } }
     gif_parse(p, qw);
 }
@@ -398,7 +450,10 @@ static void vu1_start(int cont, uint32_t imm) {
     rr_vu1_itop = vif_itop;
     vif_dbf ^= 1;
     vif_tops = vif_base + (vif_dbf ? vif_offset : 0);
+    const int64_t t0 = rr_gs_qpc();
     rr_vu1_run(imm & 0x7FF, cont);
+    rr_gs_prof_vu1_ticks += rr_gs_qpc() - t0;
+    rr_gs_prof_mscal++;
 }
 
 static void vu1_unpack(uint32_t fmt, uint32_t m_bit, uint32_t cnt, uint32_t imm, const uint32_t *src) {
@@ -535,13 +590,18 @@ void rr_vif_walk(uint32_t tadr) {
 static double rr_gs_kick_ms_accum = 0.0;
 double rr_gs_take_kick_ms(void) { double v = rr_gs_kick_ms_accum; rr_gs_kick_ms_accum = 0.0; return v; }
 
+extern uint32_t rr_cop0_count(void);
+extern void rr_clock_pause(void);
+extern void rr_clock_resume(void);
 void gs_ot_kick(void) {
+    rr_clock_pause(); /* host GS/VU1 emulation time is not EE time (see host_clock.c) */
+    uint32_t cop0_before = rr_cop0_count();
 #ifdef _WIN32
     LARGE_INTEGER t0, t1, fq;
     QueryPerformanceCounter(&t0);
 #endif
     gs_ot_finalize_frame();
-    if (!g_gs_ot) return;
+    if (!g_gs_ot) { rr_clock_resume(); return; }
     rr_gs_kicks++;
     rr_gs_frame_tris = rr_gs_tris; rr_gs_tris_total += rr_gs_tris; rr_gs_tris = 0;
     /* frame's vertex list is complete only after VU1 ran inside the walk below; consumers read it next kick */
@@ -550,6 +610,25 @@ void gs_ot_kick(void) {
     gsx.prmodecont = 0;
     gsx.dirty = 1;
     rr_vif_walk(g_gs_ot->kick_tags + (uint32_t)g_gs_ot->frame * 0x50u);
+    {   /* RR_GS_HASH=1: per-kick FNV-1a of the translated triangle stream (interpreter vs AOT VU1 equivalence runs) */
+        static int hash_on = -1;
+        if (hash_on < 0) hash_on = getenv("RR_GS_HASH") != NULL;
+        if (__builtin_expect(hash_on, 0)) {
+            uint64_t h = 1469598103934665603ull;
+            const uint8_t *b = (const uint8_t *)rr_gs_tri_verts;
+            const size_t nb = (size_t)rr_gs_ntriv * sizeof(rr_gs_tri_verts[0]);
+            for (size_t i = 0; i < nb; i++) { h ^= b[i]; h *= 1099511628211ull; }
+            extern uint32_t rr_vu1_data[4096];
+            uint64_t hv = 1469598103934665603ull;
+            for (int i = 0; i < 4096; i++) { hv ^= rr_vu1_data[i]; hv *= 1099511628211ull; }
+            fprintf(stderr, "[gshash] kick=%llu ntriv=%u tri=%016llx vu1mem=%016llx\n", rr_gs_kicks, rr_gs_ntriv,
+                    (unsigned long long)h, (unsigned long long)hv);
+        }
+    }
+    /* Exclude synchronous host VU1/GS kick time from D_001F4AD0.last_count so perf_frame_end measures EE CPU
+     * time (async DMA on PS2 takes ~0 EE cycles) instead of triggering PS2 >81% emergency object culling. */
+    *(uint32_t *)(uintptr_t)0x001F4AD0u += (rr_cop0_count() - cop0_before);
+    rr_clock_resume();
 #ifdef _WIN32
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&fq);

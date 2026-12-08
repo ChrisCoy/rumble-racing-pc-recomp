@@ -49,6 +49,30 @@ def qpc100() -> int:
     return c.value * 10_000_000 // f.value
 
 
+def car_body_state(read) -> str:
+    """Player-1 phys body (gp+0xBB0 -> +0xEC -> +0x0C): pos +0xD0, vel +0x60, angvel +0x80. Same format as the
+    native RR_CAR_TRACE lines (tests/rr_game.cpp), '' outside a race."""
+    import struct
+
+    def ptr(a):
+        if not 0x00100000 <= a < 0x02000000:
+            return 0
+        raw = read(a, 4)
+        return int.from_bytes(raw, "little") if raw and len(raw) == 4 else 0
+    body = ptr(ptr(ptr(scn.GP + 0xBB0) + 0xEC) + 0x0C)
+    if not 0x00100000 <= body < 0x02000000:
+        return ""
+    raw = read(body + 0x60, 0x80)
+    if not raw or len(raw) != 0x80:
+        return ""
+    v = struct.unpack_from("<3f", raw, 0x00)
+    w = struct.unpack_from("<3f", raw, 0x20)
+    p = struct.unpack_from("<3f", raw, 0x70)
+    dtb = read(scn.GP + 0xBC4, 4)
+    dt = int.from_bytes(dtb, "little", signed=True) if dtb and len(dtb) == 4 else -1
+    return "pos=%.3f,%.3f,%.3f vel=%.3f,%.3f,%.3f ang=%.3f,%.3f,%.3f dt=%d" % (*p, *v, *w, dt)
+
+
 def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) -> int:
     shots = out / "shots"
     shots.mkdir(parents=True, exist_ok=True)
@@ -60,6 +84,7 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
     tr = open(out / "trace.csv", "w", newline="")
     trw = csv.writer(tr)
     trw.writerow(["frame", "line", "screen", "state_af4", "pad"])
+    carf = open(out / "car.log", "w")
     pending: list[tuple[str, int]] = []   # (name, captures left)
     frame, rc, last_pad = 0, 0, None
     t0 = time.time()
@@ -85,6 +110,10 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
             mask = sum(scn.NATIVE_MASK[b] for b in it.buttons(0))
             trw.writerow([frame, it.current_line(), -1 if sp is None else sp, st, f"0x{mask:04X}"])
             tr.flush()
+            car = car_body_state(read)
+            if car:
+                carf.write(f"[car] f={frame} " + car + "\n")
+                carf.flush()
             pad = pad_for(it)
             if pad != last_pad:
                 c.write(drive.MAILBOX, pad)
@@ -110,6 +139,7 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
     finally:
         tl.close()
         tr.close()
+        carf.close()
         try:
             if c.is_paused():
                 c.bp_remove(GS_SWAP)

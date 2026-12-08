@@ -38,12 +38,12 @@ struct Color8 { uint8_t r = 255, g = 255, b = 255, a = 255; };
 
 struct Vertex2D {
     float   x = 0, y = 0, z = 0;
-    float   u = 0, v = 0;
+    float   u = 0, v = 0, q = 1.0f;
     uint8_t r = 255, g = 255, b = 255, a = 255;
 };
 
 enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Multiply };
-enum class AlphaTest : uint8_t { Always, Greater, GreaterEqual, Less, NotEqual };
+enum class AlphaTest : uint8_t { Always, Greater, GreaterEqual, Less, NotEqual, Never, LessEqual, Equal };
 
 // PS2 GS-style fixed state applied by the base shader. GS colour scale: 128 == 1.0, so a PS2
 // vertex colour of 0x80 maps to 1.0 when `color_scale` == 2.0 (stock 0-255 colours are /255).
@@ -52,6 +52,8 @@ struct RenderState {
     float     color_scale = 1.0f;          // 2.0 for PS2-authored vertex colours
     AlphaTest alpha_test  = AlphaTest::Always;
     float     alpha_ref   = 0.0f;          // 0..1
+    bool      alpha_test_invert = false;   // draw_triangles_2d: keep the pixels that FAIL the test (GS AFAIL pass)
+    bool      color_write = true;          // false: depth-only pass (GS AFAIL ZB_ONLY)
     bool      depth_test  = true;
     bool      depth_write = true;
     bool      fog         = false;

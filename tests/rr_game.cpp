@@ -2,7 +2,8 @@
 // Not a test: measures how far the real game gets. On exit, fault or watchdog timeout it prints the last stub hit,
 // the ranked stub hit counts and the main thread's code addresses (resolve with build-32/syms.txt via
 // tools/resolve_addrs.py; the anchor line gives the load base).
-// Usage: rr_game                       (RR_DISC_DIR = extracted disc, absolute; RR_GAME_SECONDS = watchdog, default 20;
+// Usage: rr_game                       (RR_DISC_DIR = extracted disc, absolute; RR_GAME_SECONDS = watchdog in seconds,
+//                                       0 = disabled [default when RR_WINDOW=1], default 20 headless;
 //                                       RR_STUB_QUIET=1 hides the per-stub first-hit lines)
 #include "rr/compat/rr_compat.h"
 #include "rr/engine/flm_demux.hpp"
@@ -12,6 +13,8 @@
 #include "rr/platform/media.h"
 #include "rr/platform/video.h"
 #include "rr_scenario.hpp"
+#include "rr_ctl_server.hpp"
+#include "../src/mods/rr_mods.h"
 
 #include <atomic>
 #include <cstdint>
@@ -19,6 +22,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -30,13 +34,18 @@
 
 extern "C" {
 int game_main(unsigned argc, unsigned argv);
-struct RrGsTriVert { float x, y, z, u, v; uint8_t r, g, b, a; };
+struct RrGsTriVert { float x, y, z, u, v, q; uint8_t r, g, b, a; };
 void rr_gs_set_present_cb(void (*cb)(void));
+void rr_clock_pause(void);
+void rr_clock_resume(void);
 const RrGsTriVert* rr_gs_get_tri_verts(uint32_t* count);
 const uint64_t* rr_gs_get_tri_tex0(void);
 const uint64_t* rr_gs_get_tri_scissor(void);
 const uint8_t* rr_gs_get_tri_flags(void);
+const uint16_t* rr_gs_get_tri_atest(void);
 double rr_gs_take_kick_ms(void);
+void rr_gs_take_kick_breakdown(double* vu1_ms, double* gif_ms, double* mscal, double* xgkicks);
+extern unsigned long long rr_vu1_mpg_blocks;
 uint32_t rr_gs_get_vram_gen(void);
 const uint8_t* rr_gs_get_last_big_image(uint32_t* w, uint32_t* h, uint32_t* gen);
 int rr_gs_decode_tex0(uint64_t tex0, uint32_t* out_w, uint32_t* out_h, uint8_t* out_rgba, uint32_t max_bytes);
@@ -75,6 +84,7 @@ uint64_t g_prof_batches = 0;
 uint64_t g_prof_tex_flushes = 0;
 uint64_t g_prof_tex_uploads = 0;
 double g_prof_game_ms = 0.0;
+double g_prof_worst_frame_ms = 0.0;   // longest present-to-present interval in the current 30-frame window
 double g_prof_present_ms = 0.0;
 std::chrono::steady_clock::time_point g_prof_last_end{};
 bool g_prof_has_last = false;
@@ -128,8 +138,18 @@ void parse_input_script(const char* s) {
         else if (name == "select") mask = 0x0100u;
         else if (name == "l1") mask = 0x0004u;
         else if (name == "r1") mask = 0x0008u;
+        else if (name == "l2") mask = 0x0001u;
+        else if (name == "r2") mask = 0x0002u;
         if (mask) g_input_script.push_back({port, start_f, end_f, mask});
     }
+}
+
+bool is_race_driving_mode() {
+    const uint8_t frontend = *reinterpret_cast<const volatile uint8_t*>(uintptr_t(0x001F21BEu));
+    const uint8_t mode     = *reinterpret_cast<const volatile uint8_t*>(uintptr_t(0x001F21E4u));
+    const int8_t  paused   = *reinterpret_cast<const volatile int8_t*>(uintptr_t(0x001F2145u));
+    const int32_t humans   = *reinterpret_cast<const volatile int32_t*>(uintptr_t(0x001F21D0u));
+    return (frontend == 0u) && (mode == 4u) && (paused < 0) && (humans > 0);
 }
 
 uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
@@ -137,7 +157,9 @@ uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
     analog_out[2] = 0x80; analog_out[3] = 0x80;
     uint32_t ps2 = 0;
     if (g_input && port >= 0 && port < 2) {
-        const auto st = g_input->poll(static_cast<uint32_t>(port));
+        const auto ctx = is_race_driving_mode() ? rr::platform::InputContext::Race
+                                                : rr::platform::InputContext::Menu;
+        const auto st = g_input->poll(static_cast<uint32_t>(port), ctx);
         const uint32_t b = st.buttons;
         if (b & rr::platform::kPadCross)    ps2 |= 0x0040u;
         if (b & rr::platform::kPadTriangle) ps2 |= 0x0010u;
@@ -145,6 +167,8 @@ uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
         if (b & rr::platform::kPadSquare)   ps2 |= 0x0080u;
         if (b & rr::platform::kPadL1)       ps2 |= 0x0004u;
         if (b & rr::platform::kPadR1)       ps2 |= 0x0008u;
+        if (b & rr::platform::kPadL2)       ps2 |= 0x0001u;
+        if (b & rr::platform::kPadR2)       ps2 |= 0x0002u;
         if (b & rr::platform::kPadStart)    ps2 |= 0x0800u;
         if (b & rr::platform::kPadSelect)   ps2 |= 0x0100u;
         if (b & rr::platform::kPadUp)       ps2 |= 0x1000u;
@@ -162,6 +186,8 @@ uint32_t pad_poll_host(int port, uint8_t analog_out[4]) {
         }
     }
     ps2 |= rr_scn::pad_mask(port);
+    ps2 |= rr_ctl::pad_mask(port);          // RR_CTL_PORT client (tools/sandbox): buttons + sticks
+    rr_ctl::pad_analog(port, analog_out);
     return ps2;
 }
 
@@ -192,10 +218,14 @@ rr::platform::TextureHandle get_or_upload_tex(uint64_t tex0) {
     return th;
 }
 
-void gs_present_frame() {
+static void gs_present_frame_impl() {
     if (!g_video || !g_video->is_ready()) return;
     const auto t_start = std::chrono::steady_clock::now();
     if (g_profile && g_prof_has_last) {
+        static auto prev_start = t_start;
+        const double frame_ms = std::chrono::duration<double, std::milli>(t_start - prev_start).count();
+        prev_start = t_start;
+        if (frame_ms > g_prof_worst_frame_ms) g_prof_worst_frame_ms = frame_ms;
         g_prof_game_ms += std::chrono::duration<double, std::milli>(t_start - g_prof_last_end).count();
     }
     uint32_t nverts = 0;
@@ -203,6 +233,7 @@ void gs_present_frame() {
     const uint64_t* tri_tex0 = rr_gs_get_tri_tex0();
     const uint64_t* tri_scissor = rr_gs_get_tri_scissor();
     const uint8_t* tri_flags = rr_gs_get_tri_flags();
+    const uint16_t* tri_atest = rr_gs_get_tri_atest();
     static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
 
     static rr::platform::RenderTargetHandle g_gs_fb[2] = {};
@@ -211,6 +242,15 @@ void gs_present_frame() {
         g_gs_fb[1] = g_video->create_render_target(640, 448);
     }
     const uint32_t ntris = nverts / 3;
+    if (std::getenv("RR_ATEST_STATS") && g_frames_presented.load(std::memory_order_relaxed) % 300 == 299) {
+        std::map<uint32_t, uint32_t> hist;   /* (atest << 8 | flags) -> tris */
+        for (uint32_t k = 0; k < ntris; ++k) hist[(uint32_t(tri_atest[k]) << 8) | tri_flags[k]]++;
+        std::fprintf(stderr, "[atest] f=%llu tris=%u:", static_cast<unsigned long long>(g_frames_presented.load()), ntris);
+        for (const auto& kv : hist)
+            std::fprintf(stderr, " [ate=%u atst=%u aref=0x%02X afail=%u fl=0x%02X]=%u", (kv.first >> 23) & 1u,
+                         (kv.first >> 16) & 7u, (kv.first >> 8) & 0xFFu, (kv.first >> 20) & 3u, kv.first & 0xFFu, kv.second);
+        std::fprintf(stderr, "\n");
+    }
     bool is_fade_only = (ntris > 0);
     for (uint32_t k = 0; k < ntris && is_fade_only; ++k) {
         if (tri_tex0[k] != 0 || !(tri_flags[k] & 16u)) is_fade_only = false;
@@ -254,8 +294,9 @@ void gs_present_frame() {
             const uint64_t t0 = tri_tex0[i];
             const uint64_t sc = tri_scissor[i];
             const uint8_t fl = tri_flags[i];
+            const uint16_t at = tri_atest[i];
             uint32_t j = i + 1;
-            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl && tri_scissor[j] == sc) ++j;
+            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl && tri_scissor[j] == sc && tri_atest[j] == at) ++j;
             rr::platform::TextureHandle th = get_or_upload_tex(t0);
             if (t0 != 0 && th.id == 0) {
                 /* Skip un-uploaded framebuffer/feedback self-blits (e.g. motion-blur TBP0=0x0700). */
@@ -276,8 +317,37 @@ void gs_present_frame() {
                 rs.scissor_w = static_cast<int>((sc >> 32) & 0xFFFFu);
                 rs.scissor_h = static_cast<int>((sc >> 48) & 0xFFFFu);
             }
-            g_video->set_render_state(rs);
-            g_video->draw_triangles_2d(v2d + i * 3, static_cast<size_t>(j - i) * 3, th);
+            const size_t nv = static_cast<size_t>(j - i) * 3;
+            static const bool no_atest = std::getenv("RR_NO_ATEST") != nullptr;   // A/B debugging aid
+            if (at == 0 || no_atest) {
+                g_video->set_render_state(rs);
+                g_video->draw_triangles_2d(v2d + i * 3, nv, th);
+            } else {
+                /* GS alpha test (TEST.ATE): pixels that pass are drawn normally; the ones that fail are dropped
+                 * (AFAIL KEEP), or keep only colour (FB_ONLY / RGB_ONLY) or only depth (ZB_ONLY): one pass per set. */
+                static const rr::platform::AlphaTest kAtst[8] = {
+                    rr::platform::AlphaTest::Never, rr::platform::AlphaTest::Always,
+                    rr::platform::AlphaTest::Less, rr::platform::AlphaTest::LessEqual,
+                    rr::platform::AlphaTest::Equal, rr::platform::AlphaTest::GreaterEqual,
+                    rr::platform::AlphaTest::Greater, rr::platform::AlphaTest::NotEqual};
+                const uint32_t atst = (at >> 8) & 7u, afail = (at >> 12) & 3u;
+                rs.alpha_test = kAtst[atst];
+                rs.alpha_ref = static_cast<float>(at & 0xFFu) / 128.0f;
+                if (atst != 0u) {   /* NEVER: nothing passes */
+                    g_video->set_render_state(rs);
+                    g_video->draw_triangles_2d(v2d + i * 3, nv, th);
+                }
+                if (afail != 0u) {
+                    rr::platform::RenderState rf = rs;
+                    rf.alpha_test_invert = true;
+                    if (afail == 2u) rf.color_write = false;   /* ZB_ONLY */
+                    else rf.depth_write = false;               /* FB_ONLY, RGB_ONLY */
+                    if (rf.color_write || rf.depth_write) {
+                        g_video->set_render_state(rf);
+                        g_video->draw_triangles_2d(v2d + i * 3, nv, th);
+                    }
+                }
+            }
             ++g_prof_batches;
             i = j;
         }
@@ -299,6 +369,7 @@ void gs_present_frame() {
         }
     }
     rr_scn::tick(f, g_video, g_audio ? g_audio->frames_rendered() : 0);
+    rr_ctl::on_present(f, g_video, g_audio ? g_audio->frames_rendered() : 0);
     g_video->end_frame();
     if (rr_scn::active() && rr_scn::finished()) {
         std::fprintf(stderr, "[scenario] finished at frame=%llu exit=%d\n", static_cast<unsigned long long>(f),
@@ -339,6 +410,16 @@ void gs_present_frame() {
                 cz = *reinterpret_cast<const float*>(car + 0x48);
             }
             const double kick_ms = rr_gs_take_kick_ms();
+            double vu1_ms = 0, gif_ms = 0, mscal = 0, xgk = 0;
+            rr_gs_take_kick_breakdown(&vu1_ms, &gif_ms, &mscal, &xgk);
+            static auto last_wall = std::chrono::steady_clock::now();
+            const auto now_wall = std::chrono::steady_clock::now();
+            const double wall_ms = std::chrono::duration<double, std::milli>(now_wall - last_wall).count();
+            last_wall = now_wall;
+            std::fprintf(stderr, "[prof-kick] f=%llu fps=%.1f worst=%.1fms vu1=%.1fms/f (incl gif) gif=%.1fms/f mscal=%.0f/f vu1_pairs=%.0f/f mpg_total=%llu\n",
+                         static_cast<unsigned long long>(f), 30000.0 / wall_ms, g_prof_worst_frame_ms, vu1_ms / 30.0,
+                         gif_ms / 30.0, mscal / 30.0, xgk / 30.0, rr_vu1_mpg_blocks);
+            g_prof_worst_frame_ms = 0.0;
             std::fprintf(stderr, "[prof] f=%llu tris=%u game=%.1fms/f (kick=%.1f) present=%.1fms/f batches=%.0f/f flushes=%llu uploads=%llu | 9e0=%d a55=%d af4=%u bc4=%d bc8=%d 21bc=%d hud=(%x,%u,%u,0x%x) car=(%.1f,%.1f,%.1f)\n",
                          static_cast<unsigned long long>(f), ntris,
                          g_prof_game_ms / 30.0, kick_ms / 30.0, g_prof_present_ms / 30.0,
@@ -400,6 +481,141 @@ void gs_present_frame() {
         std::_Exit(0);
 #endif
     }
+}
+
+/* RR_ORACLE_DUMP=FROM:TO[:FUNC] (debug aid, tools/oracle_lockstep.py): every player-1 call of a hooked physics callback
+ * in frames [FROM, TO] dumps EE RAM before and after the call, so the retail R5900 code can be replayed on the exact
+ * same input. Hooked by swapping the host function pointer stored in game RAM for a wrapper. */
+extern "C" void phys_box_resolve_contacts(float f12, void* a1, uint8_t* a2, uint8_t* a3);
+namespace oracle_dump {
+uint32_t g_from = 0, g_to = 0, g_seq = 0;
+bool g_on = false;
+uint32_t player_body() {
+    const uint32_t car = *reinterpret_cast<const volatile uint32_t*>(uintptr_t(0x001F22A0u));
+    if (car < 0x00100000u || car >= 0x02000000u) return 0;
+    const uint32_t cobj = *reinterpret_cast<const volatile uint32_t*>(uintptr_t(car + 0xECu));
+    if (cobj < 0x00100000u || cobj >= 0x02000000u) return 0;
+    return *reinterpret_cast<const volatile uint32_t*>(uintptr_t(cobj + 0x0Cu));
+}
+void wrap_box_resolve(float f12, void* a1, uint8_t* a2, uint8_t* a3) {
+    const uint64_t f = g_frames_presented.load(std::memory_order_relaxed);
+    const bool dump = g_on && f >= g_from && f <= g_to && uint32_t(uintptr_t(a3)) == player_body();
+    FILE* fp = nullptr;
+    if (dump) {
+        char path[256];
+        std::snprintf(path, sizeof(path), "local/oracle/box_%05llu_%03u.bin", static_cast<unsigned long long>(f), g_seq++);
+        fp = std::fopen(path, "wb");
+        if (fp) {
+            /* v2 header (tools/oracle_lockstep.py): magic, entry, f12..f15, a0..a3, frame, nf, np, ret kind, ret, 0 */
+            uint32_t hdr[16] = {0x3252434Cu, 0x0014F6E0u, 0, 0, 0, 0, uint32_t(uintptr_t(a1)), uint32_t(uintptr_t(a2)),
+                                uint32_t(uintptr_t(a3)), 0, uint32_t(f), 1, 3, 0, 0, 0};
+            std::memcpy(&hdr[2], &f12, 4);
+            std::fwrite(hdr, sizeof(hdr), 1, fp);
+            std::fwrite(reinterpret_cast<const void*>(uintptr_t(0x00100000u)), 1, 0x01F00000u, fp);
+        }
+    }
+    phys_box_resolve_contacts(f12, a1, a2, a3);
+    if (fp) {
+        std::fwrite(reinterpret_cast<const void*>(uintptr_t(0x00100000u)), 1, 0x01F00000u, fp);
+        std::fclose(fp);
+    }
+}
+/* Swap every stored pointer to the real callback for the wrapper (game RAM only; cheap enough once per frame). */
+void install() {
+    const uint32_t real = uint32_t(uintptr_t(reinterpret_cast<void*>(&phys_box_resolve_contacts)));
+    const uint32_t wrap = uint32_t(uintptr_t(reinterpret_cast<void*>(&wrap_box_resolve)));
+    auto* p = reinterpret_cast<volatile uint32_t*>(uintptr_t(0x00100000u));
+    auto* e = reinterpret_cast<volatile uint32_t*>(uintptr_t(0x02000000u));
+    for (; p < e; ++p) if (*p == real) *p = wrap;
+}
+/* RR_ORACLE_REPLAY=in.bin RR_ORACLE_OUT=out.bin: load a v2 dump's "before" RAM (except [skip_lo, skip_hi): the code
+ * region, which holds the x86 trampolines here), call the native function registered for the dump's PS2 entry with
+ * the same arguments (floats first, then integers: the legacy_common.py canonical order), write a v2 dump. */
+extern "C" void* rr_fn_resolve(uint32_t v);
+int replay(const char* in, const char* out) {
+    FILE* fp = std::fopen(in, "rb");
+    if (!fp) { std::fprintf(stderr, "[oracle] cannot open %s\n", in); return 2; }
+    uint32_t hdr[16];
+    std::vector<uint8_t> before(0x01F00000u);
+    if (std::fread(hdr, sizeof(hdr), 1, fp) != 1 || hdr[0] != 0x3252434Cu ||
+        std::fread(before.data(), 1, before.size(), fp) != before.size()) {
+        std::fprintf(stderr, "[oracle] bad dump %s\n", in);
+        std::fclose(fp);
+        return 2;
+    }
+    std::fclose(fp);
+    const uint32_t skip_lo = hdr[15] >> 16 << 12, skip_hi = (hdr[15] & 0xFFFFu) << 12;
+    auto* ram = reinterpret_cast<uint8_t*>(uintptr_t(0x00100000u));
+    for (uint32_t off = 0; off < 0x01F00000u; off += 0x1000u) {
+        const uint32_t a = 0x00100000u + off;
+        if (a >= skip_lo && a < skip_hi) continue;
+        std::memcpy(ram + off, before.data() + off, 0x1000u);
+    }
+    void* fn = rr_fn_resolve(hdr[1]);
+    if (!fn) { std::fprintf(stderr, "[oracle] no native function for %08X\n", hdr[1]); return 2; }
+    uint32_t args[8] = {};
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < hdr[11] && i < 4; ++i) args[n++] = hdr[2 + i];
+    for (uint32_t i = 0; i < hdr[12] && i < 4; ++i) args[n++] = hdr[6 + i];
+    uint32_t ret = 0;
+    if (hdr[13] == 2) {
+        using FnF = float (*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+        const float r = reinterpret_cast<FnF>(fn)(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+        std::memcpy(&ret, &r, 4);
+    } else {
+        using FnI = uint32_t (*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+        ret = reinterpret_cast<FnI>(fn)(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+    }
+    hdr[14] = ret;
+    if (out && (fp = std::fopen(out, "wb")) != nullptr) {
+        std::fwrite(hdr, sizeof(hdr), 1, fp);
+        std::fwrite(before.data(), 1, before.size(), fp);
+        std::fwrite(ram, 1, 0x01F00000u, fp);
+        std::fclose(fp);
+    }
+    std::fprintf(stderr, "[oracle] replayed %08X ret=%08X -> %s\n", hdr[1], ret, out ? out : "(no output)");
+    return 0;
+}
+} // namespace oracle_dump
+
+/* Present (draw + vsync wait) is host-only time: keep it out of the game clock (see host_clock.c). */
+void gs_present_frame() {
+    {
+        static int init = 0;
+        if (!init) {
+            init = 1;
+            if (const char* e = std::getenv("RR_ORACLE_DUMP")) {
+                unsigned a = 0, b = 0;
+                if (std::sscanf(e, "%u:%u", &a, &b) == 2) { oracle_dump::g_from = a; oracle_dump::g_to = b; oracle_dump::g_on = true; }
+                CreateDirectoryA("local\\oracle", nullptr);
+            }
+        }
+        const uint64_t f = g_frames_presented.load(std::memory_order_relaxed);
+        if (oracle_dump::g_on && f + 2 >= oracle_dump::g_from && f <= oracle_dump::g_to) oracle_dump::install();
+    }
+    /* RR_CAR_TRACE=1: per-frame player-1 phys body state (debug aid for collision response). */
+    static int car_trace = -1;
+    if (car_trace < 0) car_trace = std::getenv("RR_CAR_TRACE") ? 1 : 0;
+    if (car_trace) {
+        static uint32_t trace_frame = 0;
+        const uint32_t car = *reinterpret_cast<const volatile uint32_t*>(uintptr_t(0x001F22A0u));
+        const uint32_t cobj = (car >= 0x00100000u && car < 0x02000000u)
+                                  ? *reinterpret_cast<const volatile uint32_t*>(uintptr_t(car + 0xECu)) : 0u;
+        const uint32_t body = (cobj >= 0x00100000u && cobj < 0x02000000u)
+                                  ? *reinterpret_cast<const volatile uint32_t*>(uintptr_t(cobj + 0x0Cu)) : 0u;
+        if (body >= 0x00100000u && body < 0x02000000u) {
+            const float* p = reinterpret_cast<const float*>(uintptr_t(body + 0xD0u));
+            const float* v = reinterpret_cast<const float*>(uintptr_t(body + 0x60u));
+            const float* w = reinterpret_cast<const float*>(uintptr_t(body + 0x80u));
+            const int32_t dt = *reinterpret_cast<const volatile int32_t*>(uintptr_t(0x001F16F0u + 0xBC4u));
+            std::fprintf(stderr, "[car] f=%u pos=%.3f,%.3f,%.3f vel=%.3f,%.3f,%.3f ang=%.3f,%.3f,%.3f dt=%d\n", trace_frame,
+                         p[0], p[1], p[2], v[0], v[1], v[2], w[0], w[1], w[2], dt);
+        }
+        trace_frame++;
+    }
+    rr_clock_pause();
+    gs_present_frame_impl();
+    rr_clock_resume();
 }
 
 #ifdef _WIN32
@@ -539,7 +755,7 @@ static int host_play_flm(const char* ps2_path, int allow_skip) {
             }
             if (allow_skip && g_input) {
                 const auto pad = g_input->poll(0);
-                if (pad.buttons & (rr::platform::kPadCross | rr::platform::kPadStart | rr::platform::kPadCircle)) {
+                if (pad.buttons & (rr::platform::kPadCross | rr::platform::kPadStart | rr::platform::kPadCircle | rr::platform::kPadTriangle)) {
                     skipped = true;
                     break;
                 }
@@ -556,12 +772,12 @@ static int host_play_flm(const char* ps2_path, int allow_skip) {
                 const float vw = static_cast<float>(g_video->width());
                 const float vh = static_cast<float>(g_video->height());
                 const rr::platform::Vertex2D quad[6] = {
-                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 255, 255, 255, 255},
-                    {0.0f, vh,   0.0f, 0.0f, 1.0f, 255, 255, 255, 255},
-                    {vw,   vh,   0.0f, 1.0f, 1.0f, 255, 255, 255, 255},
-                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 255, 255, 255, 255},
-                    {vw,   vh,   0.0f, 1.0f, 1.0f, 255, 255, 255, 255},
-                    {vw,   0.0f, 0.0f, 1.0f, 0.0f, 255, 255, 255, 255},
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 255, 255, 255, 255},
+                    {0.0f, vh,   0.0f, 0.0f, 1.0f, 1.0f, 255, 255, 255, 255},
+                    {vw,   vh,   0.0f, 1.0f, 1.0f, 1.0f, 255, 255, 255, 255},
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 255, 255, 255, 255},
+                    {vw,   vh,   0.0f, 1.0f, 1.0f, 1.0f, 255, 255, 255, 255},
+                    {vw,   0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 255, 255, 255, 255},
                 };
                 g_video->draw_triangles_2d(quad, 6, tex);
             }
@@ -619,18 +835,48 @@ int main() {
     AddVectoredExceptionHandler(1, fault_handler);
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_main_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
     std::fprintf(stderr, "[game] anchor game_main=%p\n", reinterpret_cast<void*>(&game_main));
+    const bool windowed_env = (std::getenv("RR_WINDOW") != nullptr);
     const char* secs_env = std::getenv("RR_GAME_SECONDS");
-    const int secs = secs_env ? std::atoi(secs_env) : 20;
-    std::thread([secs] {
-        std::this_thread::sleep_for(std::chrono::seconds(secs));
-        SuspendThread(g_main_thread);
-        CONTEXT c{};
-        c.ContextFlags = CONTEXT_FULL;
-        GetThreadContext(g_main_thread, &c);
-        std::fprintf(stderr, "[game] WATCHDOG after %d s (hang or still running)\n", secs);
-        dump_all(&c, "watchdog");
-        TerminateProcess(GetCurrentProcess(), 4); // no CRT teardown while the main thread is suspended
-    }).detach();
+    const int secs = secs_env ? std::atoi(secs_env) : (windowed_env ? 0 : 20);
+    if (secs > 0) {
+        std::thread([secs] {
+            std::this_thread::sleep_for(std::chrono::seconds(secs));
+            SuspendThread(g_main_thread);
+            CONTEXT c{};
+            c.ContextFlags = CONTEXT_FULL;
+            GetThreadContext(g_main_thread, &c);
+            std::fprintf(stderr, "[game] WATCHDOG after %d s (hang or still running)\n", secs);
+            dump_all(&c, "watchdog");
+            TerminateProcess(GetCurrentProcess(), 4); // no CRT teardown while the main thread is suspended
+        }).detach();
+    }
+#endif
+#ifdef _WIN32
+    if (const char* sp = std::getenv("RR_SAMPLE_PROF")) {
+        // Poor man's sampling profiler: EIP of the main thread every ~1 ms, histogram rewritten to the file every
+        // 2000 samples (resolve with llvm-symbolizer --obj=rr_game.exe). Optional RR_SAMPLE_PROF_FROM_S delays start.
+        const std::string path = sp;
+        const char* from = std::getenv("RR_SAMPLE_PROF_FROM_S");
+        const int from_s = from ? std::atoi(from) : 0;
+        std::thread([path, from_s] {
+            std::this_thread::sleep_for(std::chrono::seconds(from_s));
+            std::map<uint32_t, uint32_t> hist;
+            for (uint64_t n = 1;; n++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                if (SuspendThread(g_main_thread) == static_cast<DWORD>(-1)) continue;
+                CONTEXT c{};
+                c.ContextFlags = CONTEXT_CONTROL;
+                if (GetThreadContext(g_main_thread, &c)) hist[static_cast<uint32_t>(c.Eip)]++;
+                ResumeThread(g_main_thread);
+                if (n % 2000 == 0) {
+                    if (FILE* f = std::fopen(path.c_str(), "w")) {
+                        for (const auto& [eip, cnt] : hist) std::fprintf(f, "%08x %u\n", eip, cnt);
+                        std::fclose(f);
+                    }
+                }
+            }
+        }).detach();
+    }
 #endif
     rr::platform::Video video;
     rr::platform::Input input;
@@ -650,6 +896,8 @@ int main() {
     parse_input_script(std::getenv("RR_INPUT_SCRIPT"));
     rr_pad_set_poll_cb(pad_poll_host);
     rr_scn::load_from_env();
+    rr_mods_init_from_env();     // RR_MOD=sandbox,ai_driver (src/mods/)
+    rr_ctl::start_from_env();    // RR_CTL_PORT=<port>: control server for tools/sandbox/
     const bool no_video = std::getenv("RR_NO_VIDEO") != nullptr;
     if (!no_video) {
         g_windowed = (std::getenv("RR_WINDOW") != nullptr);
@@ -676,6 +924,7 @@ int main() {
             std::fprintf(stderr, "[gs-present] video init failed; continuing without display\n");
         }
     }
+    if (const char* rp = std::getenv("RR_ORACLE_REPLAY")) return oracle_dump::replay(rp, std::getenv("RR_ORACLE_OUT"));
     std::fprintf(stderr, "[game] calling game_main(0, 0)\n");
     const int rc = game_main(0, 0);
     std::fprintf(stderr, "[game] game_main returned %d\n", rc);

@@ -12,11 +12,16 @@ Per-iteration history lives in `memory/journal.md` (archived checklist log: `mem
   - [x] Real pad driving + 3-2-1-GO countdown + Pause/Quit -> Main Menu lifecycle + 2P Split-Screen (2026-12-06)
   - [x] Audio: 77 real EE `engine/audio/*.c` + host VAG ADPCM SFX, 3D SFX/channels, 8-car engine RPM loops, streaming stereo `VAGM` music & `VAGB` speech via miniaudio (2026-12-06)
   - [x] Real-time performance: 1P SE1 60+ FPS (`13.4-14.8 ms/f`) via SSE2 VU1 + cached GS state + `-O3` hot overrides + `-O2` `RelWithDebInfo` build (2026-12-06)
+  - [x] VU1 microcode AOT translation (`tools/gen_vu1_rec.py`, verified vs interpreter): after the clipper/culling fixes the kick had grown to 20-31 ms/f (30/20 FPS windowed); now VU1 ~2 ms/f, kick ~7 ms/f, windowed 1P race 60 FPS (2026-12-07)
+  - [x] Wall contact physics matches PCSX2 (VU0 vf20..vf27 hand-off) + GS alpha test/AFAIL (2026-12-07)
   - [x] Full race finish -> post-race results screens (`race_on_car_finish` -> in-race Race Results -> `PLAYER STATISTICS` -> `TRACK RECORDS`, 0 faults, icon/glyph rendering fixed) (2026-12-06)
   - [x] Championship / save-game round-trip verification in real loop (`TRACK RECORDS` -> save `BASLUS-20174RUMRAC` 9,540 B + icons -> `RACE SELECTION` -> auto-reload verified) (2026-12-06)
   - [x] `.FLM` MPEG-2 intro movie video + stereo `MGAV` audio (`libmpeg2` behind `rr::platform::Mpeg2Decoder`, 22,050 Hz stereo VAG stream in `audio_iop_host.c`, `mpeg_host.c` + `frontend_play_intro_movies.c`, `EAGAMES.FLM` & `INTRO.FLM` verified in `rr_game.exe`) (2026-12-06)
   - [x] Oracle parity pass (`tools/oracle_parity.py` + `rr_oracle_parity` ctest vs `ps2tr/r5900.py` on retail `SLUS_201.74`: `phys_body_step_velocity` 2 ULP, `track_query_ground` 1 ULP, `cam_chase_eval_matrix` 1 ULP, `car_attach_mesh_update` 0 ULP) (2026-12-06)
   - [x] Parity pipeline native vs PCSX2 (`tools/parity/`: scenarios, video SSIM, audio pitch/dropout/level, timing; `agent_loop --profile parity`, queue `memory/PARITY.md`) (2026-12-06)
+  - [x] Sandbox/trainer + AI-driver mods ported (`src/mods/`, `RR_MOD`) and the decomp's 54-test A/B suite run PCSX2 vs native with per-test audio (`tools/sandbox/run_ab.py`; first run 46 PASS / 6 FAIL / 3 INVALID / 1 ERROR) (2026-12-08)
+  - [x] Sandbox collision tests (walls / car vs car / objects, impact audio windows, SFX request sniffing) — 7/7 telemetry PASS vs PCSX2
+  - [ ] Sandbox A/B clean: `python tools/sandbox/run_ab.py --shots` all PASS + audio ok
   - [ ] Parity queue empty: `python tools/parity/run.py --all` clean
 
 *(M-phases below: earlier native foundation / frozen M3 scaffold pieces.)*

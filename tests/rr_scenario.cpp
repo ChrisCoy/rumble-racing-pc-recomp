@@ -315,9 +315,10 @@ void tick(uint64_t frame, rr::platform::Video* video, uint64_t audio_frames) {
         Addr st; st.base = kGp + 0xAF4u;
         bool ok2 = false;
         const int64_t af4 = read_mem(st, 1, false, &ok2);
-        std::fprintf(g_trace, "%llu,%d,%lld,%lld,0x%04x\n", static_cast<unsigned long long>(frame),
+        const int32_t simdt = *reinterpret_cast<const int32_t*>(static_cast<uintptr_t>(kGp + 0xBC4u));
+        std::fprintf(g_trace, "%llu,%d,%lld,%lld,0x%04x,%d\n", static_cast<unsigned long long>(frame),
                      g_pc < g_steps.size() ? g_steps[g_pc].line : -1, static_cast<long long>(ok ? screen : -1),
-                     static_cast<long long>(ok2 ? af4 : -1), pad_mask(0));
+                     static_cast<long long>(ok2 ? af4 : -1), pad_mask(0), simdt);
         std::fflush(g_trace);
     }
 }
