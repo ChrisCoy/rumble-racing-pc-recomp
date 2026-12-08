@@ -141,6 +141,8 @@ static void gs_update_cached_state(void) {
         uint32_t scay0 = (uint32_t)((sc >> 32) & 0x7FFu);
         uint32_t scay1 = (uint32_t)((sc >> 48) & 0x7FFu);
         if (scay1 > 224u) y_scale = 1.0f;
+        /* pause menu: frame-mode scissor (0x1BF) but field-mode XYOFFSET (centre y=112) and 224-row coordinates; PS2 stretches the field 2x */
+        if (y_scale == 1.0f && !gsc.mask_draw && !gsc.mask_sample && (2048.0f - gsc.oy) < 160.0f) y_scale = 2.0f;
         int sx0 = (int)(scax0 * gsc.x_scale);
         int sx1 = (int)((scax1 + 1u) * gsc.x_scale);
         int sy0 = (int)(scay0 * y_scale);

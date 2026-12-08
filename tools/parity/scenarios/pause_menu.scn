@@ -1,7 +1,6 @@
-#! passes audio
+#! passes video audio
 #! memcard local/parity/memcard
 # Boot -> Main Menu -> 1P SE1 Race -> drive -> Start (pause menu + nav) -> Start (resume + drive).
-# Audio-only for now while display is asleep (PrintWindow lit=0); add `video` pass once display is awake.
 define SCREEN [gp+0x120C]
 define SCREEN_PTR gp+0x120C
 define STATE gp+0xAF4
@@ -31,8 +30,10 @@ mark pause_open
 press start
 until s8 PAUSE >= 0 timeout 120
 wait 90
+shot pause_menu_top
 press down
 wait 45
+shot pause_menu_down
 press down
 wait 45
 press up
