@@ -28,7 +28,11 @@ wait 180
 shot race_cd_240
 mark race_drive
 hold cross
-wait 300
+wait 90
+shot race_drive_090
+wait 90
+shot race_drive_180
+wait 120
 shot race_drive_300
 wait 300
 shot race_drive_600
