@@ -1,9 +1,9 @@
-#! passes audio
+#! passes video audio
 #! memcard local/parity/memcard
 # Boot -> Main Menu -> Settings (400) -> Audio Options (500):
 # Mutes music first so ch1 (SFX), ch5 (Engine), and ch4 (Speech) slider preview
 # sounds are tested in isolation, then raises ch2 music across low/mid/high levels.
-# Audio-only for now while display is asleep (PrintWindow lit=0); add `video` pass once display is awake.
+# Video shots: Audio Options screen at entry, after SFX slider, and after music raised.
 define SCREEN [gp+0x120C]
 define STATE gp+0xAF4
 wait 400
@@ -38,6 +38,7 @@ press up
 wait 15
 press up
 wait 15
+shot audio_opt_enter
 mark sfx_preview
 hold left
 wait 20
@@ -75,7 +76,9 @@ hold right
 wait 40
 release
 mark music_high
-wait 210
+wait 60
+shot audio_opt_music_high
+wait 150
 mark end_audio_opt
 wait 30
 end
