@@ -1,4 +1,5 @@
 // Raylib is only allowed inside src/platform/raylib/ (see docs/MIGRATION_PLAN.md 2.2).
+#include <cstdlib>
 #include "rr/platform/video.h"
 
 #include "raylib.h"
@@ -234,7 +235,8 @@ TextureHandle Video::create_texture_rgba8(uint32_t w, uint32_t h, const uint8_t*
     Image img{const_cast<uint8_t*>(rgba), static_cast<int>(w), static_cast<int>(h), 1,
               PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
     Texture2D t = LoadTextureFromImage(img); // copies to GPU
-    SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); // GS TEX1.MMAG/MMIN=linear (what the game programs; PCSX2 honours it)
+    if (!std::getenv("RR_NO_MIPS")) { GenTextureMipmaps(&t); SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); }
+    else SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); // GS TEX1.MMAG/MMIN=linear (what the game programs; PCSX2 honours it)
     const uint32_t id = impl_->next_id++;
     impl_->textures[id] = t;
     return {id};
