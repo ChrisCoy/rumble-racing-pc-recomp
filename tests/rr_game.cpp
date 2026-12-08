@@ -43,6 +43,7 @@ const uint64_t* rr_gs_get_tri_tex0(void);
 const uint64_t* rr_gs_get_tri_scissor(void);
 const uint8_t* rr_gs_get_tri_flags(void);
 const uint16_t* rr_gs_get_tri_atest(void);
+const uint8_t* rr_gs_get_tri_clamp(void);
 double rr_gs_take_kick_ms(void);
 void rr_gs_take_kick_breakdown(double* vu1_ms, double* gif_ms, double* mscal, double* xgkicks);
 extern unsigned long long rr_vu1_mpg_blocks;
@@ -234,6 +235,7 @@ static void gs_present_frame_impl() {
     const uint64_t* tri_scissor = rr_gs_get_tri_scissor();
     const uint8_t* tri_flags = rr_gs_get_tri_flags();
     const uint16_t* tri_atest = rr_gs_get_tri_atest();
+    const uint8_t* tri_clamp = rr_gs_get_tri_clamp();
     static_assert(sizeof(RrGsTriVert) == sizeof(rr::platform::Vertex2D), "Vertex2D layout mismatch");
 
     static rr::platform::RenderTargetHandle g_gs_fb[2] = {};
@@ -299,7 +301,7 @@ static void gs_present_frame_impl() {
             const uint8_t fl = tri_flags[i];
             const uint16_t at = tri_atest[i];
             uint32_t j = i + 1;
-            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl && tri_scissor[j] == sc && tri_atest[j] == at) ++j;
+            while (j < ntris && tri_tex0[j] == t0 && tri_flags[j] == fl && tri_scissor[j] == sc && tri_atest[j] == at && tri_clamp[j] == tri_clamp[i]) ++j;
             if (fl & 32u) {
                 /* alpha-only silhouette draw (dynamic car shadow): coverage into the offscreen mask RT */
                 g_video->end_render_target();
@@ -334,7 +336,10 @@ static void gs_present_frame_impl() {
             rr::platform::RenderState rs{};
             rs.depth_test = (fl & 1u) != 0;
             rs.depth_write = (fl & 2u) != 0;
-            if (fl & 8u) rs.blend = rr::platform::BlendMode::Additive;
+            rs.tex_clamp_s = (tri_clamp[i] & 1u) != 0;
+            rs.tex_clamp_t = (tri_clamp[i] & 2u) != 0;
+            if (fl & 128u) rs.blend = rr::platform::BlendMode::Subtract;
+            else if (fl & 8u) rs.blend = rr::platform::BlendMode::Additive;
             else if (fl & 4u) rs.blend = rr::platform::BlendMode::Alpha;
             else rs.blend = rr::platform::BlendMode::Opaque;
             if (sc != 0) {

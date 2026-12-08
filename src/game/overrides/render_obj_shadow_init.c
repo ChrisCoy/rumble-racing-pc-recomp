@@ -4,8 +4,8 @@
  *   shadow+0x25B0 = 16 bytes copied from sub+0x40 (lq/sq)
  *   shadow+0x25D0 = *(f32*)(sub+0x60)?? -- asm stores f0 (= sub->scale, lwc1 0x60(v0 base sub+0x40 -> +0x60 of sub)),
  *   shadow+0x25D8 = 0, shadow+0x25D4 = 1.3f * shadow+0x25D0
- *   shadow+0x25C0 = vf9(copy) * vf11.x  (VU0 macro vmulx; vf11 is leftover VU0 state, not modelled -> zeroed)
- * The shadow is only consumed by the (not yet native) shadow renderer. */
+ *   shadow+0x25C0 = vf9(copy of sub+0x40) * vf11.x, vf11 = qmtc2 of $f1 = 1.3f (0x3FA66666) -> xyzw * 1.3f
+ */
 extern void *shadow_obj_alloc(void);
 
 void func_00168170(void *objv)
@@ -22,5 +22,6 @@ void func_00168170(void *objv)
     *(float *)(sh + 0x25D0) = s;
     sh[0x25D8] = 0;
     *(float *)(sh + 0x25D4) = 1.3f * s;
-    for (int i = 0; i < 16; i++) sh[0x25C0 + i] = 0;
+    for (int i = 0; i < 4; i++)   /* 0x001681EC..0x001681FC: vmulx.xyzw vf12, vf9, vf11.x (vf11.x = 1.3f) */
+        ((float *)(sh + 0x25C0))[i] = ((float *)(sh + 0x25B0))[i] * 1.3f;
 }

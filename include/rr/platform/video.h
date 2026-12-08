@@ -42,7 +42,7 @@ struct Vertex2D {
     uint8_t r = 255, g = 255, b = 255, a = 255;
 };
 
-enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Multiply };
+enum class BlendMode : uint8_t { Opaque, Alpha, Additive, Multiply, Subtract /* dst - src (GS ALPHA (0-Cs)*FIX+Cd) */ };
 enum class AlphaTest : uint8_t { Always, Greater, GreaterEqual, Less, NotEqual, Never, LessEqual, Equal };
 
 // PS2 GS-style fixed state applied by the base shader. GS colour scale: 128 == 1.0, so a PS2
@@ -54,6 +54,8 @@ struct RenderState {
     float     alpha_ref   = 0.0f;          // 0..1
     bool      alpha_test_invert = false;   // draw_triangles_2d: keep the pixels that FAIL the test (GS AFAIL pass)
     bool      color_write = true;          // false: depth-only pass (GS AFAIL ZB_ONLY)
+    bool      tex_clamp_s = false;         // draw_triangles_2d: GS CLAMP WMS/WMT (true = clamp, false = repeat)
+    bool      tex_clamp_t = false;
     bool      depth_test  = true;
     bool      depth_write = true;
     bool      fog         = false;

@@ -288,6 +288,8 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
     if (tex.id != 0) {
         if (auto it = impl_->textures.find(tex.id); it != impl_->textures.end()) {
             rl_tex_id = it->second.id;
+            rlTextureParameters(rl_tex_id, RL_TEXTURE_WRAP_S, impl_->rs.tex_clamp_s ? RL_TEXTURE_WRAP_CLAMP : RL_TEXTURE_WRAP_REPEAT);
+            rlTextureParameters(rl_tex_id, RL_TEXTURE_WRAP_T, impl_->rs.tex_clamp_t ? RL_TEXTURE_WRAP_CLAMP : RL_TEXTURE_WRAP_REPEAT);
         } else if (auto rt = impl_->targets.find(tex.id); rt != impl_->targets.end()) {
             rl_tex_id = rt->second.texture.id;
         }
@@ -301,6 +303,7 @@ void Video::draw_triangles_2d(const Vertex2D* verts, size_t vertex_count, Textur
         case BlendMode::Alpha:    rlEnableColorBlend(); BeginBlendMode(BLEND_ALPHA); break;
         case BlendMode::Additive: rlEnableColorBlend(); BeginBlendMode(BLEND_ADDITIVE); break;
         case BlendMode::Multiply: rlEnableColorBlend(); BeginBlendMode(BLEND_MULTIPLIED); break;
+        case BlendMode::Subtract: rlEnableColorBlend(); rlSetBlendFactors(RL_ONE, RL_ONE, RL_FUNC_REVERSE_SUBTRACT); BeginBlendMode(BLEND_CUSTOM); break;
     }
     rlDisableBackfaceCulling();
     if (rs.scissor) BeginScissorMode(rs.scissor_x, rs.scissor_y, rs.scissor_w, rs.scissor_h);
@@ -478,6 +481,7 @@ void Video::draw_mesh(MeshHandle h, TextureHandle tex, const float* offset) {
         case BlendMode::Alpha:    BeginBlendMode(BLEND_ALPHA); break;
         case BlendMode::Additive: BeginBlendMode(BLEND_ADDITIVE); break;
         case BlendMode::Multiply: BeginBlendMode(BLEND_MULTIPLIED); break;
+        case BlendMode::Subtract: rlSetBlendFactors(RL_ONE, RL_ONE, RL_FUNC_REVERSE_SUBTRACT); BeginBlendMode(BLEND_CUSTOM); break;
     }
     Matrix xf{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
     if (offset) { xf.m12 = offset[0]; xf.m13 = offset[1]; xf.m14 = offset[2]; }
@@ -500,6 +504,7 @@ void Video::draw_debug_cube(float angle_rad) {
         case BlendMode::Alpha:    BeginBlendMode(BLEND_ALPHA); break;
         case BlendMode::Additive: BeginBlendMode(BLEND_ADDITIVE); break;
         case BlendMode::Multiply: BeginBlendMode(BLEND_MULTIPLIED); break;
+        case BlendMode::Subtract: rlSetBlendFactors(RL_ONE, RL_ONE, RL_FUNC_REVERSE_SUBTRACT); BeginBlendMode(BLEND_CUSTOM); break;
     }
     BeginShaderMode(impl_->base);
     const int amode = static_cast<int>(rs.alpha_test);

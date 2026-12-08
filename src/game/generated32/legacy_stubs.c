@@ -8,8 +8,6 @@ rr_u64 FlushCache(void) { rr_stub_hit("FlushCache"); return 0; }
 rr_u64 RR_GsSyncPathZero(void) { rr_stub_hit("RR_GsSyncPathZero"); return 0; }
 rr_u64 RemoveDmacHandler(void) { rr_stub_hit("RemoveDmacHandler"); return 0; }
 rr_u64 audio_iop_sif_handler(void) { rr_stub_hit("audio_iop_sif_handler"); return 0; }
-rr_u64 func_001470F0(void) { rr_stub_hit("func_001470F0"); return 0; }
-rr_u64 func_00147140(void) { rr_stub_hit("func_00147140"); return 0; }
 rr_u64 gfx_submit_prim_stream(void) { rr_stub_hit("gfx_submit_prim_stream"); return 0; }
 rr_u64 gs_display_init(void) { rr_stub_hit("gs_display_init"); return 0; }
 rr_u64 gs_display_shutdown(void) { rr_stub_hit("gs_display_shutdown"); return 0; }

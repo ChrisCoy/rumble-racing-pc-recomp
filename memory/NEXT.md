@@ -23,11 +23,18 @@ Progress = how far the real game gets and what it draws/plays. Do NOT extend fro
 - 13/13 ctest, title_attract 24/24, wall_hit 40/40.
 
 ## Next
+-1. **PS2-reference checks for the 2026-12-08 power-up/shadow fixes (native side only verified so far):** record original-PS2 refs
+   (retail in PCSX2 via `tools/parity/run.py`, and/or `SLUS_201.74.modded` via `tools/sandbox/run_ab.py`) and compare:
+   (a) race-intro camera orbit (new scenario: burst every frame from `SCREEN_PTR==0` for ~240 frames) -> car/AI shadows must match
+       after the dyn-shadow mask 1:1 y_scale fix (no flicker on 64/128/256-row LOD switches);
+   (b) prop/breakable projected shadows close-up (sandbox: park next to Zone E pins / eggs) -> subtract blend 0x62 + CLAMP;
+   (c) thrown power-up can visible in flight (Bad Gas/Freeze/Oil) + debuff smoke/ice particles on the hit car;
+   (d) power-up roll distribution from cubes (RNG now seeded from COP0 Count, was constant 0 -> always Bad Gas).
 0. **Sandbox A/B queue** (`local/sandbox/runs/full1/ab_report.md`; rerun `python tools/sandbox/run_ab.py --shots` ≈20 min with PCSX2 + quiet desktop, or `--side native --category X` + `--compare-only`):
    (a) Audio: engine near-silent natively while Trainer pauses sim (`ui_trainer_menu_nav_and_suppress`) -> `audio_iop_host.c` engine voices must hold when `buf+0xA40` stops updating;
    (b) Video: Trainer overlay at half height natively (x ok): 2D field/frame `y_scale` choice in `gs_ot_kick.c` for the mod's `prim_set_viewport`;
    (c) `prop_stunt_time_bonuses` / `prop_destructible_bowling_alley`: 51 actors PS2 vs 53 native;
-   (d) `ai_throw_bad_gas_and_freeze` ai_hit_or_slowed differs;
+   (d) ~~`ai_throw_bad_gas_and_freeze` ai_hit_or_slowed differs~~ FIXED 2026-12-08 (projectile callbacks func_001470F0/00147140 were no-op stubs);
    (e) `prop_golden_easter_eggs` / `ui_proximity_tooltip_render` screenshot MAD slightly over;
    (f) `ui_exit_to_main_menu_and_reenter` native fault (14-car award overflow, see lessons): pace test CROSS taps by frames, or host guard on car-name table index;
    (g) Collision audio (`--category collision`, run `coll_ab3`, telemetry 7/7 PASS, identical sfx requests): crashes 3-5 dB quieter natively, 250 Hz–4 kHz 4-13 dB weaker. Op 0x1A strength*16 -> `audio_iop_host.c` divides by 16, clamps 1.0, x0.20 (one flat level; raw 0 -> 0.5 not silent). Find AUDIO.IRX op-0x1A strength->volume map (Ghidra) + real 0x03/0x1C gains instead of 0.45/0.20/0.12 guesses. Walls send no sfx request on either side: diff is engine sound (mids weaker natively pre-hit).

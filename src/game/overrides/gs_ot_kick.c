@@ -43,6 +43,7 @@ uint64_t rr_gs_tri_scissor[RR_GS_MAX_TRIV / 3];
 uint8_t rr_gs_tri_flags[RR_GS_MAX_TRIV / 3];
 /* GS TEST alpha test per triangle: 0 = off (ATE 0 / ATST ALWAYS), else bit 15 set | AFAIL << 12 | ATST << 8 | AREF */
 uint16_t rr_gs_tri_atest[RR_GS_MAX_TRIV / 3];
+uint8_t rr_gs_tri_clamp[RR_GS_MAX_TRIV / 3];   /* GS CLAMP: bit0 = WMS clamp, bit1 = WMT clamp */
 unsigned long long rr_gs_tris, rr_gs_tris_total, rr_gs_vert_drop, rr_gs_prim_tris[8], rr_gs_tex0_writes, rr_gs_frame_tris;
 static struct {
     uint32_t prim, prmode, prmodecont, nv;
@@ -50,13 +51,14 @@ static struct {
     float s, t, q, u, v;
     uint64_t tex0[2];
     uint32_t ofx[2], ofy[2];
-    uint64_t test[2], zbuf[2], alpha[2], frame[2], scissor[2];
+    uint64_t test[2], zbuf[2], alpha[2], frame[2], scissor[2], clamp[2];
     int dirty;
-} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, 1};
+} gsx = {0, 0, 1, 0, 128, 128, 128, 128, 0, 0, 1, 0, 0, {0, 0}, {0x6C00, 0x6C00}, {0x7200, 0x7200}, {0, 0}, {0, 0}, {0x44, 0x44}, {0, 0}, {0, 0}, {0, 0}, 1};
 static struct {
-    int skip, tme, fst, use_fix, inv_alpha, darken, flat, mask_draw, mask_sample;
+    int skip, tme, fst, use_fix, inv_alpha, darken, subtract, flat, mask_draw, mask_sample;
     uint32_t ctxt;
     uint16_t atest;
+    uint8_t clamp;
     uint8_t flags, fix_a;
     float x_scale, y_scale, ox, oy, inv_tw, inv_th;
     uint64_t tex0, sc_packed;
@@ -96,6 +98,7 @@ const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 const uint64_t *rr_gs_get_tri_scissor(void) { return rr_gs_tri_scissor; }
 const uint8_t *rr_gs_get_tri_flags(void) { return rr_gs_tri_flags; }
 const uint16_t *rr_gs_get_tri_atest(void) { return rr_gs_tri_atest; }
+const uint8_t *rr_gs_get_tri_clamp(void) { return rr_gs_tri_clamp; }
 static uint8_t gs_col(uint8_t c) { return c >= 128 ? 255 : (uint8_t)(c << 1); }
 static uint64_t rr_gs_tme0, rr_gs_tme1_z, rr_gs_tme1_nz;
 static void gs_update_cached_state(void) {
@@ -133,6 +136,12 @@ static void gs_update_cached_state(void) {
     gsc.inv_tw = inv_pow2[tw];
     gsc.inv_th = inv_pow2[th];
     float y_scale = 2.0f;
+    /* The silhouette mask is an offscreen buffer in 1:1 buffer pixels (the sampling quads use v = px/448): never
+     * apply the field 2x stretch to it. dyn_shadow LOD picks a 128- or 256-row region; with the scissor rule below a
+     * 128-row region (scay1 <= 224) was drawn 2x tall, so the car shadow vanished/flickered on LOD switches
+     * (race-intro camera orbit). */
+    const int mask_1to1 = gsc.mask_draw;
+    if (mask_1to1) y_scale = 1.0f;
     uint64_t sc_packed = 0;
     if (gsx.scissor[ctxt] != 0) {
         uint64_t sc = gsx.scissor[ctxt];
@@ -140,7 +149,7 @@ static void gs_update_cached_state(void) {
         uint32_t scax1 = (uint32_t)((sc >> 16) & 0x7FFu);
         uint32_t scay0 = (uint32_t)((sc >> 32) & 0x7FFu);
         uint32_t scay1 = (uint32_t)((sc >> 48) & 0x7FFu);
-        if (scay1 > 224u) y_scale = 1.0f;
+        if (scay1 > 224u || mask_1to1) y_scale = 1.0f;
         /* pause menu: frame-mode scissor (0x1BF) but field-mode XYOFFSET (centre y=112) and 224-row coordinates; PS2 stretches the field 2x */
         if (y_scale == 1.0f && !gsc.mask_draw && !gsc.mask_sample && (2048.0f - gsc.oy) < 160.0f) y_scale = 2.0f;
         int sx0 = (int)(scax0 * gsc.x_scale);
@@ -175,6 +184,7 @@ static void gs_update_cached_state(void) {
     gsc.fix_a = 0;
     gsc.inv_alpha = 0;
     gsc.darken = 0;
+    gsc.subtract = 0;
     if ((eff_prim >> 6) & 1u) {
         flags |= 4u; /* alpha_blend */
         uint32_t a_sel = (uint32_t)(gsx.alpha[ctxt] & 3u);
@@ -191,6 +201,14 @@ static void gs_update_cached_state(void) {
             /* ALPHA = (0 - Cd) * A + Cd = Cd * (1 - A): car blob shadow (0x46). Blend black with alpha A. */
             gsc.darken = 1;
         }
+        static int no_sub = -1;
+        if (no_sub < 0) no_sub = getenv("RR_GS_NO_SUBTRACT") != NULL;   /* A/B debugging aid: old plain-alpha path */
+        if (!no_sub && a_sel == 2u && b_sel == 0u && d_sel == 1u) {
+            /* ALPHA = (0 - Cs) * C + Cd = Cd - Cs * C: projected prop/breakable shadows (shadow_setup_gs_state 0x62,
+             * C = FIX). Drawn as dst - src with src = Cs pre-scaled by C (else it was plain alpha: white squares). */
+            flags |= 128u;
+            gsc.subtract = 1;
+        }
         if (c_sel == 2u) {
             gsc.use_fix = 1;
             gsc.fix_a = gs_col((uint8_t)((gsx.alpha[ctxt] >> 32) & 0xFFu));
@@ -199,6 +217,14 @@ static void gs_update_cached_state(void) {
     if (gsc.mask_draw) flags = 32u; /* opaque white silhouette into the mask RT, no depth */
     if (gsc.mask_sample) flags |= 64u;
     gsc.flags = flags;
+    {   /* CLAMP_1/2: WMS bits 0-1, WMT bits 2-3 (0 REPEAT, 1 CLAMP, 2 REGION_CLAMP, 3 REGION_REPEAT); region modes
+         * approximated by clamp / repeat. Projected blob shadows rely on CLAMP (edge texel = no shadow). */
+        const uint32_t wms = (uint32_t)(gsx.clamp[ctxt] & 3u), wmt = (uint32_t)((gsx.clamp[ctxt] >> 2) & 3u);
+        gsc.clamp = (uint8_t)(((wms == 1u || wms == 2u) ? 1u : 0u) | ((wmt == 1u || wmt == 2u) ? 2u : 0u));
+        static int no_clamp = -1;
+        if (no_clamp < 0) no_clamp = getenv("RR_GS_NO_CLAMP") != NULL;   /* A/B debugging aid: old always-repeat */
+        if (no_clamp) gsc.clamp = 0;
+    }
     gsx.dirty = 0;
 }
 
@@ -206,7 +232,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     if (rr_gs_ntriv + 3 > RR_GS_MAX_TRIV) return;
     if (__builtin_expect(gsx.dirty, 0)) gs_update_cached_state();
     if (gsc.skip) return;
-    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha, darken = gsc.darken, flat = gsc.flat;
+    const int tme = gsc.tme, fst = gsc.fst, use_fix = gsc.use_fix, inv_alpha = gsc.inv_alpha, darken = gsc.darken, subtract = gsc.subtract, flat = gsc.flat;
     const uint8_t fix_a = gsc.fix_a;
     const float x_scale = gsc.x_scale, y_scale = gsc.y_scale, ox = gsc.ox, oy = gsc.oy, inv_tw = gsc.inv_tw, inv_th = gsc.inv_th;
     const uint64_t tex0 = gsc.tex0;
@@ -235,6 +261,7 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
     rr_gs_tri_scissor[ti] = gsc.sc_packed;
     rr_gs_tri_flags[ti] = gsc.flags;
     rr_gs_tri_atest[ti] = gsc.atest;
+    rr_gs_tri_clamp[ti] = gsc.clamp;
     const RrGsVert *vs[3] = {a, b, c};
     RrGsTriVert *out = &rr_gs_tri_verts[rr_gs_ntriv];
     rr_gs_ntriv += 3u;
@@ -268,6 +295,13 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
             o->r = 0; o->g = 0; o->b = 0; o->a = (uint8_t)(255u - a);
         } else if (darken) {
             o->r = 0; o->g = 0; o->b = 0; o->a = a;
+        } else if (subtract) {
+            /* src factor ONE: fold C (FIX or As, 0x80 = 1.0) into the colour; TME=0 colours are not doubled */
+            const uint32_t k = a;
+            o->r = (uint8_t)(((tme ? gs_col(cv->r) : cv->r) * k) / 255u);
+            o->g = (uint8_t)(((tme ? gs_col(cv->g) : cv->g) * k) / 255u);
+            o->b = (uint8_t)(((tme ? gs_col(cv->b) : cv->b) * k) / 255u);
+            o->a = 255;
         } else if (tme) {
             /* TFX MODULATE: Cv = Ct * Cf / 0x80, so 0x80 is 1.0 (the shader multiplies texel * vertex/255) */
             o->r = gs_col(cv->r); o->g = gs_col(cv->g); o->b = gs_col(cv->b); o->a = a;
@@ -327,6 +361,7 @@ static void gs_write_reg(uint32_t addr, const uint32_t *d) { /* A+D semantics */
     else if (addr == 0x1A) { gsx.prmodecont = d[0] & 1u; gsx.dirty = 1; }
     else if (addr == 0x1B) { gsx.prmode = d[0] & 0x7F8u; gsx.dirty = 1; }
     else if (addr == 0x40 || addr == 0x41) { gsx.scissor[addr - 0x40] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
+    else if (addr == 0x08 || addr == 0x09) { gsx.clamp[addr - 0x08] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
     else if (addr == 0x42 || addr == 0x43) { gsx.alpha[addr - 0x42] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
     else if (addr == 0x47 || addr == 0x48) { gsx.test[addr - 0x47] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
     else if (addr == 0x4C || addr == 0x4D) { gsx.frame[addr - 0x4C] = (uint64_t)d[0] | ((uint64_t)d[1] << 32); gsx.dirty = 1; }
