@@ -204,3 +204,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-08 | parity #10 | race_1p: moving-car shadow now matches PS2 (mask-sample quads were affine-interpolated; made perspective-correct via q); ssim drive_180 0.794; ctest 13/13
 2026-12-08 | parity #11 | race_1p mips on/off A/B = noise (no change); added car_select video pass (4 shots, 4/4 ok vs PS2)
 2026-12-08 | parity #12 | pause_menu: added video shots (pause_menu_top/down), found Race Paused dialog drawn at half height (y_scale chosen from scissor ymax); now keyed also on field XYOFFSET -> 2/2 ok; ctest 13/13
+2026-12-08 | parity #13 | stunt_mode: added video pass (3 shots, 3/3 ok vs PS2, ssim 0.83-0.89); no code change
