@@ -247,9 +247,13 @@ static inline void gs_emit_tri(const RrGsVert *a, const RrGsVert *b, const RrGsV
             continue;
         }
         if (mask_sample) {   /* mask RT is screen space (512x448 buffer px -> 640x448 RT (silhouette drawn with y_scale 1)), GL v is flipped */
-            const float pu = fst ? vs[i]->u : vs[i]->s / vs[i]->q * (float)(1u << ((tex0 >> 26) & 0xFu));
-            const float pv = fst ? vs[i]->v : vs[i]->t / vs[i]->q * (float)(1u << ((tex0 >> 30) & 0xFu));
-            o->u = pu * (1.0f / 512.0f); o->v = 1.0f - pv * (1.0f / 448.0f); o->q = 1.0f;
+            if (fst) {
+                o->u = vs[i]->u * (1.0f / 512.0f); o->v = 1.0f - vs[i]->v * (1.0f / 448.0f); o->q = 1.0f;
+            } else {   /* keep perspective: final v = 1 - (t/q)*k  =>  v_in = q - t*k, divided by q in the shader */
+                const float ku = (float)(1u << ((tex0 >> 26) & 0xFu)) * (1.0f / 512.0f);
+                const float kv = (float)(1u << ((tex0 >> 30) & 0xFu)) * (1.0f / 448.0f);
+                o->u = vs[i]->s * ku; o->v = vs[i]->q - vs[i]->t * kv; o->q = vs[i]->q;
+            }
         } else if (tme) {
             if (fst) { o->u = vs[i]->u * inv_tw; o->v = vs[i]->v * inv_th; o->q = 1.0f; }
             else { o->u = vs[i]->s; o->v = vs[i]->t; o->q = vs[i]->q; }

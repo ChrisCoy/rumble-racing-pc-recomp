@@ -57,3 +57,4 @@ Concrete gotchas (layouts, formats, build, oracle). Don't duplicate `docs/`. Ver
 - Dynamic car shadow (`dyn_shadow_*`): silhouette is rendered alpha-only into the frame buffer then sampled as PSMT8H@TBP0 via CLUT; native skips FBMSK==0xFFFFFF prims and has no RT-as-texture, so shadow texture is missing (quads/alpha/cull are correct). Edit ps2-decomp sources need `cmake build-32` reconfigure (legacy_prep copies at configure); python heredoc "\n" in C strings gets mangled, use `%c`,10.
 
 - video_raylib: `rr::platform::RenderState{}` defaults depth_test=true/depth_write=true; any offscreen/aux draw_triangles_2d must clear them or the tris are depth-rejected. Parity ssim on race_1p varies +-0.03 run to run (AI/RNG), judge GS fixes by cmp_video images.
+- GS quads sampling an offscreen RT (shadow mask) must keep Q (u=s*k, v=q-t*k with GL flip) - setting q=1 with per-vertex s/q gives affine warp on oblique ground quads.
