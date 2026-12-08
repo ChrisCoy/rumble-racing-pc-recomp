@@ -205,3 +205,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-08 | parity #11 | race_1p mips on/off A/B = noise (no change); added car_select video pass (4 shots, 4/4 ok vs PS2)
 2026-12-08 | parity #12 | pause_menu: added video shots (pause_menu_top/down), found Race Paused dialog drawn at half height (y_scale chosen from scissor ymax); now keyed also on field XYOFFSET -> 2/2 ok; ctest 13/13
 2026-12-08 | parity #13 | stunt_mode: added video pass (3 shots, 3/3 ok vs PS2, ssim 0.83-0.89); no code change
+2026-12-08 | parity #14 | race_quit_menu: added video pass (quit_confirm, back_in_menu); layout matches PS2, quit_confirm ssim 0.787 from race sky/blur (race_1p #1 causes); no code change
