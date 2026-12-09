@@ -126,4 +126,5 @@ static void rr_pace_60hz(void) {
 static void rr_pace_60hz(void) {}
 #endif
 
-void gs_wait_vsync(void) { rr_pace_60hz(); rr_cd_poll(); }
+extern void rr_clock_wait_vsync(void);
+void gs_wait_vsync(void) { rr_pace_60hz(); rr_clock_wait_vsync(); rr_cd_poll(); }

@@ -7,17 +7,18 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-09: d000 game exact 102k / ulp 21.6k in 294 objects; hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-09 #2: d000 game exact 100.9k / ulp 21.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
 | sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Player car position diverges at race start** (sandbox_heap): first watched write, frame 274 (PS2 numbering),
-   `car_mesh_update_base` <- `car_update_physics_tick` writes x = BF200097 (PS2) vs BF200D7F (native), z C26FFEDF vs
-   C26FFF30 (~2e-4 apart). Writer chain identical, so the input differs earlier: watch the car body position /
-   velocity from the spawn (before `until TICKS >= 5400`) and run `fnoracle.py run ... --fn car_update_physics_tick`
-   (phys_body_integrate agreed on frames 300/301: 16/16 words, same callee tree). Related small float diffs at d000:
-   `D_001ECF90` 0.782667 vs 0.767067, `D_001EEF00` 0.480012 vs 0.479997, `D_001F0F50` 4.51749 vs 4.5325.
+1. **Player car position drifts at float level from the first race step** (sandbox_heap/sandbox_drive): after the
+   clock fix (Settled) step dt/timers match PS2 on every frame (scratch probe `local/memdiff/scn/dt_probe.scn`: per-frame
+   `log` of D_001F22B4/D_001F22B8/car x). Car x: first sample (scn frame 4) -0.624971 (PS2) vs -0.624826, then frames
+   6..14 within 1-2 ulp, then slow drift (1e-5 by frame 40). watchcmp: first carx write frame 274 BF200097 vs
+   BF1FFF03, same writer chain. `D_001F0F50` 4.51749 vs 4.5175 (was 4.5325). Next: log car x/y/z + velocity from the
+   race's first frame (frames 1..4) to see if frame 4's big gap is spawn settle or a one-off; then `fnoracle.py run
+   SCN --fn car_update_physics_tick --frames A:B` on those frames.
 2. **PRNG state differs at d000 despite the pokes** (sandbox_drive): `g_rand_a_index` 5 vs 12, `g_rand_b_index`
    13 vs 10, tables differ -> a different number of `math_rand*` calls between the poke frame and d000. `calls` on
    the rand functions (address from function_map via symbols.ps2_functions()) over those frames, compare callers.
@@ -36,6 +37,9 @@ fixed items move to Settled as one line.
    round to nearest, see rac1-native oracle lessons) before settling.
 
 ## Settled
+- Race step dt (D_001F22B4) 18 vs 20 on the 2nd race frame -> timers/ticks/dump frames off by one frame: native
+  `gs_wait_vsync` did not move the deterministic clock to the vsync (PS2 blocks there; game_run_race_mode does
+  gs_wait_vsync -> timer_start). `rr_clock_wait_vsync()` in host_clock.c, deterministic mode only (2026-12-09).
 - Heap layout: native newlib malloc + PS2 sbrk/EndOfHeap (`ps2_heap_host.c`) -> arena base/size, range table and
   every heap_alloc identical (2026-12-09).
 - Native run-to-run noise (22-35k words per dump): host clock -> `RR_DETERMINISTIC=1` fixed-step COP0 Count (0 words).

@@ -64,3 +64,11 @@ void rr_clock_vsync(void) {
     uint64_t g = game_counts();
     g_adv += (g / P + 1) * P - g;
 }
+
+/* gs_wait_vsync (cdrom_host.c): on the PS2 it blocks until the next vsync, so code after it runs at a fixed phase
+ * of the frame (game_run_race_mode: gs_wait_vsync -> timer_start, which makes the race's 2nd step exactly 20
+ * ticks). The deterministic clock jumps to that boundary too; the host-timed clock already waited in real time
+ * (or runs unpaced) and is left alone so movie/fade loops keep their real-time speed. */
+void rr_clock_wait_vsync(void) {
+    if (deterministic()) rr_clock_vsync();
+}

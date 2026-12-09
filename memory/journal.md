@@ -225,3 +225,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #32 | race_1p re-measured 4/6 (same); d300 diff = AI roster/names + player lateral, not render; next step recorded in PARITY.md Queue #1; no port change
 2026-12-09 | parity #33 | race_1p: PRNG poke moved before race load -> AI roster now matches PS2 (High Roller both); d300/600 still bad from physics/collision divergence (native 115 vs 111 mph); scn change only, no port change
 2026-12-09 | parity #34 | race_1p: new scn `log` directive (PS2 vs native memory diff per frame); car settle already differs ~100 ulp before input, MXCSR RZ experiment ruled out as cause; no port change
+2026-12-09 | memdiff #2 | car-pos item: native gs_wait_vsync skipped the deterministic vsync jump -> race dt 18 vs 20 on frame 2; fixed (rr_clock_wait_vsync), timers/dump frames now match PS2, car drift reduced to float-level (item 1 rewritten)
