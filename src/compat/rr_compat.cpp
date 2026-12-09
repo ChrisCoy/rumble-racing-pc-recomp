@@ -335,6 +335,9 @@ ArenaHeap& heap() {
 
 static void reset_arena_heap() { heap() = ArenaHeap{}; }
 
+#if !RR_IMAGE_ARENA
+// 32-bit image builds link the game's own newlib malloc/free instead (sdk/libc in legacy_sources32.txt +
+// src/game/overrides/ps2_heap_host.c): same block addresses as on the PS2, so RAM dumps compare word for word.
 extern "C" {
 void* rr_arena_malloc(unsigned size) {
     if (!rr::compat::arena_ready() || size == 0) return nullptr;
@@ -371,6 +374,7 @@ void rr_arena_free(void* p) {
     h.free_ranges[start] = size;
 }
 }
+#endif
 
 // ---------------------------------------------------------------------------------------------
 // Function-pointer resolution / encoding
@@ -403,6 +407,12 @@ uint32_t rr_fn_encode(void* fn) {
     t.by_id[id] = fn;
     t.by_host[fn] = id;
     return id;
+}
+
+uint32_t rr_fn_ps2_of(void* fn) {
+    const FnTables& t = fn_tables();
+    auto it = t.by_host.find(fn);
+    return it != t.by_host.end() && it->second < kSyntheticFnBase ? it->second : 0u;
 }
 
 void* rr_fn_resolve(uint32_t v) {

@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""memdiff step 3: verify one native function against the retail R5900 code on the exact same RAM, and compare the
+call trees. Generalises tools/oracle_lockstep.py (which only hooks one physics callback) to any decomp function.
+
+  1. capture: build-32-trace/rr_game.exe (cmake -DRR_LEGACY_TRACE=ON) runs a scenario with RR_ORACLE_FN; every
+     outermost call of the function(s) in the frame window dumps RAM before/after, its arguments and its native
+     callee tree (tests/rr_trace.cpp, sparse LCR3 dumps in local/memdiff/oracle/<run>/).
+  2. check: each dump's "before" RAM + retail code sections go into ps2tr's R5900/VU0 interpreter, the original
+     function runs with the same arguments, and
+       * RAM: every word either side changed is compared (floats with a relative tolerance: EE rounds toward zero)
+       * calls: the original's callee sequence (entries of functions the native build also instruments) vs the
+         native one; the first differing call is where the two implementations part ways.
+
+  fnoracle.py capture SCN --fn NAME[,NAME...] [--frames A:B] [--max N] [--mod sandbox]
+  fnoracle.py check [DUMP_DIR | file.lcr ...] [--show 30]
+  fnoracle.py run SCN --fn NAME ...                 capture + check
+  fnoracle.py calltrace SCN --frames A:B            native call tree per frame (RR_CALLTRACE) -> calltrace.txt
+
+Limits: return values are not captured natively (RAM effects are compared); functions that touch hardware
+(DMA/VIF/GS registers), the IOP or VU1 cannot run in the interpreter; arguments must all be 4-byte (no u64/u128).
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "ps2-decomp"))
+
+import symbols as sy  # noqa: E402
+
+TRACE_EXE = REPO / "build-32-trace" / "rr_game.exe"
+ELF = REPO / "ps2gamefiles" / "extracted" / "SLUS_201.74"
+MAGIC3 = 0x3352434C
+BASE, SIZE, PAGE = 0x00100000, 0x01F00000, 0x1000
+
+
+# ---------------------------------------------------------------------------------------------------- signatures
+def fn_row(name_or_addr: str) -> dict:
+    rows = list(csv.DictReader(open(REPO / "ps2-decomp" / "symbols" / "function_map.csv", newline="")))
+    key = name_or_addr.lower()
+    for r in rows:
+        if key in (r["readable"].lower(), r["original"].lower(), r["address"].lower(), "0x" + r["address"][2:].lower()):
+            return r
+    try:
+        a = int(name_or_addr, 16)
+        for r in rows:
+            if int(r["address"], 16) == a:
+                return r
+    except ValueError:
+        pass
+    raise SystemExit(f"unknown function {name_or_addr}")
+
+
+def signature(row: dict) -> tuple[int, int, str]:
+    """(nf, np, ret kind v/i/f) from the decomp source definition."""
+    from ps2tr.protos import kinds
+    name = row["readable"] or row["original"]
+    path = REPO / "ps2-decomp" / row["path"] if row.get("path") else None
+    if path and path.exists():
+        t = path.read_text(errors="replace")
+        m = re.search(r"([\w\s\*]+?)\b" + re.escape(name) + r"\s*\(([^)]*)\)\s*\{", t)
+        if m:
+            k = kinds(m.group(2)) or []
+            ret = m.group(1).split()[-1] if m.group(1).split() else "void"
+            rk = "v" if ret == "void" and "*" not in m.group(1) else "f" if ret in ("f32", "float") else "i"
+            return k.count("F"), k.count("I"), rk
+    print(f"[fnoracle] no definition found for {name}: assuming 0 floats, 4 ints", flush=True)
+    return 0, 4, "i"
+
+
+# ---------------------------------------------------------------------------------------------------- dumps
+def read_lcr(path: Path):
+    with open(path, "rb") as f:
+        hdr = list(struct.unpack("<16I", f.read(64)))
+        assert hdr[0] == MAGIC3, f"not an LCR3 dump: {path}"
+        before = bytearray(SIZE)
+        n = struct.unpack("<I", f.read(4))[0]
+        for _ in range(n):
+            p = struct.unpack("<I", f.read(4))[0]
+            before[p * PAGE:(p + 1) * PAGE] = f.read(PAGE)
+        after = bytearray(before)
+        n = struct.unpack("<I", f.read(4))[0]
+        for _ in range(n):
+            p = struct.unpack("<I", f.read(4))[0]
+            after[p * PAGE:(p + 1) * PAGE] = f.read(PAGE)
+    return hdr, bytes(before), bytes(after)
+
+
+def native_calls(path: Path) -> list[tuple[int, int]]:
+    """Native callee tree; host-only helpers (no PS2 address) are dropped and depths recomputed over the rest."""
+    out, stack = [], []
+    c = path.with_suffix(".calls")
+    if c.exists():
+        for ln in c.read_text().splitlines():
+            d, a = ln.split()
+            d, a = int(d), int(a, 16)
+            if not a:
+                continue
+            while stack and stack[-1] >= d:
+                stack.pop()
+            out.append((len(stack) + 1, a))
+            stack.append(d)
+    return out
+
+
+def instrumented_set() -> set[int]:
+    """PS2 addresses of functions the native build compiles (and therefore instruments): the registered table minus
+    generated stubs."""
+    gen = REPO / "src" / "game" / "generated32"
+    stubs = set(re.findall(r"rr_u64 (\w+)\(void\)", (gen / "legacy_stubs.c").read_text()))
+    out = set()
+    for a, n in re.findall(r"rr_fn_register_ps2\(0x([0-9A-Fa-f]+)u, \(void \*\)(\w+)\)", (gen / "legacy_fntable.c").read_text()):
+        if n not in stubs:
+            out.add(int(a, 16))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- check
+def interp_run(hdr, before: bytes, elf: bytes, keep: set[int]):
+    import oracle_lockstep as ol
+    m, ram, sp = ol.make_machine(hdr, before, elf)
+    calls: list[tuple[int, int]] = []
+    stack: list[int] = []
+
+    def mk(addr):
+        def hook(mm):
+            cur = mm.r(29) & 0xFFFFFFFF
+            while stack and stack[-1] <= cur:
+                stack.pop()
+            calls.append((len(stack), addr))     # stack[0] = the checked function itself
+            stack.append(cur)
+        return hook
+    root_sp = sp
+    stack.append(root_sp + 1)            # depth 1 = direct children of the checked function
+    for a in keep:
+        if a != hdr[1]:
+            m.hooks[a] = mk(a)
+    m.call(hdr[1], max_insns=50_000_000)
+    return bytes(ram[BASE:BASE + SIZE]), calls, sp
+
+
+def compare_calls(orig: list[tuple[int, int]], nat: list[tuple[int, int]], keep: set[int]) -> str | None:
+    o = [(d, a) for d, a in orig if a in keep]
+    n = [(d, a) for d, a in nat if a in keep]
+    for i, (x, y) in enumerate(zip(o, n)):
+        if x != y:
+            ctx = lambda L: " | ".join(f"{'.' * (d - 1)}{sy.ps2_function_at(a)}" for d, a in L[max(0, i - 3):i + 3])
+            return (f"call #{i}: retail {'.' * (x[0] - 1)}{sy.ps2_function_at(x[1])} vs native "
+                    f"{'.' * (y[0] - 1)}{sy.ps2_function_at(y[1])}\n      retail: {ctx(o)}\n      native: {ctx(n)}")
+    if len(o) != len(n):
+        longer, who = (o, "retail") if len(o) > len(n) else (n, "native")
+        d, a = longer[min(len(o), len(n))]
+        return f"{who} makes {abs(len(o) - len(n))} more call(s), first extra #{min(len(o), len(n))}: {sy.ps2_function_at(a)}"
+    return None
+
+
+def check(paths: list[Path], show: int, tol: float) -> int:
+    import oracle_lockstep as ol
+    elf = ELF.read_bytes()
+    keep = instrumented_set()
+    worst = 0
+    for p in paths:
+        hdr, before, after = read_lcr(p)
+        try:
+            ref, calls, sp = interp_run(hdr, before, elf, keep)
+        except Exception as e:  # noqa: BLE001
+            print(f"== {p.name}: interpreter failed: {e}")
+            worst = max(worst, 2)
+            continue
+        bad = ol.compare(hdr, before, ref, after, elf, tol, show, sp, ref_name="retail", got_name="native")
+        cd = compare_calls(calls, native_calls(p), keep)
+        print(f"   calls: {len([c for c in calls if c[1] in keep])} retail / {len(native_calls(p))} native"
+              + (f" -> DIFFER: {cd}" if cd else " -> same sequence"))
+        worst = max(worst, 1 if (bad or cd) else 0)
+    return worst
+
+
+# ---------------------------------------------------------------------------------------------------- capture
+def run_native(scn: str, env_extra: dict, out: Path, mod: str | None, timeout: float) -> int:
+    if not TRACE_EXE.exists():
+        raise SystemExit(f"{TRACE_EXE} missing: cmake -S . -B build-32-trace -G Ninja "
+                         f"-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-i686-llvm-mingw.cmake -DRR_LEGACY_TRACE=ON && "
+                         f"cmake --build build-32-trace --target rr_game")
+    out.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    hdrs = {}
+    for ln in Path(scn).read_text().splitlines():
+        if ln.startswith("#!"):
+            t = ln[2:].split()
+            if t:
+                hdrs[t[0]] = t[1:]
+    env.update({"RR_DISC_DIR": str(REPO / "ps2gamefiles" / "extracted"),
+                "RR_MC_DIR": str(REPO / hdrs["memcard"][0]) if "memcard" in hdrs else str(REPO / "local" / "memcard_empty"),
+                "RR_STUB_QUIET": "1", "RR_GAME_SECONDS": str(int(timeout)), "RR_NO_AUDIO": "1",
+                "RR_DETERMINISTIC": "1",
+                "RR_SCENARIO": str(Path(scn).resolve()), "RR_PARITY_OUT": str(out / "scn")})
+    mods = mod or (",".join(hdrs["mod"]) if "mod" in hdrs else None)
+    if mods:
+        env["RR_MOD"] = mods
+    env.update(env_extra)
+    with open(out / "stderr.log", "w") as log:
+        rc = subprocess.run([str(TRACE_EXE)], env=env, stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO),
+                            timeout=timeout + 60).returncode
+    print(f"[fnoracle] native trace run rc={rc} -> {out}", flush=True)
+    return rc
+
+
+def cmd_capture(a) -> Path:
+    rows = [fn_row(n) for n in a.fn.split(",")]
+    sigs = [signature(r) for r in rows]
+    out = Path(a.out) if a.out else REPO / "local" / "memdiff" / "oracle" / Path(a.scenario).stem
+    if out.exists() and not a.keep:
+        shutil.rmtree(out)
+    env = {"RR_ORACLE_FN": ",".join(r["address"][2:] for r in rows),
+           "RR_ORACLE_SIG": ",".join(f"{nf}:{np}" for nf, np, _ in sigs),
+           "RR_ORACLE_FRAMES": a.frames, "RR_ORACLE_MAX": str(a.max), "RR_ORACLE_DIR": str(out)}
+    for r, (nf, np, rk) in zip(rows, sigs):
+        print(f"[fnoracle] {r['readable'] or r['original']} @{r['address']} sig {nf}F {np}I ret {rk}", flush=True)
+    run_native(a.scenario, env, out, a.mod, a.timeout)
+    n = len(list(out.glob("*.lcr")))
+    print(f"[fnoracle] {n} call dump(s) in {out}", flush=True)
+    return out
+
+
+def cmd_check(a) -> int:
+    paths: list[Path] = []
+    for x in a.paths or [str(REPO / "local" / "memdiff" / "oracle")]:
+        p = Path(x)
+        paths += sorted(p.rglob("*.lcr")) if p.is_dir() else [p]
+    return check(paths, a.show, a.tol)
+
+
+def cmd_calltrace(a) -> int:
+    out = Path(a.out) if a.out else REPO / "local" / "memdiff" / "calltrace" / Path(a.scenario).stem
+    run_native(a.scenario, {"RR_CALLTRACE": a.frames, "RR_CALLTRACE_OUT": str(out / "calltrace.txt")}, out, a.mod,
+               a.timeout)
+    # symbolised, indented copy
+    src = out / "calltrace.txt"
+    if src.exists():
+        with open(out / "calltrace_named.txt", "w") as f:
+            for ln in src.read_text().splitlines():
+                if ln.startswith("F "):
+                    f.write(f"== frame {ln[2:]}\n")
+                    continue
+                d, ad = ln.split()
+                f.write("  " * (int(d) - 1) + sy.ps2_function_at(int(ad, 16)) + "\n")
+        print(f"[fnoracle] {out / 'calltrace_named.txt'}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("capture", "run", "calltrace"):
+        p = sub.add_parser(name)
+        p.add_argument("scenario")
+        if name != "calltrace":
+            p.add_argument("--fn", required=True)
+            p.add_argument("--max", type=int, default=4)
+            p.add_argument("--keep", action="store_true")
+        p.add_argument("--frames", default="1:999999")
+        p.add_argument("--mod")
+        p.add_argument("--out")
+        p.add_argument("--timeout", type=float, default=300)
+        p.add_argument("--show", type=int, default=30)
+        p.add_argument("--tol", type=float, default=1e-5)
+    p = sub.add_parser("check")
+    p.add_argument("paths", nargs="*")
+    p.add_argument("--show", type=int, default=30)
+    p.add_argument("--tol", type=float, default=1e-5)
+    a = ap.parse_args()
+    if a.cmd == "capture":
+        cmd_capture(a)
+        return 0
+    if a.cmd == "run":
+        out = cmd_capture(a)
+        return check(sorted(out.glob("*.lcr")), a.show, a.tol)
+    if a.cmd == "check":
+        return cmd_check(a)
+    return cmd_calltrace(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

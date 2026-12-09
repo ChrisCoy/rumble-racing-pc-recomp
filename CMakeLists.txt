@@ -354,8 +354,10 @@ if(RR_BUILD_TESTS)
             race_spawn_starting_grid scene_vis_draw_sectors actor_pickup_on_collect   # debug_sandbox (HOOK 0..6)
             ai_update_car_throttle_steer car_actor_init)                               # ai_driver
         set_source_files_properties(${RR_MOD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv;-Wno-int-conversion;-Wno-pointer-to-int-cast;-Wno-int-to-pointer-cast")
-        add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp tests/rr_scenario.cpp tests/rr_ctl_server.cpp
+        add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp tests/rr_scenario.cpp tests/rr_watch.cpp tests/rr_trace.cpp tests/rr_ctl_server.cpp
             ${RR_MOD_SOURCES} $<TARGET_OBJECTS:rr_legacy_support>)
+        # rr_trace.cpp reads the instrumented function's arguments through __builtin_frame_address(1)
+        set_source_files_properties(tests/rr_trace.cpp PROPERTIES COMPILE_OPTIONS "-fno-omit-frame-pointer")
         target_link_libraries(rr_game PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_game PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         foreach(w ${RR_MOD_WRAPS})

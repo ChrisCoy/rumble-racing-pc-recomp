@@ -91,6 +91,8 @@ void* rr_fn_resolve(uint32_t value);
 // Inverse: the 32-bit value to store in legacy memory for a host function (its PS2 address when known, else a
 // synthetic id in 0x7E000000.. registered on the spot). Never assumes the image sits below 4 GB (ASLR is on).
 uint32_t rr_fn_encode(void* fn);
+// Lookup only (registers nothing): the PS2 address of a host function, 0 when it has none (tests/rr_trace.cpp).
+uint32_t rr_fn_ps2_of(void* fn);
 
 // Called by generated stubs of legacy functions that are not ported yet (see tools/gen_link_support.py).
 void rr_stub_hit(const char* name);

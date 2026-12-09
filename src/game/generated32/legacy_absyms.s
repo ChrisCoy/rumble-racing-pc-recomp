@@ -283,6 +283,22 @@
 .set _D_001C0440, 0x001C0440
 .globl _D_001D8730
 .set _D_001D8730, 0x001D8730
+.globl _D_001DC368
+.set _D_001DC368, 0x001DC368
+.globl _D_001DC370
+.set _D_001DC370, 0x001DC370
+.globl _D_001DC770
+.set _D_001DC770, 0x001DC770
+.globl _D_001DC778
+.set _D_001DC778, 0x001DC778
+.globl _D_001DC780
+.set _D_001DC780, 0x001DC780
+.globl _D_001DC788
+.set _D_001DC788, 0x001DC788
+.globl _D_001DC790
+.set _D_001DC790, 0x001DC790
+.globl _D_001DC798
+.set _D_001DC798, 0x001DC798
 .globl _D_001E0420
 .set _D_001E0420, 0x001E0420
 .globl _D_001E12A0
@@ -2011,6 +2027,8 @@
 .set _D_00245C89, 0x00245C89
 .globl _D_00245C98
 .set _D_00245C98, 0x00245C98
+.globl _D_0024AFE0
+.set _D_0024AFE0, 0x0024AFE0
 .globl _D_FFFF83C0
 .set _D_FFFF83C0, 0x001E9AB0
 .globl _D_FFFF84B0
@@ -2155,6 +2173,8 @@
 .set _D_ffffeaa0, 0x001F0190
 .globl _D_fffff908
 .set _D_fffff908, 0x001F0FF8
+.globl __impure_ptr
+.set __impure_ptr, 0x001DC34C
 .globl _g_camera
 .set _g_camera, 0x001F1AA0
 .globl _g_gs_ot

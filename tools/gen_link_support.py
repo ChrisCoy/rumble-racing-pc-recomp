@@ -21,7 +21,7 @@ LIBC = {
     "printf", "fwrite", "abs", "atanf", "fmodf", "fmod", "logf", "malloc", "free", "calloc", "realloc", "sinf", "cosf", "sqrtf",
     "tanf", "atan2f", "acosf", "asinf", "expf", "exp", "powf", "pow", "log", "floorf", "ceilf", "fabsf", "sqrt", "floor", "ceil", "cos", "sin", "_alloca", "fflush", "opendir", "readdir", "closedir", "remove", "rename", "fopen", "fclose", "fread", "fwrite", "fseek", "ftell", "stat", "_mkdir", "_rmdir", "getenv", "__alloca", "__divdi3", "__floatdisf", "__floatdidf", "__floatundisf", "__floatundidf", "__fixsfdi", "__fixdfdi", "__fixunssfdi", "__fixunsdfdi", "__ashldi3", "__lshrdi3", "__ashrdi3", "__moddi3", "__udivdi3", "__umoddi3", "__muldi3", "___chkstk_ms", "__chkstk",
     "__acrt_iob_func", "fopen", "fseek", "ftell", "fread", "fclose", "fprintf", "snprintf", "getenv", "atoi", "strcasecmp", "strchr", "strrchr",
-    "fputc", "fputs", "puts", "putchar", "strtoll",
+    "fputc", "fputs", "puts", "putchar", "strtoll", "strtoul", "strtol", "strtok",
 }
 
 GAME_GP = 0x001F16F0
@@ -56,7 +56,8 @@ for line in text.splitlines():
         defined.add(clean(parts[2]))
         if parts[1] == "T":
             text_defined.add(clean(parts[2]))
-missing = sorted(n for n in undefined - defined - LIBC if not n.startswith("rr_") and not n.startswith("_imp_"))  # rr_* live in rr_compat
+missing = sorted(n for n in undefined - defined - LIBC if not n.startswith("rr_") and not n.startswith("_imp_")
+                 and not n.startswith("__real_"))  # __real_X: the linker's --wrap originals  # rr_* live in rr_compat
 
 # Readable global names (g_heap_arena_base, ...) -> PS2 address, from the decomp's data symbol map.
 readable = {}

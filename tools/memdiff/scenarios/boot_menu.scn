@@ -1,0 +1,16 @@
+#! memcard local/parity/memcard
+# memdiff: boot -> memcard check -> attract -> main menu, RAM dumps along the way (heap, SDK init, frontend).
+wait 1
+dump f0001
+wait 4
+dump f0005
+wait 27
+dump f0032
+wait 168
+dump f0200
+wait 200
+dump f0400
+press cross
+wait 653
+dump f1060
+end

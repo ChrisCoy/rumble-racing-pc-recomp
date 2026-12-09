@@ -1,0 +1,74 @@
+#! mod sandbox
+# memdiff: Debug Sandbox Arena (direct boot, 1 car), PRNG fixed on both sides, then full throttle + steering with
+# RAM dumps every 30 frames. Game state u8 0x1F21E4 (4 = running), frontend u8 0x1F21BE, race ticks s32 0x1F22B8.
+define STATE 0x1F21E4
+define FE 0x1F21BE
+define TICKS 0x1F22B8
+until u8 FE == 0 timeout 3000
+until u8 STATE == 4 timeout 3000
+poke u32 gp+-0x7f88 0x1E9768
+poke u32 gp+-0x1500 20
+poke u32 gp+-0x155c 20
+poke u32 gp+-0x14f0 0x1e3779b1
+poke u32 gp+-0x1550 0x297288ed
+poke u32 gp+-0x14ec 0x3c6ef362
+poke u32 gp+-0x154c 0x2f5e5358
+poke u32 gp+-0x14e8 0x5aa66d13
+poke u32 gp+-0x1548 0x354a1dc3
+poke u32 gp+-0x14e4 0x78dde6c4
+poke u32 gp+-0x1544 0x3b35e82e
+poke u32 gp+-0x14e0 0x17156075
+poke u32 gp+-0x1540 0x4121b299
+poke u32 gp+-0x14dc 0x354cda26
+poke u32 gp+-0x153c 0x470d7d04
+poke u32 gp+-0x14d8 0x538453d7
+poke u32 gp+-0x1538 0x4cf9476f
+poke u32 gp+-0x14d4 0x71bbcd88
+poke u32 gp+-0x1534 0x52e511da
+poke u32 gp+-0x14d0 0xff34739
+poke u32 gp+-0x1530 0x58d0dc45
+poke u32 gp+-0x14cc 0x2e2ac0ea
+poke u32 gp+-0x152c 0x5ebca6b0
+poke u32 gp+-0x14c8 0x4c623a9b
+poke u32 gp+-0x1528 0x64a8711b
+poke u32 gp+-0x14c4 0x6a99b44c
+poke u32 gp+-0x1524 0x6a943b86
+poke u32 gp+-0x14c0 0x8d12dfd
+poke u32 gp+-0x1520 0x708005f1
+poke u32 gp+-0x14bc 0x2708a7ae
+poke u32 gp+-0x151c 0x766bd05c
+poke u32 gp+-0x14b8 0x4540215f
+poke u32 gp+-0x1518 0x7c579ac7
+poke u32 gp+-0x14b4 0x63779b10
+poke u32 gp+-0x1514 0x2436532
+poke u32 gp+-0x14b0 0x1af14c1
+poke u32 gp+-0x1510 0x82f2f9d
+poke u32 gp+-0x14ac 0x1fe68e72
+poke u32 gp+-0x150c 0xe1afa08
+poke u32 gp+-0x14a8 0x3e1e0823
+poke u32 gp+-0x1508 0x1406c473
+poke u32 gp+-0x14a4 0x5c5581d4
+poke u32 gp+-0x1504 0x19f28ede
+until s32 TICKS >= 5400 timeout 3000
+dump d000
+hold cross
+wait 30
+dump d030
+wait 30
+dump d060
+wait 30
+dump d090
+hold cross+left
+wait 30
+dump d120
+wait 30
+dump d150
+hold cross
+wait 30
+dump d180
+wait 60
+dump d240
+wait 60
+dump d300
+release
+end

@@ -35,7 +35,9 @@ def run(scenario: str, out: Path, audio: bool, memcard: str | None, timeout: flo
     env.update(extra_env or {})
     with open(out / "stderr.log", "w") as log:
         try:
-            p = subprocess.run([str(REPO / "build-32" / "rr_game.exe")], env=env, stdout=log, stderr=subprocess.STDOUT,
+            exe = str(REPO / env.get("RR_NATIVE_EXE", "build-32/rr_game.exe"))   # build-32-trace for `calls`
+            (Path(out) / "exe.txt").write_text(exe)
+            p = subprocess.run([exe], env=env, stdout=log, stderr=subprocess.STDOUT,
                                timeout=timeout + 30, cwd=str(REPO))
             rc = p.returncode
         except subprocess.TimeoutExpired:

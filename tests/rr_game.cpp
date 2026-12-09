@@ -32,6 +32,7 @@
 #include <windows.h>
 #endif
 
+namespace rr_trace { void set_frame(uint64_t frame); } // tests/rr_trace.cpp (instrumented builds)
 extern "C" {
 int game_main(unsigned argc, unsigned argv);
 struct RrGsTriVert { float x, y, z, u, v, q; uint8_t r, g, b, a; };
@@ -400,6 +401,7 @@ static void gs_present_frame_impl() {
                          static_cast<unsigned long long>(g_textured_tris_total.load(std::memory_order_relaxed)));
         }
     }
+    rr_trace::set_frame(f);
     rr_scn::tick(f, g_video, g_audio ? g_audio->frames_rendered() : 0);
     rr_ctl::on_present(f, g_video, g_audio ? g_audio->frames_rendered() : 0);
     g_video->end_frame();

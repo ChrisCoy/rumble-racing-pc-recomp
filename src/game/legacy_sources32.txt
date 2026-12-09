@@ -1479,3 +1479,12 @@ engine/platform/memcard/memcard_write.c
 engine/video/mpeg_render_begin.c
 engine/video/mpeg_render_end.c
 engine/video/mpeg_play_movie.c
+sdk/libc/malloc.c
+sdk/libc/libc_free.c
+sdk/libc/_malloc_r.c
+sdk/libc/_free_r.c
+sdk/libc/malloc_extend_top.c
+sdk/libc/_malloc_trim_r.c
+sdk/libc/__malloc_lock.c
+sdk/libc/__malloc_unlock.c
+sdk/libc/_sbrk_r.c

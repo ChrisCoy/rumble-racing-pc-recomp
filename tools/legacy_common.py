@@ -1358,6 +1358,16 @@ def prep(text, mode32=False):
             'void cam_rig_fixed_update(StateData *state) {',
             'void cam_rig_fixed_update(f32 dt, StateData *state) { (void)dt;',
         )
+        # newlib _malloc_trim_r calls libgcc's 64-bit helpers with 32-bit register values (sign-extended on the EE):
+        # the host __udivdi3/__muldi3 take 64-bit stack arguments, so use the exact 32->64 bit equivalents
+        text = text.replace(
+            'extern s32 __muldi3(s32 val, s32 align); /* func_0011DDA0 */',
+            'static inline s32 __muldi3_ee(s32 a, s32 b) { return (s32)((s64)a * (s64)b); }\n#define __muldi3 __muldi3_ee',
+        )
+        text = text.replace(
+            'extern s32 __udivdi3(s32 val, s32 align); /* func_0011DE00 */',
+            'static inline s32 __udivdi3_ee(s32 a, s32 b) { return (s32)((u64)(s64)a / (u64)(s64)b); }\n#define __udivdi3 __udivdi3_ee',
+        )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
         text = _GLOBAL_REG.sub(

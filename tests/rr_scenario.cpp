@@ -1,6 +1,12 @@
 #include "rr_scenario.hpp"
 
 #include "rr/platform/video.h"
+#include "rr_watch.hpp"
+
+namespace rr_trace {   // tests/rr_trace.cpp (call logs need the instrumented build)
+bool log_calls(uint32_t ps2, uint32_t ni, uint32_t nf, const std::string& out);
+void stop_calls();
+}
 
 #include <cstdio>
 #include <cstdlib>
@@ -14,7 +20,7 @@
 namespace rr_scn {
 namespace {
 
-enum class Op { Wait, Until, Poke, Log, Press, Hold, Release, Shot, Burst, Mark, End };
+enum class Op { Wait, Until, Poke, Log, Dump, Watch, Unwatch, Calls, Uncalls, Press, Hold, Release, Shot, Burst, Mark, End };
 enum class Cmp { Eq, Ne, Lt, Gt, Le, Ge };
 
 struct Addr {
@@ -215,6 +221,34 @@ bool parse_file(const char* path) {
             st.name = t[2];
             good = (ty == "u8" || ty == "u16" || ty == "u32") && parse_addr(t[2], &st.addr);
         }
+        else if (op == "dump" && (t.size() == 2 || t.size() == 4)) {
+            // dump NAME [ADDR LEN] : raw RAM snapshot for tools/memdiff (default: all EE RAM above the kernel)
+            st.op = Op::Dump;
+            st.name = t[1];
+            st.addr.base = 0x00100000u;
+            st.n = 0x01F00000u;
+            if (t.size() == 4) good = parse_u32(t[2], &st.addr.base) && num(3, &st.n);
+            good = good && st.n > 0 && valid(st.addr.base, static_cast<uint32_t>(st.n));
+        }
+        else if (op == "watch" && (t.size() == 3 || t.size() == 4)) {
+            // watch NAME ADDR [LEN] : log every write to the word (tests/rr_watch.cpp; PS2 side: write memcheck)
+            st.op = Op::Watch;
+            st.name = t[1];
+            st.width = 4;
+            uint64_t w = 4;
+            good = parse_addr(t[2], &st.addr) && (t.size() == 3 || num(3, &w)) && (w == 1 || w == 2 || w == 4);
+            st.width = static_cast<int>(w);
+        }
+        else if (op == "unwatch" && t.size() == 1) { st.op = Op::Unwatch; }
+        else if (op == "calls" && t.size() >= 2 && t.size() <= 4) {
+            // calls ADDR [NI [NF]] : log every call of the function at PS2 address ADDR (caller + arguments)
+            st.op = Op::Calls;
+            uint64_t ni = 4, nf = 0;
+            good = parse_u32(t[1], &st.addr.base) && (t.size() < 3 || num(2, &ni)) && (t.size() < 4 || num(3, &nf));
+            st.n = ni;
+            st.step = nf;
+        }
+        else if (op == "uncalls" && t.size() == 1) { st.op = Op::Uncalls; }
         else if (op == "press" && t.size() >= 2) {
             st.op = Op::Press; st.n = 6;
             good = parse_buttons(t[1], &st.mask, &st.port) && (t.size() == 2 || num(2, &st.n));
@@ -242,6 +276,25 @@ void timeline(uint64_t frame, const char* ev, const std::string& name, uint64_t 
     std::fprintf(g_timeline, "%llu,%d,%s,%s,%llu\n", static_cast<unsigned long long>(frame), line, ev, name.c_str(),
                  static_cast<unsigned long long>(audio_frames));
     std::fflush(g_timeline);
+}
+
+void save_dump(const Step& st, uint64_t frame, uint64_t audio_frames) {
+    std::error_code ec;
+    std::filesystem::create_directories(g_out + "/dumps", ec);
+    const std::string base = g_out + "/dumps/" + st.name;
+    bool ok = false;
+    if (FILE* f = std::fopen((base + ".bin").c_str(), "wb")) {
+        ok = std::fwrite(reinterpret_cast<const void*>(uintptr_t(st.addr.base)), 1, st.n, f) == st.n;
+        std::fclose(f);
+    }
+    if (FILE* f = std::fopen((base + ".json").c_str(), "w")) {
+        std::fprintf(f, "{\"side\": \"native\", \"frame\": %llu, \"line\": %d, \"base\": %u, \"size\": %llu}\n",
+                     static_cast<unsigned long long>(frame), st.line, st.addr.base, static_cast<unsigned long long>(st.n));
+        std::fclose(f);
+    }
+    char nm[96];
+    std::snprintf(nm, sizeof nm, "%s:%08x:%llx", st.name.c_str(), st.addr.base, static_cast<unsigned long long>(st.n));
+    timeline(frame, ok ? "dump" : "dump_failed", nm, audio_frames, st.line);
 }
 
 void save_shot(rr::platform::Video* video, const std::string& name, uint64_t frame, uint64_t audio_frames, int line) {
@@ -279,6 +332,7 @@ uint32_t pad_mask(int port) { return g_active ? (g_hold[port & 1] | g_press[port
 
 void tick(uint64_t frame, rr::platform::Video* video, uint64_t audio_frames) {
     if (!g_active || g_finished) return;
+    rr_watch::set_frame(frame);
     for (int guard = 0; guard < 256 && g_pc < g_steps.size(); ++guard) {
         Step& st = g_steps[g_pc];
         if (!g_step_started) { g_step_start = frame; g_step_started = true; }
@@ -317,6 +371,26 @@ void tick(uint64_t frame, rr::platform::Video* video, uint64_t audio_frames) {
             timeline(frame, "log", st.name + buf, audio_frames, st.line);
             break;
         }
+        case Op::Dump: save_dump(st, frame, audio_frames); break;
+        case Op::Watch: {
+            uint32_t addr = st.addr.base;
+            if (st.addr.deref) addr = valid(addr, 4) ? *reinterpret_cast<const uint32_t*>(uintptr_t(addr)) + st.addr.off : 0;
+            char nm[96];
+            std::snprintf(nm, sizeof nm, "%s:%08x:%d", st.name.c_str(), addr, st.width);
+            const bool ok = rr_watch::add(st.name, addr, static_cast<uint32_t>(st.width), g_out);
+            timeline(frame, ok ? "watch" : "watch_failed", nm, audio_frames, st.line);
+            break;
+        }
+        case Op::Unwatch: rr_watch::clear(); timeline(frame, "unwatch", "", audio_frames, st.line); break;
+        case Op::Calls: {
+            const bool ok = rr_trace::log_calls(st.addr.base, static_cast<uint32_t>(st.n), static_cast<uint32_t>(st.step), g_out);
+            if (!ok) std::fprintf(stderr, "[scenario] calls %08x: needs the instrumented build (build-32-trace)\n", st.addr.base);
+            char nm[32];
+            std::snprintf(nm, sizeof nm, "%08x", st.addr.base);
+            timeline(frame, ok ? "calls" : "calls_failed", nm, audio_frames, st.line);
+            break;
+        }
+        case Op::Uncalls: rr_trace::stop_calls(); timeline(frame, "uncalls", "", audio_frames, st.line); break;
         case Op::Press:
             g_press[st.port] = st.mask;
             done = frame - g_step_start >= st.n;
@@ -334,6 +408,8 @@ void tick(uint64_t frame, rr::platform::Video* video, uint64_t audio_frames) {
         case Op::Mark: timeline(frame, "mark", st.name, audio_frames, st.line); break;
         case Op::End:
             if (g_burst_left) { done = false; break; }   // let a running burst finish
+            rr_watch::clear();
+            rr_trace::stop_calls();
             timeline(frame, "end", "", audio_frames, st.line);
             g_finished = true;
             break;

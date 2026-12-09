@@ -47,6 +47,7 @@ def _patch_pad_2p(c):
 drive.patch_pad = _patch_pad_2p
 
 GS_SWAP = 0x00122760
+NL = chr(10)
 FRAME_COUNTER = 0x001EF384   # D_001EF384, incremented by gs_swap_buffers
 FPS = 59.94
 
@@ -88,11 +89,134 @@ def car_body_state(read) -> str:
     return "pos=%.3f,%.3f,%.3f vel=%.3f,%.3f,%.3f ang=%.3f,%.3f,%.3f dt=%d" % (*p, *v, *w, dt)
 
 
-def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) -> int:
+def write_dump(out: Path, ev, read) -> None:
+    """`dump` directive: raw RAM [base, base+size) of this frame -> dumps/NAME.bin + NAME.json (tools/memdiff)."""
+    name, base, size = ev.name.rsplit(":", 2)
+    base, size = int(base, 16), int(size, 16)
+    d = out / "dumps"
+    d.mkdir(parents=True, exist_ok=True)
+    t = time.time()
+    data = read(base, size)
+    (d / f"{name}.bin").write_bytes(data)
+    (d / f"{name}.json").write_text(json.dumps({"side": "ps2", "frame": ev.frame, "line": ev.line, "base": base,
+                                                "size": len(data)}))
+    print(f"[ps2] dump {name} @frame {ev.frame}: {len(data) >> 10} KiB in {time.time() - t:.1f} s", flush=True)
+
+
+STORE_OPS = {0x28: 1, 0x29: 2, 0x2B: 4, 0x3F: 8, 0x1F: 16, 0x39: 4, 0x3E: 16, 0x2A: 4, 0x2E: 4, 0x2C: 8, 0x2D: 8}
+
+
+class Watcher:
+    """`watch` directive, PS2 side: PCSX2 write memchecks (set only at a frame stop, while paused). Each memcheck
+    stop logs frame, watch name, address, value, the storing instruction's pc (decoded: a store whose effective
+    address hits the watch, at pc or pc-4) and the caller chain from PCSX2's stack walk -> watch.csv
+    (same columns as tests/rr_watch.cpp; compare with tools/memdiff/watchcmp.py)."""
+
+    def __init__(self, c, out: Path):
+        self.c, self.out, self.w, self.f, self.hits = c, out, [], None, 0
+
+    def add(self, name: str, addr: int, width: int):
+        self.c.call("set_memcheck", cpu="ee", address=f"0x{addr:X}", end=f"0x{addr + width:X}", type="write",
+                    action="break", description=f"memdiff {name}")
+        self.w.append((name, addr, width))
+        if self.f is None:
+            self.f = open(self.out / "watch.csv", "w", newline="")
+            self.f.write("frame,name,addr,value,pc,callers\n")
+
+    def clear(self):
+        for _, addr, width in self.w:
+            try:
+                self.c.call("remove_memcheck", cpu="ee", address=f"0x{addr:X}", end=f"0x{addr + width:X}")
+            except Exception as e:  # noqa: BLE001
+                print(f"[ps2] remove_memcheck {addr:08X}: {e}", flush=True)
+        self.w = []
+        if self.f:
+            self.f.flush()
+
+    def _store_target(self, pc: int, gpr: list[int]):
+        for at in (pc, pc - 4):
+            raw = self.c.read(at, 4)
+            if not raw or len(raw) != 4:
+                continue
+            ins = int.from_bytes(raw, "little")
+            op = ins >> 26
+            if op in STORE_OPS:
+                base = (gpr[(ins >> 21) & 31] if gpr else 0) & 0xFFFFFFFF
+                off = ins & 0xFFFF
+                off -= 0x10000 if off & 0x8000 else 0
+                return at, (base + off) & 0xFFFFFFFF, STORE_OPS[op]
+        return pc, None, 0
+
+    def hit(self, frame: int) -> bool:
+        if not self.w or self.f is None:
+            return False
+        pc = self.c.pc()
+        try:
+            gpr = self.c.regs(0)
+        except Exception:  # noqa: BLE001
+            gpr = []
+        spc, ea, n = self._store_target(pc, gpr)
+        names = [(nm, a, w) for nm, a, w in self.w if ea is not None and ea < a + w and a < ea + n]
+        if not names:      # PCSX2 also stops on stores near the range (block-level checks): not a write to the word
+            self.spurious = getattr(self, "spurious", 0) + 1
+            return True
+        try:
+            frames = self.c.call("get_backtrace", cpu="ee", max_frames=12).get("frames", [])
+        except Exception:  # noqa: BLE001
+            frames = []
+
+        def num(v):
+            return int(v, 16) if isinstance(v, str) else int(v or 0)
+        callers = " ".join(f"{num(f.get('pc')):08X}" for f in frames[1:])
+        for nm, a, w in names:
+            v = int.from_bytes(self.c.read(a, w), "little")
+            self.f.write(f"{frame + 1},{nm},{a:08X},{v:0{w * 2}X},{spc:08X},{callers}\n")
+            self.hits += 1
+        return True
+
+
+class CallLogger:
+    """`calls` directive, PS2 side: a breakpoint at the function entry (set at a frame stop); each hit logs frame,
+    function, caller (ra) and the arguments to calls.csv (same columns as tests/rr_trace.cpp)."""
+
+    def __init__(self, c, out: Path):
+        self.c, self.out, self.fns, self.f = c, out, {}, None
+
+    def add(self, addr: int, ni: int, nf: int):
+        self.c.bp_set(addr, temporary=False)
+        self.fns[addr] = (ni, nf)
+        if self.f is None:
+            self.f = open(self.out / "calls.csv", "w", newline="")
+            self.f.write("frame,fn,caller,args" + NL)
+
+    def clear(self):
+        for a in list(self.fns):
+            try:
+                self.c.bp_remove(a)
+            except Exception as e:  # noqa: BLE001
+                print(f"[ps2] bp_remove {a:08X}: {e}", flush=True)
+        self.fns = {}
+        if self.f:
+            self.f.flush()
+
+    def hit(self, pc: int, frame: int) -> bool:
+        if pc not in self.fns:
+            return False
+        ni, nf = self.fns[pc]
+        g = self.c.regs(0)
+        args = [f"{g[4 + i] & 0xFFFFFFFF:08X}" for i in range(min(ni, 8))]
+        if nf:
+            fr = self.c.regs(2)
+            args += [f"f{fr[12 + i] & 0xFFFFFFFF:08X}" for i in range(nf)]
+        self.f.write(f"{frame + 1},{pc:08X},{(g[31] & 0xFFFFFFFF) - 8:08X}," + " ".join(args) + NL)
+        return True
+
+
+def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, elf: str | None = None) -> int:
     shots = out / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     it = scn.Interp(steps)
-    proc, stop, c = drive.launch(keep_alive=False, on_paused=lambda cc: cc.bp_set(GS_SWAP, temporary=False))
+    proc, stop, c = drive.launch(elf=elf, keep_alive=False, on_paused=lambda cc: cc.bp_set(GS_SWAP, temporary=False))
     tl = open(out / "timeline.csv", "w", newline="")
     tw = csv.writer(tl)
     tw.writerow(["frame", "line", "event", "name", "audio_frames"])
@@ -102,6 +226,8 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
     carf = open(out / "car.log", "w")
     pending: list[tuple[str, int]] = []   # (name, captures left)
     frame, rc, last_pad = 0, 0, None
+    watch = Watcher(c, out)
+    calls = CallLogger(c, out)
     t0 = time.time()
     try:
         while frame < max_frames:
@@ -110,7 +236,9 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
                 rc = 3
                 break
             pc = c.pc()
-            if pc != GS_SWAP:          # doorbell or other stop: just continue
+            if pc != GS_SWAP:          # call bp, memcheck (watch), doorbell or other stop: log, continue
+                if not calls.hit(pc, frame):
+                    watch.hit(frame)
                 c.resume()
                 continue
             frame += 1
@@ -119,6 +247,20 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
                 tw.writerow([ev.frame, ev.line, ev.kind, ev.name, 0])
                 if ev.kind == "shot":
                     pending.append((ev.name, lag))
+                elif ev.kind == "dump":
+                    write_dump(out, ev, read)
+                elif ev.kind == "watch":
+                    nm, addr, width = ev.name.rsplit(":", 2)
+                    watch.add(nm, int(addr, 16), int(width))
+                elif ev.kind == "calls":
+                    fa, ni, nf = ev.name.split(":")
+                    calls.add(int(fa, 16), int(ni), int(nf))
+                elif ev.kind == "uncalls":
+                    calls.clear()
+                elif ev.kind in ("unwatch", "end"):
+                    watch.clear()
+                    if ev.kind == "end":
+                        calls.clear()
             tl.flush()
             sp = scn.read_value(read, scn.parse_addr("[gp+0x120C]", {}), 2, True)
             st = scn.read_value(read, scn.parse_addr("gp+0xAF4", {}), 1, False)
@@ -248,12 +390,13 @@ def main() -> int:
     ap.add_argument("--max-frames", type=int, default=20000)
     ap.add_argument("--max-seconds", type=float, default=300)
     ap.add_argument("--lag", type=int, default=3, help="captures per shot (stops N..N+lag-1)")
+    ap.add_argument("--elf", help="ELF to boot instead of config.toml [inputs].elf (e.g. the sandbox-modded one)")
     a = ap.parse_args()
     steps = scn.load(a.scenario)
     out = Path(a.out)
     if a.audio:
         return audio_pass(steps, out, a.max_seconds)
-    return video_pass(steps, out, a.max_frames, a.lag)
+    return video_pass(steps, out, a.max_frames, a.lag, elf=a.elf)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@
  * emulation time is excluded from the game clock via rr_clock_pause/resume. */
 #include <windows.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 static LARGE_INTEGER g_f, g_t0, g_pause_at;
 static uint64_t g_skip;     /* excluded QPC ticks */
@@ -28,8 +29,24 @@ void rr_clock_resume(void) {
     if (--g_paused == 0) { QueryPerformanceCounter(&n); g_skip += (uint64_t)(n.QuadPart - g_pause_at.QuadPart); }
 }
 
+/* RR_DETERMINISTIC=1 (memdiff / parity test runs): the game clock no longer reads the host. It advances by a fixed
+ * step per read and jumps to the next vsync boundary at every gs_swap_buffers, like the PS2 in the stepped PCSX2
+ * pass, so two native runs of the same scenario produce the same RAM (sim dt, PRNG seeds from Count, perf counters). */
+static int g_det = -1;
+static uint64_t g_det_counts;
+#define RR_DET_STEP 1024ull /* counts per Count read: < 4800 reads per frame stay inside one vsync */
+
+static int deterministic(void) {
+    if (g_det < 0) {
+        const char *e = getenv("RR_DETERMINISTIC");
+        g_det = e && e[0] == '1';
+    }
+    return g_det;
+}
+
 static uint64_t game_counts(void) {
     LARGE_INTEGER n;
+    if (deterministic()) return g_det_counts += RR_DET_STEP;
     init_once();
     QueryPerformanceCounter(&n);
     if (g_paused) n = g_pause_at;
@@ -43,6 +60,7 @@ uint32_t rr_cop0_count(void) { return (uint32_t)game_counts(); }
  * sim step is the PS2's vsync-locked 20 ticks (40 if the EE work overran a frame) regardless of host speed. */
 void rr_clock_vsync(void) {
     const uint64_t P = 4920120ull; /* 294.912 MHz / 59.94 Hz */
+    if (deterministic()) { g_det_counts = (g_det_counts / P + 1) * P; return; }
     uint64_t g = game_counts();
     g_adv += (g / P + 1) * P - g;
 }

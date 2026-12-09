@@ -37,7 +37,6 @@ rr_u64 Deci2Call(void) { rr_stub_hit("Deci2Call"); return 0; }
 rr_u64 DeleteSema(void) { rr_stub_hit("DeleteSema"); return 0; }
 rr_u64 DisableIntc(void) { rr_stub_hit("DisableIntc"); return 0; }
 rr_u64 EnableIntc(void) { rr_stub_hit("EnableIntc"); return 0; }
-rr_u64 EndOfHeap(void) { rr_stub_hit("EndOfHeap"); return 0; }
 rr_u64 ExitDeleteThread(void) { rr_stub_hit("ExitDeleteThread"); return 0; }
 rr_u64 GetThreadId(void) { rr_stub_hit("GetThreadId"); return 0; }
 rr_u64 GsGetIMR(void) { rr_stub_hit("GsGetIMR"); return 0; }
@@ -292,7 +291,6 @@ rr_u64 pad_stop_vibration(void) { rr_stub_hit("pad_stop_vibration"); return 0; }
 rr_u64 printfloat(void) { rr_stub_hit("printfloat"); return 0; }
 rr_u64 putnum(void) { rr_stub_hit("putnum"); return 0; }
 rr_u64 read(void) { rr_stub_hit("read"); return 0; }
-rr_u64 sbrk(void) { rr_stub_hit("sbrk"); return 0; }
 rr_u64 sceCdApplyNCmd(void) { rr_stub_hit("sceCdApplyNCmd"); return 0; }
 rr_u64 sceCdBreak(void) { rr_stub_hit("sceCdBreak"); return 0; }
 rr_u64 sceCdCallback(void) { rr_stub_hit("sceCdCallback"); return 0; }

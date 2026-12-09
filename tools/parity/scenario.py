@@ -5,6 +5,13 @@ One tick per gs_swap_buffers. Commands (one per line, '#' comments):
   wait N                    N frames
   until TYPE ADDR OP VALUE [timeout N]   TYPE u8/s8/u16/s16/u32/s32, OP == != < > <= >=, default timeout 3600
   log TYPE ADDR             record hex value of memory in the timeline (event 'log', name ADDR=hex) for PS2/native state diffing
+  dump NAME [ADDR LEN]      raw EE RAM snapshot of this frame (default 0x00100000 0x01F00000) -> dumps/NAME.bin, for
+                            tools/memdiff (both sides dump at the same gs_swap_buffers tick)
+  watch NAME ADDR [LEN]     log every write to [ADDR, ADDR+LEN) (LEN 1/2/4, default 4; ADDR resolved now) to watch.csv:
+                            frame, writer pc + callers, value (tools/memdiff/watchcmp.py); max 4 on the native side
+  unwatch                   drop all watches
+  calls ADDR [NI [NF]]      log every call of the function at PS2 address ADDR: caller + NI int args (a0..) + NF
+                            float args (f12..) -> calls.csv (native side needs build-32-trace); uncalls = stop
   poke TYPE ADDR VALUE      write VALUE (u8/u16/u32 little-endian) to memory this frame (non-blocking; e.g. force a race finish)
   press BUTTONS [N]         hold BUTTONS for N frames (default 6), then release them
   hold BUTTONS / release [p2]
@@ -20,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 GP = 0x001F16F0
+DUMP_BASE, DUMP_SIZE = 0x00100000, 0x01F00000   # default `dump` range: all EE RAM above the kernel
 BUTTONS = ("up", "right", "down", "left", "cross", "triangle", "circle", "square",
            "start", "select", "l1", "r1", "l2", "r2")
 # native PadReadBuf mask (tests/rr_game.cpp) and drive.py BTN names
@@ -124,6 +132,23 @@ def parse(text: str) -> list[Step]:
                 if ty not in ("u8", "u16", "u32"):
                     raise ScenarioError("bad log type")
                 st = Step("log", ln, width={"8": 1, "16": 2, "32": 4}[ty[1:]], addr=parse_addr(t[2], defs), name=t[2])
+            elif op == "dump" and len(t) in (2, 4):
+                base, size = (DUMP_BASE, DUMP_SIZE) if len(t) == 2 else (_num(t[2]), _num(t[3]))
+                if not (0x00100000 <= base and size > 0 and base + size <= 0x02000000):
+                    raise ScenarioError("bad dump range")
+                st = Step("dump", ln, name=t[1], addr=Addr(base), n=size)
+            elif op == "watch" and len(t) in (3, 4):
+                w = _num(t[3]) if len(t) == 4 else 4
+                if w not in (1, 2, 4):
+                    raise ScenarioError("bad watch length")
+                st = Step("watch", ln, name=t[1], addr=parse_addr(t[2], defs), width=w)
+            elif op == "unwatch" and len(t) == 1:
+                st = Step("unwatch", ln)
+            elif op == "calls" and 2 <= len(t) <= 4:
+                st = Step("calls", ln, addr=Addr(_num(t[1])), n=_num(t[2]) if len(t) > 2 else 4,
+                          step=_num(t[3]) if len(t) > 3 else 0)
+            elif op == "uncalls" and len(t) == 1:
+                st = Step("uncalls", ln)
             elif op == "press" and len(t) in (2, 3):
                 b, p = parse_buttons(t[1])
                 st = Step("press", ln, n=_num(t[2]) if len(t) == 3 else 6, buttons=b, port=p)
@@ -255,6 +280,20 @@ class Interp:
                 ev.append(Event(frame, st.line, "log", f"{st.name}=" + ("NA" if v is None else f"{v:0{st.width * 2}x}")))
             elif st.op == "shot":
                 ev.append(Event(frame, st.line, "shot", st.name))
+            elif st.op == "watch":
+                addr = st.addr.base
+                if st.addr.deref:
+                    raw = read(addr, 4)
+                    addr = (int.from_bytes(raw, "little") + st.addr.off) if raw and len(raw) == 4 else 0
+                ev.append(Event(frame, st.line, "watch", f"{st.name}:{addr:08x}:{st.width}"))
+            elif st.op == "unwatch":
+                ev.append(Event(frame, st.line, "unwatch"))
+            elif st.op == "calls":
+                ev.append(Event(frame, st.line, "calls", f"{st.addr.base:08x}:{st.n}:{st.step}"))
+            elif st.op == "uncalls":
+                ev.append(Event(frame, st.line, "uncalls"))
+            elif st.op == "dump":
+                ev.append(Event(frame, st.line, "dump", f"{st.name}:{st.addr.base:08x}:{st.n:x}"))
             elif st.op == "burst":
                 self.burst_left, self.burst_idx, self.burst_next = st.n, 0, frame
                 self.burst_step, self.burst_name, self.burst_line = st.step, st.name, st.line
