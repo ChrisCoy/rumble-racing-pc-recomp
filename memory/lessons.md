@@ -51,3 +51,4 @@ Concrete gotchas only; see `docs/` for the rest. Verbatim pre-compaction text: `
 - parity audio: PS2 capture is wall-clock, so disc reloads (race restart) show as ~8 s of silence and delayed sounds with identical frame counts; compare frames/video first, and name such marks `stall_*` (ignored by compare_audio).
 
 - Parity PS2 side: `p2:` buttons work since #19 (ps2_run.py overrides drive.PAD_STUB to read mailbox+0x40 for port 1); PCSX2.ini `[Pad2] Type` must be DualShock2 or the game rejects '2 Players' (stays on screen 100). Main-menu background car and intro-orbit phase are nondeterministic: do not shoot them.
+- parity: if `ps2_run.py --audio` shows `exit loop ... frame 25` and a 2.6 s WAV, the PS2 free-run/loopback is broken in the environment (reproduces on old scenarios) - do not blame the new scenario; add `#! passes video` only.

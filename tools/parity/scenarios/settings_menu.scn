@@ -1,0 +1,43 @@
+#! passes video
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> Settings (400): browse the Settings list, enter the
+# 2nd and 3rd sub-screens (video/controller style pages) and back out.
+define SCREEN [gp+0x120C]
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press down
+wait 15
+press down
+wait 15
+press down
+wait 15
+press down
+wait 15
+press down
+wait 15
+press cross
+until s16 SCREEN == 400 timeout 600
+wait 60
+mark settings_enter
+shot settings_top
+press down
+wait 40
+shot settings_down1
+press cross
+wait 90
+shot settings_sub2
+press triangle
+wait 60
+press down
+wait 30
+press cross
+wait 90
+shot settings_sub3
+press triangle
+wait 60
+mark settings_end
+wait 60
+end
