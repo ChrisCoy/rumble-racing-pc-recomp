@@ -115,7 +115,7 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240) 
                 continue
             frame += 1
             read = c.read
-            for ev in it.tick(frame, read):
+            for ev in it.tick(frame, read, c.write):
                 tw.writerow([ev.frame, ev.line, ev.kind, ev.name, 0])
                 if ev.kind == "shot":
                     pending.append((ev.name, lag))
@@ -205,7 +205,7 @@ def audio_pass(steps, out: Path, max_seconds: float) -> int:
                 continue
             while frame < target and not it.finished:   # catch up one tick at a time (polling may skip frames)
                 frame += 1
-                for ev in it.tick(frame, read):
+                for ev in it.tick(frame, read, c.write):
                     marks.append({"frame": frame, "line": ev.line, "event": ev.kind, "name": ev.name,
                                   "qpc100": qpc100()})
             pad = pad_for(it)

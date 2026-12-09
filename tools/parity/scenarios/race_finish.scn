@@ -1,0 +1,32 @@
+#! passes video
+#! memcard local/parity/memcard
+# Force finish via poke of race timer (gp+0xAF4 STATE=5 = race over): results/finish screen.
+# Boot -> Main Menu -> Single Race -> Car Select -> Track Preview -> 1P SE1 Race (countdown + 10s driving).
+# Video pass enabled once display awake (PrintWindow lit>0).
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+until s16 SCREEN == 200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1300 timeout 600
+wait 40
+press cross
+until u32 SCREEN_PTR == 0 timeout 1200
+until u8 STATE == 4 timeout 1200
+wait 300
+hold cross
+wait 60
+poke u8 gp+0xAF4 5
+burst fin 4 60
+wait 400
+shot fin_end
+end

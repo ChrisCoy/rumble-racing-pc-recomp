@@ -35,7 +35,7 @@ re-records it), `local/parity/runs/<scn>/` (native `video/`, `audio/`, `cmp_vide
 One tick per presented frame (gs_swap_buffers). Header directives `#! passes video audio`,
 `#! memcard local/parity/memcard`, `#! threshold 0.80`, `#! timing_tol 8`, `#! timeout 300`. Commands:
 `define NAME ADDR`, `wait N`, `until TYPE ADDR OP VALUE [timeout N]`, `press BUTTONS [N]`, `hold`/`release`,
-`shot NAME`, `burst NAME COUNT [STEP]`, `mark NAME` (audio segment boundary), `end`. Addresses: `0x1234`,
+`shot NAME`, `burst NAME COUNT [STEP]`, `mark NAME` (audio segment boundary), `poke u8|u16|u32 ADDR VALUE` (memory write, both sides), `end`. Addresses: `0x1234`,
 `gp+0x120C`, `[gp+0x120C]+0x10`. Useful state: screen id s16 `[gp+0x120C]`, frontend state u8 `gp+0xAF4`.
 
 ## Rules

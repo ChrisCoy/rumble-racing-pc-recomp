@@ -54,3 +54,4 @@ Concrete gotchas only; see `docs/` for the rest. Verbatim pre-compaction text: `
 - parity: if `ps2_run.py --audio` shows `exit loop ... frame 25` and a 2.6 s WAV, the PS2 free-run/loopback is broken in the environment (reproduces on old scenarios) - do not blame the new scenario; add `#! passes video` only.
 
 - parity: main-menu (screen 100/state 4) background is a nondeterministic 3D car carousel; shoot sub-screens (opaque panels) not the bare top-level list (ssim ~0.60 despite identical layout).
+- parity DSL: 'poke u8 gp+0xAF4 5' (game STATE) mid-race jumps straight to Race Selection menu; timer poke gp+0xA44 does not end race; results screen needs the real finish path (see PARITY.md Queue #2).

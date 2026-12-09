@@ -4,6 +4,7 @@ One tick per gs_swap_buffers. Commands (one per line, '#' comments):
   define NAME ADDR          alias an address expression
   wait N                    N frames
   until TYPE ADDR OP VALUE [timeout N]   TYPE u8/s8/u16/s16/u32/s32, OP == != < > <= >=, default timeout 3600
+  poke TYPE ADDR VALUE      write VALUE (u8/u16/u32 little-endian) to memory this frame (non-blocking; e.g. force a race finish)
   press BUTTONS [N]         hold BUTTONS for N frames (default 6), then release them
   hold BUTTONS / release [p2]
   shot NAME                 screenshot of this frame
@@ -111,6 +112,12 @@ def parse(text: str) -> list[Step]:
                     if t[5] != "timeout":
                         raise ScenarioError("bad until timeout")
                     st.n = _num(t[6])
+            elif op == "poke" and len(t) == 4:
+                ty = t[1]
+                if ty not in ("u8", "u16", "u32"):
+                    raise ScenarioError("bad poke type")
+                st = Step("poke", ln, width={"8": 1, "16": 2, "32": 4}[ty[1:]], addr=parse_addr(t[2], defs),
+                          value=_num(t[3]))
             elif op == "press" and len(t) in (2, 3):
                 b, p = parse_buttons(t[1])
                 st = Step("press", ln, n=_num(t[2]) if len(t) == 3 else 6, buttons=b, port=p)
@@ -144,6 +151,19 @@ def _cmp(v: int, op: str, ref: int) -> bool:
 
 
 Reader = Callable[[int, int], bytes]   # (addr, n) -> bytes
+Writer = Callable[[int, bytes], None]  # (addr, data)
+
+
+def write_value(read: Reader, write: Writer | None, a: Addr, width: int, value: int) -> bool:
+    addr = a.base
+    if a.deref:
+        if not 0x00100000 <= addr < 0x02000000:
+            return False
+        addr = int.from_bytes(read(addr, 4), "little") + a.off
+    if write is None or not (0x00100000 <= addr and addr + width <= 0x02000000):
+        return False
+    write(addr, (value & ((1 << (8 * width)) - 1)).to_bytes(width, "little"))
+    return True
 
 
 def read_value(read: Reader, a: Addr, width: int, signed: bool) -> int | None:
@@ -189,7 +209,7 @@ class Interp:
     def current_line(self) -> int:
         return self.steps[self.pc].line if self.pc < len(self.steps) else -1
 
-    def tick(self, frame: int, read: Reader) -> list[Event]:
+    def tick(self, frame: int, read: Reader, write: Writer | None = None) -> list[Event]:
         ev: list[Event] = []
         if self.finished:
             return ev
@@ -221,6 +241,9 @@ class Interp:
                 self.hold[st.port] = st.buttons
             elif st.op == "release":
                 self.hold[st.port] = frozenset()
+            elif st.op == "poke":
+                ok = write_value(read, write, st.addr, st.width, st.value)
+                ev.append(Event(frame, st.line, "poke" if ok else "poke_failed"))
             elif st.op == "shot":
                 ev.append(Event(frame, st.line, "shot", st.name))
             elif st.op == "burst":

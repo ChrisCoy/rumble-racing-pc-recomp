@@ -14,7 +14,7 @@
 namespace rr_scn {
 namespace {
 
-enum class Op { Wait, Until, Press, Hold, Release, Shot, Burst, Mark, End };
+enum class Op { Wait, Until, Poke, Press, Hold, Release, Shot, Burst, Mark, End };
 enum class Cmp { Eq, Ne, Lt, Gt, Le, Ge };
 
 struct Addr {
@@ -136,6 +136,21 @@ int64_t read_mem(const Addr& a, int width, bool is_signed, bool* ok) {
     }
 }
 
+bool write_mem(const Addr& a, int width, int64_t value) {
+    uint32_t addr = a.base;
+    if (a.deref) {
+        if (!valid(addr, 4)) return false;
+        addr = *reinterpret_cast<const uint32_t*>(addr) + a.off;
+    }
+    if (!valid(addr, static_cast<uint32_t>(width))) return false;
+    switch (width) {
+    case 1: *reinterpret_cast<uint8_t*>(addr) = static_cast<uint8_t>(value); break;
+    case 2: *reinterpret_cast<uint16_t*>(addr) = static_cast<uint16_t>(value); break;
+    default: *reinterpret_cast<uint32_t*>(addr) = static_cast<uint32_t>(value); break;
+    }
+    return true;
+}
+
 void fail(int line, const char* why) {
     std::fprintf(stderr, "[scenario] line %d: %s\n", line, why);
     g_exit = 2;
@@ -183,6 +198,14 @@ bool parse_file(const char* path) {
             st.value = std::strtoll(t[4].c_str(), nullptr, 0);
             st.n = 3600;
             if (t.size() == 7) good = good && t[5] == "timeout" && num(6, &st.n);
+        }
+        else if (op == "poke" && t.size() == 4) {
+            // poke TYPE ADDR VALUE
+            st.op = Op::Poke;
+            const std::string& ty = t[1];
+            st.width = ty == "u8" ? 1 : ty == "u16" ? 2 : 4;
+            good = (ty == "u8" || ty == "u16" || ty == "u32") && parse_addr(t[2], &st.addr);
+            st.value = static_cast<int64_t>(std::strtoull(t[3].c_str(), nullptr, 0));
         }
         else if (op == "press" && t.size() >= 2) {
             st.op = Op::Press; st.n = 6;
@@ -274,6 +297,9 @@ void tick(uint64_t frame, rr::platform::Video* video, uint64_t audio_frames) {
             }
             break;
         }
+        case Op::Poke:
+            timeline(frame, write_mem(st.addr, st.width, st.value) ? "poke" : "poke_failed", "", audio_frames, st.line);
+            break;
         case Op::Press:
             g_press[st.port] = st.mask;
             done = frame - g_step_start >= st.n;
