@@ -80,5 +80,5 @@ wait 60
 shot audio_opt_music_high
 wait 150
 mark end_audio_opt
-wait 30
+wait 150
 end
