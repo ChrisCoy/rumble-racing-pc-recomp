@@ -55,3 +55,5 @@ Concrete gotchas only; see `docs/` for the rest. Verbatim pre-compaction text: `
 
 - parity: main-menu (screen 100/state 4) background is a nondeterministic 3D car carousel; shoot sub-screens (opaque panels) not the bare top-level list (ssim ~0.60 despite identical layout).
 - parity DSL: 'poke u8 gp+0xAF4 5' (game STATE) mid-race jumps straight to Race Selection menu; timer poke gp+0xA44 does not end race; results screen needs the real finish path (see PARITY.md Queue #2).
+
+- Parity scenarios: verify a poke address in ps2-decomp/src (grep the symbol) before using it - a wrong poke hangs PCSX2 / crashes native. PRNG = LCG gp-0x7f88 + counters gp-0x1500/gp-0x155c + tables gp-0x14f0/gp-0x1550 (math_rand_seed); scn address syntax for negative gp offsets is `gp+-0x7f88`. Re-recording a PS2 ref (any .scn text change) re-records audio too and can clobber a good ref while audio env is broken.
