@@ -1,0 +1,39 @@
+#! passes video
+#! memcard local/parity/memcard
+# 2 Players -> Single Race -> default cars (both players accept) -> split-screen race: intro orbit, countdown, 1.5 s of driving.
+# Covers the 2P viewport layout (two 512x224 halves), per-player HUD/minimaps and the intro camera in split-screen.
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press down
+wait 60
+press cross
+until s16 SCREEN == 200 timeout 600
+wait 40
+press cross
+until s16 SCREEN == 1200 timeout 600
+wait 60
+press p2:cross
+wait 60
+press cross
+until s16 SCREEN == 1300 timeout 600
+wait 40
+press cross
+until u32 SCREEN_PTR == 0 timeout 2400
+until u8 STATE == 4 timeout 2400
+wait 60
+shot r2p_cd_060
+wait 180
+shot r2p_cd_240
+hold cross
+hold p2:cross
+wait 90
+shot r2p_drive_090
+release
+release p2
+wait 10
+end

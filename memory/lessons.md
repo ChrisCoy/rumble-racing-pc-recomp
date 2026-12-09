@@ -49,3 +49,5 @@ Concrete gotchas only; see `docs/` for the rest. Verbatim pre-compaction text: `
 - parity audio: marks closing a <1 s clip over steady music give noisy env_corr/lag (+-300 ms clamp flips sign run to run); end scenarios with >=1.5 s after the last mark instead of loosening compare_audio.
 - Parity: GS ssim is noisy between PS2 ref re-recordings (same code 0.74 vs 0.82); compare on cached ref via --native-only before judging a render change. stderr of native runs is in local/parity/runs/<scn>/video/stderr.log.
 - parity audio: PS2 capture is wall-clock, so disc reloads (race restart) show as ~8 s of silence and delayed sounds with identical frame counts; compare frames/video first, and name such marks `stall_*` (ignored by compare_audio).
+
+- Parity PS2 side: `p2:` buttons work since #19 (ps2_run.py overrides drive.PAD_STUB to read mailbox+0x40 for port 1); PCSX2.ini `[Pad2] Type` must be DualShock2 or the game rejects '2 Players' (stays on screen 100). Main-menu background car and intro-orbit phase are nondeterministic: do not shoot them.

@@ -33,13 +33,28 @@ sys.path.insert(0, str(HERE))
 import drive  # noqa: E402
 import scenario as scn  # noqa: E402
 
+# scePadRead stub that serves port 1 from mailbox+0x40 (lui t0,0xF; andi t3,a0,1; sll t3,t3,6; addu t0,t0,t3; then the
+# stock copy loop) so `p2:` buttons reach the game. The upstream stub ignores the port argument.
+drive.PAD_STUB = [0x3C08000F, 0x308B0001, 0x000B5980, 0x010B4021] + drive.PAD_STUB[1:]
+_orig_patch_pad = drive.patch_pad
+
+
+def _patch_pad_2p(c):
+    _orig_patch_pad(c)
+    c.write(drive.MAILBOX + 0x40, drive.pad_bytes(set()))
+
+
+drive.patch_pad = _patch_pad_2p
+
 GS_SWAP = 0x00122760
 FRAME_COUNTER = 0x001EF384   # D_001EF384, incremented by gs_swap_buffers
 FPS = 59.94
 
 
 def pad_for(it: scn.Interp) -> bytes:
-    return drive.pad_bytes({b.upper() for b in it.buttons(0)})
+    # 96 bytes: port 0 pad at mailbox+0, port 1 pad at mailbox+0x40 (see drive.PAD_STUB)
+    return (drive.pad_bytes({b.upper() for b in it.buttons(0)})
+            + bytes(32) + drive.pad_bytes({b.upper() for b in it.buttons(1)}))
 
 
 def qpc100() -> int:

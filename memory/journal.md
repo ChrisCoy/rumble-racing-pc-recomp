@@ -209,3 +209,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #16 | audio_options: video 2/2 ok (ssim 0.915/0.902); end_audio_opt SHAPE flapped on 0.5s clip -> lengthened tail to 1.5s, audio 0 bad; race_1p video 3/6 (noise-limited)
 2026-12-09 | parity #17 | race_1p: re-measured (4/6 ok on cached ref; d300/600 trajectory-limited), blend-mode census shows no unmapped GS alpha combo; no code change
 2026-12-09 | parity #18 | race_restart: added video shots (3/4 ok, AI/sky noise), audio mismatches = PS2 disc-load stall artefact -> stall_ mark prefix ignored in compare_audio; no port change
+2026-12-09 | parity #19 | race_2p: new 2P split-screen scenario (3/3 ok); ps2_run now serves pad 2 (p2: buttons) via scePadRead stub patch + PCSX2.ini Pad2=DualShock2; no port change
