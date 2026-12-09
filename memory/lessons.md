@@ -59,3 +59,4 @@ Concrete gotchas only; see `docs/` for the rest. Verbatim pre-compaction text: `
 - Parity scenarios: verify a poke address in ps2-decomp/src (grep the symbol) before using it - a wrong poke hangs PCSX2 / crashes native. PRNG = LCG gp-0x7f88 + counters gp-0x1500/gp-0x155c + tables gp-0x14f0/gp-0x1550 (math_rand_seed); scn address syntax for negative gp offsets is `gp+-0x7f88`. Re-recording a PS2 ref (any .scn text change) re-records audio too and can clobber a good ref while audio env is broken.
 
 - Parity determinism: the AI roster is rolled at race load, so PRNG pokes must land before the final 'press cross' on track preview, not after STATE==4.
+- parity: use scn `log u32 ADDR` (gp+off / `[ptr]+off` syntax) to diff PS2 vs native memory per frame; heap addresses differ between sides (player car 0x957920 native vs 0x952950 PS2), so use `[0x1F1CA0]+off` or per-side absolute scenarios. Native MXCSR round-toward-zero does not explain the race car settle offset.

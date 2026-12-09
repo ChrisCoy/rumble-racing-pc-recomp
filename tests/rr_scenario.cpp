@@ -14,7 +14,7 @@
 namespace rr_scn {
 namespace {
 
-enum class Op { Wait, Until, Poke, Press, Hold, Release, Shot, Burst, Mark, End };
+enum class Op { Wait, Until, Poke, Log, Press, Hold, Release, Shot, Burst, Mark, End };
 enum class Cmp { Eq, Ne, Lt, Gt, Le, Ge };
 
 struct Addr {
@@ -207,6 +207,14 @@ bool parse_file(const char* path) {
             good = (ty == "u8" || ty == "u16" || ty == "u32") && parse_addr(t[2], &st.addr);
             st.value = static_cast<int64_t>(std::strtoull(t[3].c_str(), nullptr, 0));
         }
+        else if (op == "log" && t.size() == 3) {
+            // log TYPE ADDR : timeline event with the hex value
+            st.op = Op::Log;
+            const std::string& ty = t[1];
+            st.width = ty == "u8" ? 1 : ty == "u16" ? 2 : 4;
+            st.name = t[2];
+            good = (ty == "u8" || ty == "u16" || ty == "u32") && parse_addr(t[2], &st.addr);
+        }
         else if (op == "press" && t.size() >= 2) {
             st.op = Op::Press; st.n = 6;
             good = parse_buttons(t[1], &st.mask, &st.port) && (t.size() == 2 || num(2, &st.n));
@@ -300,6 +308,15 @@ void tick(uint64_t frame, rr::platform::Video* video, uint64_t audio_frames) {
         case Op::Poke:
             timeline(frame, write_mem(st.addr, st.width, st.value) ? "poke" : "poke_failed", "", audio_frames, st.line);
             break;
+        case Op::Log: {
+            bool ok = false;
+            const int64_t v = read_mem(st.addr, st.width, false, &ok);
+            char buf[32];
+            if (ok) std::snprintf(buf, sizeof buf, "=%0*llx", st.width * 2, static_cast<unsigned long long>(v));
+            else std::snprintf(buf, sizeof buf, "=NA");
+            timeline(frame, "log", st.name + buf, audio_frames, st.line);
+            break;
+        }
         case Op::Press:
             g_press[st.port] = st.mask;
             done = frame - g_step_start >= st.n;

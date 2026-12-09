@@ -4,6 +4,7 @@ One tick per gs_swap_buffers. Commands (one per line, '#' comments):
   define NAME ADDR          alias an address expression
   wait N                    N frames
   until TYPE ADDR OP VALUE [timeout N]   TYPE u8/s8/u16/s16/u32/s32, OP == != < > <= >=, default timeout 3600
+  log TYPE ADDR             record hex value of memory in the timeline (event 'log', name ADDR=hex) for PS2/native state diffing
   poke TYPE ADDR VALUE      write VALUE (u8/u16/u32 little-endian) to memory this frame (non-blocking; e.g. force a race finish)
   press BUTTONS [N]         hold BUTTONS for N frames (default 6), then release them
   hold BUTTONS / release [p2]
@@ -118,6 +119,11 @@ def parse(text: str) -> list[Step]:
                     raise ScenarioError("bad poke type")
                 st = Step("poke", ln, width={"8": 1, "16": 2, "32": 4}[ty[1:]], addr=parse_addr(t[2], defs),
                           value=_num(t[3]))
+            elif op == "log" and len(t) == 3:
+                ty = t[1]
+                if ty not in ("u8", "u16", "u32"):
+                    raise ScenarioError("bad log type")
+                st = Step("log", ln, width={"8": 1, "16": 2, "32": 4}[ty[1:]], addr=parse_addr(t[2], defs), name=t[2])
             elif op == "press" and len(t) in (2, 3):
                 b, p = parse_buttons(t[1])
                 st = Step("press", ln, n=_num(t[2]) if len(t) == 3 else 6, buttons=b, port=p)
@@ -244,6 +250,9 @@ class Interp:
             elif st.op == "poke":
                 ok = write_value(read, write, st.addr, st.width, st.value)
                 ev.append(Event(frame, st.line, "poke" if ok else "poke_failed"))
+            elif st.op == "log":
+                v = read_value(read, st.addr, st.width, False)
+                ev.append(Event(frame, st.line, "log", f"{st.name}=" + ("NA" if v is None else f"{v:0{st.width * 2}x}")))
             elif st.op == "shot":
                 ev.append(Event(frame, st.line, "shot", st.name))
             elif st.op == "burst":
