@@ -217,3 +217,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #24 | showdown_race: new scenario (Showdown -> car select -> race start) video 5/5 ok ssim 0.92-0.94; no port change
 2026-12-09 | parity #25 | race_1p re-measured (4/6 ok, drive_300/600 trajectory-limited); results-screen coverage needs a poke directive in scn DSL (none exists) - findings in PARITY.md Queue #2; no port change
 2026-12-09 | parity #26 | scn DSL: new poke TYPE ADDR VALUE directive (python+C++ mirrors, ps2 write via PINE); race_finish scenario 5/5 ok (STATE=5 poke returns to menu, not results screen); no port change
+2026-12-09 | parity #27 | race_finish: finish-timer poke (gp+0xBB8) -> finalize_standings; PS2+native both go straight to menu (6/6 ok), results screen still unreached, findings in PARITY.md Queue #2; no port change

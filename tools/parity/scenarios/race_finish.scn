@@ -1,6 +1,6 @@
 #! passes video
 #! memcard local/parity/memcard
-# Force finish via poke of race timer (gp+0xAF4 STATE=5 = race over): results/finish screen.
+# Force finish: poke finish timer D_001F22A8 (gp+0xBB8) > 0x1627e0 -> finalize_standings + STATE 5; both PS2 and native go straight to Main Menu (no results screen in this path).
 # Boot -> Main Menu -> Single Race -> Car Select -> Track Preview -> 1P SE1 Race (countdown + 10s driving).
 # Video pass enabled once display awake (PrintWindow lit>0).
 define SCREEN [gp+0x120C]
@@ -25,8 +25,8 @@ until u8 STATE == 4 timeout 1200
 wait 300
 hold cross
 wait 60
-poke u8 gp+0xAF4 5
-burst fin 4 60
+poke u32 gp+0xBB8 0x1627e1
+burst fin 5 60
 wait 400
 shot fin_end
 end
