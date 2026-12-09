@@ -1,0 +1,41 @@
+#! passes video
+#! memcard local/parity/memcard
+# Boot -> Main Menu: browse entries (2 Players / Difficulty), enter Hall of Champs and Showcase, back out.
+# The main-menu 3D background (car carousel) is nondeterministic, so no shot of the bare top-level list.
+define SCREEN [gp+0x120C]
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press down
+wait 30
+press cross
+wait 150
+shot mm_mode2
+wait 30
+press down
+wait 40
+shot mm_mode2_down
+press triangle
+wait 90
+press down
+press down
+press down
+wait 30
+press cross
+wait 150
+shot mm_hall
+press triangle
+wait 90
+press down
+press down
+wait 30
+press cross
+wait 150
+shot mm_showcase
+press triangle
+wait 90
+mark menu_modes_end
+wait 30
+end
