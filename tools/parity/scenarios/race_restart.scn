@@ -1,4 +1,4 @@
-#! passes audio
+#! passes video audio
 #! memcard local/parity/memcard
 # Boot -> Main Menu -> 1P SE1 Race -> drive -> Start -> Restart Race -> grid + drive.
 # Audio-only for now while display is asleep (PrintWindow lit=0); add `video` pass once display is awake.
@@ -40,12 +40,20 @@ press cross
 wait 20
 press right
 wait 20
-mark restart_load
+mark stall_restart_load
 press cross 2
 until u8 STATE == 4 timeout 1200
 until s8 PAUSE == -1 timeout 120
+wait 30
+shot rst_030
+wait 60
+shot rst_090
+wait 60
+shot rst_150
+wait 60
+shot rst_210
+wait 150
 mark restart_drive
-wait 240
 hold cross
 wait 240
 release

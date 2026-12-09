@@ -282,6 +282,11 @@ def compare(native_dir: Path, ps2_dir: Path, out: Path) -> dict:
     else:
         segs.append(("all", nat, ps2))
     res = [compare_segment(k, a, b, out) for k, a, b in segs]
+    # `stall_*` segments span PS2 disc-load stalls (wall-clock audio capture goes silent while the
+    # native port loads instantly); keep the numbers but never flag them.
+    for r in res:
+        if str(r.get("name", "")).startswith("stall_") and r.get("flags"):
+            r["ignored_flags"], r["flags"] = r["flags"], []
     rep = {"segments": res, "mismatches": sum(1 for r in res if r.get("flags")),
            "native_marks": nm, "ps2_marks": pm}
     (out / "audio.json").write_text(json.dumps(rep, indent=1))
