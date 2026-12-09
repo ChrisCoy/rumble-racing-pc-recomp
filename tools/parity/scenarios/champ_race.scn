@@ -1,0 +1,31 @@
+#! passes video
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> 1 Player -> Championship -> proceed through selection/car select -> first championship race countdown.
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+wait 120
+press down
+wait 30
+press cross
+wait 150
+shot ch_entry
+press cross
+wait 150
+shot ch_step2
+press cross
+wait 150
+shot ch_step3
+press cross
+wait 150
+shot ch_step4
+press cross
+wait 150
+shot ch_step5
+wait 30
+end
