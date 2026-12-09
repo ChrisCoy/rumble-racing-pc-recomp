@@ -150,11 +150,12 @@ def host_functions(exe: str | None = None) -> dict[int, str]:
 
 
 @lru_cache(maxsize=None)
-def host_to_ps2() -> dict[int, int]:
-    """Host function address -> PS2 function address (same readable name), for native function-pointer words."""
+def host_to_ps2(exe: str | None = None) -> dict[int, int]:
+    """Host function address -> PS2 function address (same readable name), for native function-pointer words.
+    `exe` defaults to build-32/rr_game.exe (fnoracle passes the instrumented build-32-trace one)."""
     fmap = ps2_functions()
     out = {}
-    for ha, nm in host_functions().items():
+    for ha, nm in host_functions(exe).items():
         for cand in (nm, nm[len("__wrap_"):] if nm.startswith("__wrap_") else None):
             if cand and cand in fmap:
                 out[ha] = fmap[cand]

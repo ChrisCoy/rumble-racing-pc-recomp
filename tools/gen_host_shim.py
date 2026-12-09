@@ -52,6 +52,22 @@ static inline void ps2_sync_p(void) {}
 static inline u32 ps2_cfc2_vi28(void) { return 0; }
 static inline void ps2_ctc2_vi28(u32 v) { (void)v; }
 static inline void ps2_call_00156830(const void *qptr, u32 mode) { (void)qptr; (void)mode; }
+/* EE COP1 rounding (legacy_common.fix_ee_trig_index): mul.s rounds toward zero and flushes denormals; cvt.w.s
+ * truncates and saturates. x86 SSE rounds to nearest, so a product just below an integer (pi/4 * 16384/(2*pi) =
+ * 2047.99997) becomes 2048.0 natively but 2047.9998 on the EE: a different sin/cos table index. */
+static inline f32 ps2_mul_s(f32 a, f32 b) {
+    double d = (double)a * (double)b;      /* exact: 24x24 -> 48-bit mantissa */
+    union { f32 f; u32 u; } v;
+    v.f = (f32)d;                          /* round to nearest (overflow -> inf) */
+    if ((d >= 0.0) ? ((double)v.f > d) : ((double)v.f < d)) v.u -= 1U;   /* one step toward zero */
+    if ((v.u & 0x7F800000U) == 0U) v.u &= 0x80000000U;                    /* denormal -> signed zero */
+    return v.f;
+}
+static inline s32 ps2_cvt_w_s(f32 x) {
+    if (x >= 2147483648.0f) return 0x7FFFFFFF;
+    if (x <= -2147483648.0f) return (s32)0x80000000U;
+    return (s32)x;
+}
 #endif
 """
 open(dst, "w", newline="\n").write(s)

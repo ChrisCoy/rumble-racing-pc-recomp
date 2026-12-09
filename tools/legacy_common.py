@@ -1290,6 +1290,30 @@ def _vu_qw_filter(m):
     return emu if emu is not None else ";"
 
 
+# EE mul.s rounds toward zero, x86 to nearest: a sin/cos table index (s32)(16384/(2*pi) * angle) lands one entry
+# higher natively whenever the exact product sits just below an integer (pi/4 -> 2047.99997 rounds up to 2048.0).
+# Seen first in math_euler_to_matrix (car physics, fnoracle vs retail interpreter, memdiff #3). Use the bit-exact
+# EE helpers from the host shim (tools/gen_host_shim.py) at every trig-table index site.
+_EE_TRIG_INDEX = (
+    ("ix = (s32)(k.f * rx);", "ix = ps2_cvt_w_s(ps2_mul_s(k.f, rx));"),
+    ("iy = (s32)(k.f * ry);", "iy = ps2_cvt_w_s(ps2_mul_s(k.f, ry));"),
+    ("iz = (s32)(k.f * rz);", "iz = ps2_cvt_w_s(ps2_mul_s(k.f, rz));"),
+    ("s32 idx = (s32)(rad_to_idx * angle);", "s32 idx = ps2_cvt_w_s(ps2_mul_s(rad_to_idx, angle));"),
+    ("idx = (u32)(angle_y * 2607.5945f);", "idx = (u32)ps2_cvt_w_s(ps2_mul_s(angle_y, 2607.5945f));"),
+    ("idx = (u32)(angle_x * 2607.5945f);", "idx = (u32)ps2_cvt_w_s(ps2_mul_s(angle_x, 2607.5945f));"),
+    ("f32 scaled_angle = u2f(0x4522f983) * angle;\n        s32 idx = (s32)scaled_angle;",
+     "f32 scaled_angle = ps2_mul_s(u2f(0x4522f983), angle);\n        s32 idx = ps2_cvt_w_s(scaled_angle);"),
+    ("s32 i1 = (s32)(c_k.f * phase);", "s32 i1 = ps2_cvt_w_s(ps2_mul_s(c_k.f, phase));"),
+    ("s32 i2 = (s32)(c_k.f * (c_m.f * phase));", "s32 i2 = ps2_cvt_w_s(ps2_mul_s(c_k.f, ps2_mul_s(c_m.f, phase)));"),
+)
+
+
+def fix_ee_trig_index(text):
+    for old, new in _EE_TRIG_INDEX:
+        text = text.replace(old, new)
+    return text
+
+
 def fix_div_by_zero(text):
     """R5900 divu/div by zero does not trap (LO=-1, HI=dividend); x86 raises #DE. Known decomp sites whose divisor can
     legitimately be 0 on a fresh save are rewritten to the PS2 result (HI = dividend)."""
@@ -1337,6 +1361,7 @@ def prep(text, mode32=False):
         text = fix_float_arg_order(text)
         text = fix_stack_address(text)
         text = fix_div_by_zero(text)
+        text = fix_ee_trig_index(text)
         text = fix_null_low_reads(text)
         text = text.replace(
             '#define ARGS_HI0() __asm__ volatile("pcpyld $4,$0,$4\\n\\tpcpyld $5,$0,$5\\n\\tpcpyld $6,$0,$6" ::: "$4", "$5", "$6")',

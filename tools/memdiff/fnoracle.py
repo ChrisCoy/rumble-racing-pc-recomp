@@ -94,7 +94,26 @@ def read_lcr(path: Path):
         for _ in range(n):
             p = struct.unpack("<I", f.read(4))[0]
             after[p * PAGE:(p + 1) * PAGE] = f.read(PAGE)
-    return hdr, bytes(before), bytes(after)
+    return hdr, normalize_host_ptrs(before), normalize_host_ptrs(after)
+
+
+def normalize_host_ptrs(buf: bytearray) -> bytes:
+    """Native function-pointer words in game RAM hold host (x86) addresses of the trace build; the retail interpreter
+    would jump into the void (seen: car_update_physics_tick -> 'read of unmapped address 02137B70'). Map each one to
+    the PS2 address of the same-named function, as memdiff.py does for the RAM dumps."""
+    import numpy as np
+    m = sy.host_to_ps2(str(TRACE_EXE))
+    if not m:
+        return bytes(buf)
+    w = np.frombuffer(bytes(buf), dtype="<u4").copy()
+    keys = np.array(sorted(m), dtype=np.uint32)
+    vals = np.array([m[int(k)] for k in keys], dtype=np.uint32)
+    cand = np.nonzero((w >= keys[0]) & (w <= keys[-1]))[0]
+    if len(cand):
+        pos = np.clip(np.searchsorted(keys, w[cand]), 0, len(keys) - 1)
+        hit = keys[pos] == w[cand]
+        w[cand[hit]] = vals[pos[hit]]
+    return w.tobytes()
 
 
 def native_calls(path: Path) -> list[tuple[int, int]]:
