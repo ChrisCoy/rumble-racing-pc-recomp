@@ -207,3 +207,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-08 | parity #13 | stunt_mode: added video pass (3 shots, 3/3 ok vs PS2, ssim 0.83-0.89); no code change
 2026-12-08 | parity #14 | race_quit_menu: added video pass (quit_confirm, back_in_menu); layout matches PS2, quit_confirm ssim 0.787 from race sky/blur (race_1p #1 causes); no code change
 2026-12-09 | parity #16 | audio_options: video 2/2 ok (ssim 0.915/0.902); end_audio_opt SHAPE flapped on 0.5s clip -> lengthened tail to 1.5s, audio 0 bad; race_1p video 3/6 (noise-limited)
+2026-12-09 | parity #17 | race_1p: re-measured (4/6 ok on cached ref; d300/600 trajectory-limited), blend-mode census shows no unmapped GS alpha combo; no code change
