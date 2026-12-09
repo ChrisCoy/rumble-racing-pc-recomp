@@ -223,3 +223,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #30 | race_1p re-measured 4/6 ok; d300 diff = +1 mph native speed / trajectory (input-latency hypothesis recorded in PARITY.md Queue #1); no port change
 2026-12-09 | parity #31 | race_1p: input-latency hypothesis falsified (hold shifted +-3f both worse than 0f); scn restored; no port change
 2026-12-09 | parity #32 | race_1p re-measured 4/6 (same); d300 diff = AI roster/names + player lateral, not render; next step recorded in PARITY.md Queue #1; no port change
+2026-12-09 | parity #33 | race_1p: PRNG poke moved before race load -> AI roster now matches PS2 (High Roller both); d300/600 still bad from physics/collision divergence (native 115 vs 111 mph); scn change only, no port change
