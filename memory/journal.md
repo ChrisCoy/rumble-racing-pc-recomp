@@ -212,3 +212,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #19 | race_2p: new 2P split-screen scenario (3/3 ok); ps2_run now serves pad 2 (p2: buttons) via scePadRead stub patch + PCSX2.ini Pad2=DualShock2; no port change
 2026-12-09 | parity #20 | settings_menu: new Settings screens video scenario (4/4 ok, ssim 0.92-0.95); PS2 audio pass stalls at frame 25 on this machine (env), filed as Queue #3; no port change
 2026-12-09 | parity #21 | menu_modes: new scenario (2 Players/Difficulty/Hall of Champs/Showcase) video 4/4 ok ssim 0.915-0.964; main-menu 3D background nondeterministic so bare list shots dropped; no port change
+2026-12-09 | parity #22 | mode_select: new scenario (Race Selection list, Championship/Showdown/Single Race Options entry) video 4/4 ok ssim 0.914-0.949; no port change

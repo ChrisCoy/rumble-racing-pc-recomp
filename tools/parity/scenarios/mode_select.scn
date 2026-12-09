@@ -1,0 +1,37 @@
+#! passes video
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> 1 Player "Race Selection" list; enter Championship, Showdown and Single Race Options, back out.
+define SCREEN [gp+0x120C]
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+wait 120
+shot ms_list
+press down
+wait 30
+press cross
+wait 150
+shot ms_champ
+press triangle
+wait 90
+press down
+press down
+wait 30
+press cross
+wait 150
+shot ms_showdown
+press triangle
+wait 90
+press down
+wait 30
+press cross
+wait 150
+shot ms_options
+press triangle
+wait 90
+mark mode_select_end
+wait 30
+end
