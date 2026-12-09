@@ -221,3 +221,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #28 | race_1p: tried PRNG-state pokes to make drive shots deterministic; PS2 pass hangs at frame 1032 with poke block in scn (unexplained), scenario reverted; findings in PARITY.md Queue #1; no port change
 2026-12-09 | parity #29 | race_1p: earlier PRNG-poke hang was wrong addresses (res FIFO); poked real LCG+tables (gp-relative) in race_1p.scn -> d300 trajectory matches PS2 (0.5->0.72-0.80); audio pass dropped (PS2 audio env stall clobbered ref); no port change
 2026-12-09 | parity #30 | race_1p re-measured 4/6 ok; d300 diff = +1 mph native speed / trajectory (input-latency hypothesis recorded in PARITY.md Queue #1); no port change
+2026-12-09 | parity #31 | race_1p: input-latency hypothesis falsified (hold shifted +-3f both worse than 0f); scn restored; no port change
