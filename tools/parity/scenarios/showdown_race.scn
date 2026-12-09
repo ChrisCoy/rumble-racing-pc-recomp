@@ -1,0 +1,35 @@
+#! passes video
+#! memcard local/parity/memcard
+# Boot -> Main Menu -> 1 Player -> Showdown -> proceed through selection/car select -> first showdown race countdown.
+define SCREEN [gp+0x120C]
+define SCREEN_PTR gp+0x120C
+define STATE gp+0xAF4
+wait 400
+press cross
+until u8 STATE == 4 timeout 4000
+wait 60
+press cross
+wait 120
+press down
+wait 20
+press down
+wait 20
+press down
+wait 30
+press cross
+wait 150
+shot sd_entry
+press cross
+wait 150
+shot sd_step2
+press cross
+wait 150
+shot sd_step3
+press cross
+wait 150
+shot sd_step4
+press cross
+wait 150
+shot sd_step5
+wait 30
+end

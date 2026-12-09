@@ -214,3 +214,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-09 | parity #21 | menu_modes: new scenario (2 Players/Difficulty/Hall of Champs/Showcase) video 4/4 ok ssim 0.915-0.964; main-menu 3D background nondeterministic so bare list shots dropped; no port change
 2026-12-09 | parity #22 | mode_select: new scenario (Race Selection list, Championship/Showdown/Single Race Options entry) video 4/4 ok ssim 0.914-0.949; no port change
 2026-12-09 | parity #23 | champ_race: new scenario (1 Player -> Championship -> 5x cross to first race start) video 5/5 ok ssim 0.81-0.94; no port change
+2026-12-09 | parity #24 | showdown_race: new scenario (Showdown -> car select -> race start) video 5/5 ok ssim 0.92-0.94; no port change
