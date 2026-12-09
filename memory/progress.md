@@ -1,6 +1,6 @@
 # Progress Checklist (source of truth for phase status)
 
-Mark `[x]` when done and validated (date). Phase details: `docs/MIGRATION_PLAN.md` Section 4. Per-iteration history: `memory/journal.md`; archives in `memory/archive/` (verbatim pre-compaction: `progress-2026-12-09-iter015.md`, `progress-2026-12-08-iter002.md`, `progress-2026-12-06-log.md`).
+Mark `[x]` when done and validated (date). Phase details: `docs/MIGRATION_PLAN.md` Section 4. Per-iteration history: `memory/journal.md`; archives in `memory/archive/` (verbatim pre-compaction: `progress-2026-12-09-iter001.md`, `progress-2026-12-09-iter015.md`, `progress-2026-12-08-iter002.md`, `progress-2026-12-06-log.md`).
 
 ## Roadmap (2026-12-05): real game + GS backend
 - [x] **N1 — Real boot:** `game_main` -> `engine_init` -> `game_main_loop` native (`rr_game`, `build-32`) (2026-12-05/06).
