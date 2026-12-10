@@ -100,8 +100,24 @@ def mask_policy(stem):
             continue
         name, _, rest = ln.partition(":")
         if name.strip() == stem:
-            return {int(x) for x in rest.split(",") if x.strip()} if rest else True
+            return _LinePolicy(rest) if rest.strip() else True
     return None
+
+
+class _LinePolicy:
+    """`L1,A-B,...` = only those lines; `~A-B,...` = every line except those (e.g. the file's VU0 helpers)."""
+
+    def __init__(self, spec):
+        spec = spec.strip()
+        self.invert = spec.startswith("~")
+        self.lines = set()
+        for x in spec.lstrip("~").split(","):
+            a, _, b = x.strip().partition("-")
+            if a:
+                self.lines.update(range(int(a), int(b or a) + 1))
+
+    def __contains__(self, line):
+        return line is not None and ((line in self.lines) != self.invert)
 
 
 def rewrite_ir(ir, policy):

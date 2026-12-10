@@ -1,10 +1,14 @@
 # EE FPU add/sub guard-bit masking (PCSX2 x86/iFPU.cpp FPU_ADD_SUB) per legacy_src file, read by tools/ee_fpu_cc.py.
 #   stem              mask every scalar float add/sub of build-*/legacy_src/**/stem.c (inlined helpers included)
 #   stem:L1,L2,...    mask only the adds/subs whose debug location is one of those lines of the generated file
+#   stem:~A-B,...     mask every add/sub except those lines (ranges allowed: exclude the file's VU0 helper bodies;
+#                     an inlined helper's add carries the helper's line, so excluding the helper covers all uses)
 # Lines are lines of the generated build-*/legacy_src file (what the compiler sees); find the original pc of an add
 # whose masking matters with ps2tr (PS2TR_MASK_LOG, see ps2-decomp/ps2tr/r5900.py) and map it to the C line.
 # Manual section (mixed FPU + VU0 functions):
-car_update_physics_tick:446
+car_update_physics_tick:~463,486-489
+car_update_chassis_physics:~59-229
+car_update_drivetrain:~14-121
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (184 files)
 actor_base_dispatch
