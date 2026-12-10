@@ -250,6 +250,10 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         if(RR_LEGACY_TRACE)
             target_compile_options(rr_game_legacy PRIVATE -finstrument-functions)
         endif()
+        # EE FPU rounding: legacy_src divides / square roots / doubles run round-to-nearest inside the game thread's
+        # round-toward-zero mode (tools/ee_fpu_cc.py, src/game/overrides/ee_fpu.c)
+        set_target_properties(rr_game_legacy PROPERTIES
+            C_COMPILER_LAUNCHER "${Python3_EXECUTABLE};${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_cc.py")
         if(CMAKE_SIZEOF_VOID_P EQUAL 4)
             target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}" "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include")
         else()

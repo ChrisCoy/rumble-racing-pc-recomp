@@ -7,18 +7,27 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-10 #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
-| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-10 #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-10 #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Player car position drifts at ulp level from the 2nd physics tick** (sandbox_drive/sandbox_heap): with the PRNG
-   poked at FE==0 (#5) the first tick is bit-identical (car x BF200CC8 both, `local/memdiff/scn/carspawn2.scn`), the
-   2nd tick differs by 2 ulp (BF1FFBCB vs BF1FFBCD), later ticks 2-7 ulp; d000 car x/y/z still 124/2521/53 ulp apart
-   (accumulated). Next: fnoracle `--tol 0` on car_update_physics_tick frame 4 of carspawn2.scn (the inputs now
-   match, so retail-vs-native diffs there are real per-op rounding): find the op (EE mul/add RZ vs SSE RN) whose
-   result feeds car x and decide shim (`ps2_mul_s`/add) vs settle. Also seen: native `actor_align_to_ground` stores
-   car y=0 once more than PS2 at spawn (same value; check whether the retail code skips that store).
+1. **Player car position: 1-3 ulp left after the EE FPU mode fix = PCSX2 add.s/sub.s guard-bit masking**
+   (sandbox_drive/sandbox_heap/carspawn2). #6 made car_update_physics_tick bit-exact vs the ps2tr interpreter
+   (frames 3-6, 395-413 words agree, 0 differ) and car y equal at frame 3, z until frame 10; car x still BF1FFBCA vs
+   PS2 BF1FFBCB at frame 4. Proof of the cause: interpreter on ALL PS2 entry inputs (calldump) still gives BF1FFBCA;
+   with PCSX2's `FPU_ADD_SUB` (x86/iFPU.cpp: before the chop add, clear the low `expdiff-1` mantissa bits of the
+   operand with the smaller exponent; diff >= 25 -> sign only) applied to add.s/sub.s ONLY (fn 0/1, not ACC/madd)
+   the interpreter gives BF1FFBCB = PS2, from native inputs too (applying it to adda/madd overshoots: BF1FFBCC).
+   Next: (a) put the masking into ps2tr `r5900.py` fn 0/1 (scratch patch was: `A(*pcsx2_addsub_mask(F(fs), F(ft)))`;
+   the madd path keeps plain add_rz); (b) native: rewrite scalar `fadd/fsub float` of legacy_src into an
+   always-inline masked helper. Plan: in tools/ee_fpu_cc.py emit IR (`-S -emit-llvm -fno-vectorize
+   -fno-slp-vectorize`), replace `fadd/fsub float` (keep `, !dbg` suffix, drop fast-math flags) with
+   `call float @rr_ee_add_s`, append the helper's IR (compile a C helper once), then `-O2 -c x.ll`. Check first that
+   VU0 C emulation (vadd/vsub lanes) does not go through scalar fadd, or exclude those files (PCSX2 VU has no mask).
+   Also seen: native `actor_align_to_ground` stores car y=0 once more than PS2 at spawn (same value); fnoracle
+   call-tree "DIFFER ....track_tri_height_normal" depth is an interpreter artifact (frameless caller / tail call:
+   sp-based depth), and one stale word `a0+0x180` (0x00C3DEC0) differs from frame 4 on (stale stack class).
 2. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
    01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
    so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
@@ -34,6 +43,11 @@ fixed items move to Settled as one line.
    round to nearest, see rac1-native oracle lessons) before settling.
 
 ## Settled
+- Car physics ~400 words 1-3 ulp per tick vs retail: native ran SSE round-to-nearest; EE add/sub/mul round toward
+  zero (no denormals) while div/sqrt/soft doubles round to nearest. Game thread now MXCSR RZ+FTZ+DAZ
+  (`rr_ee_fpu_enter`, src/game/overrides/ee_fpu.c; `RR_EE_FPU=0` = old mode for A/B) and launcher
+  tools/ee_fpu_cc.py brackets legacy_src divss/sqrtss/*sd ops with `ldmxcsr rr_mxcsr_div/game`; tick bit-exact vs
+  ps2tr, sandbox_drive ulp 24k->15k, objects 223->189 (2026-12-10 #6).
 - Car first-tick drift (2400 ulp at frame 4) and PRNG indices/tables differing at d000: scenario poked the PRNG at
   STATE==4, but the sandbox load already runs the first car_update_physics_tick, which draws g_rand_b_table
   (proved: fnoracle `inputs` + interpreter bisect, only g_rand_b_table flips car x to PS2's). Pokes moved to FE==0

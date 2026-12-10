@@ -35,6 +35,7 @@
 namespace rr_trace { void set_frame(uint64_t frame); } // tests/rr_trace.cpp (instrumented builds)
 extern "C" {
 int game_main(unsigned argc, unsigned argv);
+void rr_ee_fpu_enter(void); // src/game/overrides/ee_fpu.c
 struct RrGsTriVert { float x, y, z, u, v, q; uint8_t r, g, b, a; };
 void rr_gs_set_present_cb(void (*cb)(void));
 void rr_clock_pause(void);
@@ -959,6 +960,8 @@ int main() {
         }
     }
     if (const char* rp = std::getenv("RR_ORACLE_REPLAY")) return oracle_dump::replay(rp, std::getenv("RR_ORACLE_OUT"));
+    // EE FPU rounding (add/mul toward zero, div/sqrt nearest, no denormals); RR_EE_FPU=0 keeps the host mode (A/B).
+    if (const char* ef = std::getenv("RR_EE_FPU"); !(ef && ef[0] == '0')) rr_ee_fpu_enter();
     std::fprintf(stderr, "[game] calling game_main(0, 0)\n");
     const int rc = game_main(0, 0);
     std::fprintf(stderr, "[game] game_main returned %d\n", rc);
