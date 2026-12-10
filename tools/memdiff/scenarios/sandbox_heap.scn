@@ -8,7 +8,8 @@ define TICKS 0x1F22B8
 calls 0x00120E60 3
 calls 0x001201F0 2
 until u8 FE == 0 timeout 3000
-until u8 STATE == 4 timeout 3000
+# PRNG poked at FE==0: the race loads, spawns and runs the first car_update_physics_tick before STATE==4,
+# and that tick already draws from g_rand_b_table (memdiff #5)
 poke u32 gp+-0x7f88 0x1E9768
 poke u32 gp+-0x1500 20
 poke u32 gp+-0x155c 20
@@ -52,6 +53,7 @@ poke u32 gp+-0x14a8 0x3e1e0823
 poke u32 gp+-0x1508 0x1406c473
 poke u32 gp+-0x14a4 0x5c5581d4
 poke u32 gp+-0x1504 0x19f28ede
+until u8 STATE == 4 timeout 3000
 until s32 TICKS >= 5400 timeout 3000
 uncalls
 dump s000

@@ -147,6 +147,24 @@ class Watcher:
                 return at, (base + off) & 0xFFFFFFFF, STORE_OPS[op]
         return pc, None, 0
 
+    def _stored_bytes(self, spc: int, pc: int, gpr: list[int], n: int) -> bytes | None:
+        """PCSX2 memchecks stop BEFORE the store executes (pc == the store): memory still holds the old value, so
+        rebuild the stored bytes from the source register (sb/sh/sw/sd/sq: GPR rt, swc1: FPR ft). None when the
+        store already ran (stop at pc+4) or for partial/VU stores (swl/swr/sdl/sdr/sqc2: memory is used)."""
+        if spc != pc:
+            return None
+        raw = self.c.read(spc, 4)
+        ins = int.from_bytes(raw, "little")
+        op, rt = ins >> 26, (ins >> 16) & 31
+        try:
+            if op in (0x28, 0x29, 0x2B, 0x3F, 0x1F) and gpr:
+                return (gpr[rt] & ((1 << (8 * n)) - 1)).to_bytes(n, "little")
+            if op == 0x39:
+                return (self.c.regs(2)[rt] & 0xFFFFFFFF).to_bytes(4, "little")
+        except Exception:  # noqa: BLE001
+            return None
+        return None
+
     def hit(self, frame: int) -> bool:
         if not self.w or self.f is None:
             return False
@@ -168,8 +186,14 @@ class Watcher:
         def num(v):
             return int(v, 16) if isinstance(v, str) else int(v or 0)
         callers = " ".join(f"{num(f.get('pc')):08X}" for f in frames[1:])
+        stored = self._stored_bytes(spc, pc, gpr, n)
         for nm, a, w in names:
-            v = int.from_bytes(self.c.read(a, w), "little")
+            cur = bytearray(self.c.read(a, w))
+            if stored is not None:   # stopped before the store: log the value it writes, not the old one
+                for i in range(w):
+                    if 0 <= a + i - ea < n:
+                        cur[i] = stored[a + i - ea]
+            v = int.from_bytes(bytes(cur), "little")
             self.f.write(f"{frame + 1},{nm},{a:08X},{v:0{w * 2}X},{spc:08X},{callers}\n")
             self.hits += 1
         return True
@@ -209,6 +233,17 @@ class CallLogger:
             fr = self.c.regs(2)
             args += [f"f{fr[12 + i] & 0xFFFFFFFF:08X}" for i in range(nf)]
         self.f.write(f"{frame + 1},{pc:08X},{(g[31] & 0xFFFFFFFF) - 8:08X}," + " ".join(args) + NL)
+        # RR_PS2_CALL_DUMP=N: full RAM at the entry of the first N calls of each logged function ->
+        # calldumps/<fn>_<k>.bin (base 0x00100000), the PS2 counterpart of the native fnoracle capture:
+        # python tools/memdiff/fnoracle.py inputs CAPTURE.lcr PS2_DUMP.bin
+        self.ndump = getattr(self, "ndump", {})
+        k = self.ndump.get(pc, 0)
+        if k < int(os.environ.get("RR_PS2_CALL_DUMP", "0") or 0):
+            self.ndump[pc] = k + 1
+            d = self.out / "calldumps"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{pc:08X}_{k}.bin").write_bytes(self.c.read(0x00100000, 0x01F00000))
+            print(f"[ps2] call dump {pc:08X} #{k} @frame {frame + 1}", flush=True)
         return True
 
 

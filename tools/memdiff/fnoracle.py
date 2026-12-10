@@ -13,6 +13,7 @@ call trees. Generalises tools/oracle_lockstep.py (which only hooks one physics c
 
   fnoracle.py capture SCN --fn NAME[,NAME...] [--frames A:B] [--max N] [--mod sandbox]
   fnoracle.py check [DUMP_DIR | file.lcr ...] [--show 30]
+  fnoracle.py inputs CAPTURE.lcr PS2_CALL_DUMP.bin   (native capture inputs vs PS2 RAM at the same call entry)
   fnoracle.py run SCN --fn NAME ...                 capture + check
   fnoracle.py calltrace SCN --frames A:B            native call tree per frame (RR_CALLTRACE) -> calltrace.txt
 
@@ -260,6 +261,50 @@ def cmd_check(a) -> int:
     return check(paths, a.show, a.tol)
 
 
+def lcr_before_pages(path: Path) -> list[int]:
+    with open(path, "rb") as f:
+        f.read(64)
+        pages = []
+        for _ in range(struct.unpack("<I", f.read(4))[0]):
+            pages.append(struct.unpack("<I", f.read(4))[0])
+            f.seek(PAGE, 1)
+    return pages
+
+
+def cmd_inputs(a) -> int:
+    """Native capture inputs (RAM at the function entry, the pages the call touched) vs a PS2 RAM dump taken at the
+    entry of the same call (ps2_run.py `calls` + RR_PS2_CALL_DUMP=N -> runs/<scn>/ps2/calldumps/<fn>_<k>.bin).
+    When `check` says the function agrees on native inputs but its result differs from PS2, this names the input
+    words that differ. Same classification as memdiff.py (code/stack/hal masked, `--ulp` float tolerance)."""
+    import numpy as np
+    import memdiff as md
+    hdr, before, _ = read_lcr(Path(a.lcr))
+    base = BASE                    # LCR RAM and the PS2 call dump both start at BASE
+    ps2 = np.fromfile(a.dump, dtype="<u4")
+    nat = np.frombuffer(before, dtype="<u4")[:len(ps2)].copy()
+    ps2 = ps2[:len(nat)]
+    keep = np.zeros(len(ps2), dtype=bool)
+    for p in lcr_before_pages(Path(a.lcr)):
+        lo = max(0, (p * PAGE) >> 2)
+        hi = min(len(ps2), ((p + 1) * PAGE) >> 2)
+        if hi > lo:
+            keep[lo:hi] = True
+    nat[~keep] = ps2[~keep]
+    res = md.diff_pair(ps2, nat, base, ulp=a.ulp)
+    print(f"[inputs] {a.lcr} frame={hdr[2] if len(hdr) > 2 else '?'} vs {a.dump}: {int(keep.sum())} words in "
+          f"captured pages, exact {res['exact']} ulp {res['ulp']}")
+    shown = 0
+    for o in md.summarize(res).values():
+        if a.exact_only and not o["exact"]:
+            continue
+        print(f"  {o['region']:6} {o.get('owner', ''):4} {o['object'][:48]:48} exact={o['exact']:6} ulp={o['ulp']:5}  "
+              f"{md.fmt_sample(o['first']['sample'][:3])}")
+        shown += 1
+        if shown >= a.show:
+            break
+    return 1 if res["exact"] else 0
+
+
 def cmd_calltrace(a) -> int:
     out = Path(a.out) if a.out else REPO / "local" / "memdiff" / "calltrace" / Path(a.scenario).stem
     run_native(a.scenario, {"RR_CALLTRACE": a.frames, "RR_CALLTRACE_OUT": str(out / "calltrace.txt")}, out, a.mod,
@@ -298,7 +343,15 @@ def main() -> int:
     p.add_argument("paths", nargs="*")
     p.add_argument("--show", type=int, default=30)
     p.add_argument("--tol", type=float, default=1e-5)
+    p = sub.add_parser("inputs")
+    p.add_argument("lcr")
+    p.add_argument("dump")
+    p.add_argument("--ulp", type=int, default=16)
+    p.add_argument("--show", type=int, default=60)
+    p.add_argument("--exact-only", action="store_true")
     a = ap.parse_args()
+    if a.cmd == "inputs":
+        return cmd_inputs(a)
     if a.cmd == "capture":
         cmd_capture(a)
         return 0

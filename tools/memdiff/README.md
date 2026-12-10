@@ -80,6 +80,15 @@ python tools/memdiff/fnoracle.py calltrace tools/memdiff/scenarios/sandbox_drive
 after (sparse LCR3 dump), the arguments (read from the frame, floats first) and the native callee tree. `check` runs
 the retail code on the same RAM in ps2tr's R5900/VU0 interpreter and reports differing RAM words and the first call
 where the retail and native callee sequences part. `calltrace` writes the native call tree of every frame in a range.
+When `check` agrees but the PS2 result still differs, the inputs differ: record PS2 RAM at the entry of the same
+call (`calls ADDR` in the scenario + `RR_PS2_CALL_DUMP=N` -> `runs/<scn>/ps2/calldumps/<ADDR>_<k>.bin`, first N calls)
+and diff it against the native capture:
+```
+RR_PS2_CALL_DUMP=2 python tools/memdiff/run.py SCN_WITH_CALLS
+python tools/memdiff/fnoracle.py inputs local/memdiff/oracle/<scn>/<fn>_<frame>_<k>.lcr runs/<scn>/ps2/calldumps/<fn>_<k>.bin
+```
+(lists the differing words of the pages the call touched, memdiff classification). To find which of them matters,
+patch PS2 words into the capture and re-run `interp_run` (memdiff #5 found the PRNG table this way).
 Limits: native return values are not captured (their RAM effects are), no hardware/IOP/VU1 code in the interpreter,
 4-byte arguments only.
 
@@ -88,6 +97,8 @@ Limits: native return values are not captured (their RAM effects are), no hardwa
 * Only one PCSX2-driving tool at a time (memdiff, parity, sandbox A/B, MCP probes).
 * Automation: `python tools/agent_loop/run.py --profile memdiff` (prompt `tools/agent_loop/prompts/memdiff.md`,
   queue `memory/MEMDIFF.md`, stop file `local/agent_loop/MEMDIFF_STOP`).
+* PCSX2 write memchecks stop before the store executes: `ps2_run.py` logs the value from the store's source
+  register (sb/sh/sw/sd/sq/swc1; memory for swl/swr/sdl/sdr/sqc2).
 * PCSX2 write memchecks also stop on stores that do not touch the watched word (seen: `scePadRead`); `ps2_run.py`
   decodes the store at the stop pc and drops those hits.
 * Re-recording happens when the .scn text changes (hash in `ps2/ok.json`); `--refresh-ps2` forces it.
