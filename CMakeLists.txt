@@ -254,6 +254,9 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         # round-toward-zero mode (tools/ee_fpu_cc.py, src/game/overrides/ee_fpu.c)
         set_target_properties(rr_game_legacy PROPERTIES
             C_COMPILER_LAUNCHER "${Python3_EXECUTABLE};${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_cc.py")
+        # ... and PCSX2's add/sub guard-bit masking for the files / lines in tools/ee_fpu_mask.txt: rebuild on edits
+        set_property(SOURCE ${RR_LEGACY_ALL_SOURCES} APPEND PROPERTY OBJECT_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_mask.txt" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_cc.py")
         if(CMAKE_SIZEOF_VOID_P EQUAL 4)
             target_include_directories(rr_game_legacy BEFORE PRIVATE "${RR_HOST_INC}" "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include")
         else()

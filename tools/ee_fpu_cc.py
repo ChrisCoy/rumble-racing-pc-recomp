@@ -8,6 +8,12 @@ generated legacy_src/*.c to assembly and brackets every SSE divide / square root
 instruction with `ldmxcsr rr_mxcsr_div` ... `ldmxcsr rr_mxcsr_game` (registers and flags untouched, so the rewrite is
 exact). Both words default to the host mode (0x1F80), so binaries that never call rr_ee_fpu_enter behave as before.
 
+Second rewrite, at the LLVM IR level: PCSX2 emulates the EE FPU's missing guard bits in add/sub (x86/iFPU.cpp
+FPU_ADD_SUB: the operand with the smaller exponent loses its low expdiff-1 mantissa bits, only its sign at expdiff >= 25)
+but not in VU0 macro ops. Files / source lines listed in tools/ee_fpu_mask.txt (FPU code, see ee_fpu_mask_gen.py) get
+their scalar `fadd/fsub float` replaced by an always-inline masked helper (C -> -O2 IR without vectorizers -> rewrite
+-> asm). RR_EE_FPU_MASK=0 disables it (A/B).
+
 Usage (CMake C_COMPILER_LAUNCHER): python ee_fpu_cc.py <cc> <args...> -o <obj> -c <src>
 Files outside legacy_src/ are compiled unchanged.
 """
@@ -42,6 +48,84 @@ def rewrite(asm, x64):
     return "".join(out), n
 
 
+MASK_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ee_fpu_mask.txt")
+
+# fadd/fsub with the PCSX2 FPU_ADD_SUB operand masking; shl by an out-of-range amount only feeds unselected arms
+_HELPER = """
+define internal float @rr_ee_%(op)s_s(float %%a, float %%b) #%(attr)s {
+  %%ia = bitcast float %%a to i32
+  %%ib = bitcast float %%b to i32
+  %%sa = lshr i32 %%ia, 23
+  %%xa = and i32 %%sa, 255
+  %%sb = lshr i32 %%ib, 23
+  %%xb = and i32 %%sb, 255
+  %%d = sub i32 %%xa, %%xb
+  %%nd = sub i32 0, %%d
+  %%db = add i32 %%d, -1
+  %%da = add i32 %%nd, -1
+  %%shb = shl i32 -1, %%db
+  %%sha = shl i32 -1, %%da
+  %%bpos = icmp sgt i32 %%d, 0
+  %%bbig = icmp sgt i32 %%d, 24
+  %%mb0 = select i1 %%bpos, i32 %%shb, i32 -1
+  %%mb = select i1 %%bbig, i32 -2147483648, i32 %%mb0
+  %%apos = icmp slt i32 %%d, 0
+  %%abig = icmp slt i32 %%d, -24
+  %%ma0 = select i1 %%apos, i32 %%sha, i32 -1
+  %%ma = select i1 %%abig, i32 -2147483648, i32 %%ma0
+  %%ja = and i32 %%ia, %%ma
+  %%jb = and i32 %%ib, %%mb
+  %%fa = bitcast i32 %%ja to float
+  %%fb = bitcast i32 %%jb to float
+  %%r = f%(op)s float %%fa, %%fb
+  ret float %%r
+}
+"""
+_ATTR_ID = 9999
+_FOP_RE = re.compile(r"^(\s*%[-\w.$]+ = )f(add|sub)(?: [a-z]+)* float ([^,]+), ([^,]+?)((?:, !dbg !\d+)?)\s*$")
+_DBG_RE = re.compile(r"^!(\d+) = !DILocation\(line: (\d+),")
+
+
+def mask_policy(stem):
+    """None (no masking), True (whole file) or a set of source lines."""
+    if os.environ.get("RR_EE_FPU_MASK", "1") == "0":
+        return None
+    try:
+        lines = open(MASK_LIST, encoding="utf-8").read().splitlines()
+    except OSError:
+        return None
+    for ln in lines:
+        ln = ln.split("#", 1)[0].strip()
+        if not ln:
+            continue
+        name, _, rest = ln.partition(":")
+        if name.strip() == stem:
+            return {int(x) for x in rest.split(",") if x.strip()} if rest else True
+    return None
+
+
+def rewrite_ir(ir, policy):
+    """Route scalar fadd/fsub float through @rr_ee_add_s/@rr_ee_sub_s (whole file, or the given debug lines)."""
+    lines = ir.splitlines(keepends=True)
+    dbg_line = {}
+    if policy is not True:
+        for ln in lines:
+            m = _DBG_RE.match(ln)
+            if m:
+                dbg_line[m.group(1)] = int(m.group(2))
+    out, n = [], 0
+    for ln in lines:
+        m = _FOP_RE.match(ln)
+        if m and (policy is True or (m.group(5) and dbg_line.get(m.group(5).rsplit("!", 1)[1]) in policy)):
+            ln = "%scall float @rr_ee_%s_s(float %s, float %s)%s\n" % m.group(1, 2, 3, 4, 5)
+            n += 1
+        out.append(ln)
+    if n:
+        out.append(_HELPER % {"op": "add", "attr": _ATTR_ID} + _HELPER % {"op": "sub", "attr": _ATTR_ID})
+        out.append("attributes #%d = { alwaysinline nounwind }\n" % _ATTR_ID)
+    return "".join(out), n
+
+
 def main(argv):
     cc, args = argv[0], argv[1:]
     try:
@@ -56,9 +140,36 @@ def main(argv):
     s_args = list(args)
     s_args[s_args.index("-c")] = "-S"
     s_args[s_args.index("-o") + 1] = asm_path
-    rc = subprocess.call([cc] + s_args)
-    if rc:
-        return rc
+    policy = mask_policy(os.path.splitext(os.path.basename(norm))[0])
+    if policy is not None:
+        ll_path = obj + ".ll"
+        ir_args = list(s_args)
+        ir_args[ir_args.index("-o") + 1] = ll_path
+        rc = subprocess.call([cc] + ir_args + ["-emit-llvm", "-fno-vectorize", "-fno-slp-vectorize"])
+        if rc:
+            return rc
+        with open(ll_path, "r", encoding="utf-8", errors="surrogateescape") as f:
+            ir = f.read()
+        ir, _ = rewrite_ir(ir, policy)
+        with open(ll_path, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
+            f.write(ir)
+        # IR input: drop the source-only args (dependency files, defines, includes are ignored with a warning)
+        ll_args = [a for a in s_args if a != src]
+        for flag in ("-MD", "-MMD"):
+            while flag in ll_args:
+                ll_args.remove(flag)
+        for flag in ("-MT", "-MF"):
+            while flag in ll_args:
+                i = ll_args.index(flag)
+                del ll_args[i:i + 2]
+        rc = subprocess.call([cc] + ll_args + [ll_path, "-Wno-unused-command-line-argument"])
+        if rc:
+            return rc
+        os.remove(ll_path)
+    else:
+        rc = subprocess.call([cc] + s_args)
+        if rc:
+            return rc
     with open(asm_path, "r", encoding="utf-8", errors="surrogateescape") as f:
         asm = f.read()
     x64 = "x86_64" in os.path.basename(cc) or "-m64" in args

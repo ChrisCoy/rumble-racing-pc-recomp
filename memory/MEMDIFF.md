@@ -7,27 +7,23 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-10 #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-10 #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
 | sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-10 #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Player car position: 1-3 ulp left after the EE FPU mode fix = PCSX2 add.s/sub.s guard-bit masking**
-   (sandbox_drive/sandbox_heap/carspawn2). #6 made car_update_physics_tick bit-exact vs the ps2tr interpreter
-   (frames 3-6, 395-413 words agree, 0 differ) and car y equal at frame 3, z until frame 10; car x still BF1FFBCA vs
-   PS2 BF1FFBCB at frame 4. Proof of the cause: interpreter on ALL PS2 entry inputs (calldump) still gives BF1FFBCA;
-   with PCSX2's `FPU_ADD_SUB` (x86/iFPU.cpp: before the chop add, clear the low `expdiff-1` mantissa bits of the
-   operand with the smaller exponent; diff >= 25 -> sign only) applied to add.s/sub.s ONLY (fn 0/1, not ACC/madd)
-   the interpreter gives BF1FFBCB = PS2, from native inputs too (applying it to adda/madd overshoots: BF1FFBCC).
-   Next: (a) put the masking into ps2tr `r5900.py` fn 0/1 (scratch patch was: `A(*pcsx2_addsub_mask(F(fs), F(ft)))`;
-   the madd path keeps plain add_rz); (b) native: rewrite scalar `fadd/fsub float` of legacy_src into an
-   always-inline masked helper. Plan: in tools/ee_fpu_cc.py emit IR (`-S -emit-llvm -fno-vectorize
-   -fno-slp-vectorize`), replace `fadd/fsub float` (keep `, !dbg` suffix, drop fast-math flags) with
-   `call float @rr_ee_add_s`, append the helper's IR (compile a C helper once), then `-O2 -c x.ll`. Check first that
-   VU0 C emulation (vadd/vsub lanes) does not go through scalar fadd, or exclude those files (PCSX2 VU has no mask).
-   Also seen: native `actor_align_to_ground` stores car y=0 once more than PS2 at spawn (same value); fnoracle
-   call-tree "DIFFER ....track_tri_height_normal" depth is an interpreter artifact (frameless caller / tail call:
-   sp-based depth), and one stale word `a0+0x180` (0x00C3DEC0) differs from frame 4 on (stale stack class).
+1. **Guard-bit masking in mixed FPU+VU0 functions (curation)** (sandbox_drive/sandbox_heap). #7 added the PCSX2
+   FPU_ADD_SUB masking (ps2tr + native IR rewrite, list `tools/ee_fpu_mask.txt`): 184 whole files + car tick line
+   446; carspawn2 now 0 game words. The car block is still exact at s000/d000 (frame 273) but x/z differ 1-3 ulp at
+   frame 274 (sandbox_heap watch). Masking hits on that tick (`local/memdiff/mask_hits.py LCR`, r5900.MASK_HITS):
+   car_update_chassis_physics 0x13B6F4/0x13C710/0x13C778/0x13CD24/0x13D234, car_update_drivetrain 0x137D90/0x137D9C,
+   track_query_ground 0x162770, track_raycast_walls 0x162E64/68, track_collide_obb_terrain 0x1634C8, car tick 0x144854
+   (= lines 581/582 `0x16C - c0`, `0xA4C + c1`: tried, d000 +4 words / +1 object, no car gain -> reverted, unexplained).
+   CAUTION: fnoracle at frame 274 disagrees with native even unmasked (51 words, 1e-4 rel, retail != PS2 too): the
+   capture's inputs are incomplete there, so verify by memdiff/watch, not that oracle run. Policy "mask mixed files
+   wholesale" A/B: d000 exact 88.5k->84.0k, d120 109.4k->100.2k, d300 118.0k->122.3k, ulp mixed, wrong for
+   VU0 lanes -> not adopted. Next: map the hit pcs above to C lines (ps2tr.binary.disasm around the pc), add them as
+   `stem:lines`, rebuild (delete the .obj: the launcher change does not retrigger ninja), compare carx at 274.
 2. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
    01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
    so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
@@ -43,6 +39,10 @@ fixed items move to Settled as one line.
    round to nearest, see rac1-native oracle lessons) before settling.
 
 ## Settled
+- Car x 1 ulp at frame 4 (carspawn2): PCSX2 masks the smaller add operand's low expdiff-1 bits (iFPU.cpp
+  FPU_ADD_SUB, also ACC/madd forms); ps2tr `pcsx2_addsub_mask`, native `tools/ee_fpu_cc.py` IR rewrite of listed
+  files/lines (`tools/ee_fpu_mask.txt`, `ee_fpu_mask_gen.py`); carspawn2 c006 0 game words, sandbox_drive d000
+  objects 189->174, d300 exact 123.0k->118.0k (2026-12-10 #7).
 - Car physics ~400 words 1-3 ulp per tick vs retail: native ran SSE round-to-nearest; EE add/sub/mul round toward
   zero (no denormals) while div/sqrt/soft doubles round to nearest. Game thread now MXCSR RZ+FTZ+DAZ
   (`rr_ee_fpu_enter`, src/game/overrides/ee_fpu.c; `RR_EE_FPU=0` = old mode for A/B) and launcher
