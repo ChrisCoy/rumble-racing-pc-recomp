@@ -139,8 +139,17 @@ end to the usual `dumps/`, `watch.csv`, `calls.csv`. Fallback to the stop-based 
 at the same stop into `dumps_live/` and prints the differing words. sandbox_heap.scn: 22.6 s instead of 58 s;
 calls.csv / watch.csv byte-identical to the stop-based reference; dumps 0 words vs the live read; two recorder runs
 0 words apart, while two stop-based runs differ by 25-26 words and diverge ~300 words from the recorder runs after
-`watch` starts (PCSX2 memchecks split every load/store into its own block, which shifts emulated timing). The
-per-frame stop for scenario ticks, pad mailbox and screenshots remains.
+`watch` starts (PCSX2 memchecks split every load/store into its own block, which shifts emulated timing).
+
+**Sparse frame stops.** `ps2_run.py` no longer stops every frame: after each tick `next_wake()` computes the next
+frame where the scenario can act (end of `wait`/`press`, `burst`/`shot` frames, the next step) and arms
+`recorder_break {frame, conds}`; an `until` becomes a condition the recorder evaluates inside PCSX2 at every
+gs_swap_buffers (same read rules as `scenario.read_value`), so the EE pauses itself exactly on that frame.
+`trace.csv` / `car.log` stay per frame: the recorder logs `probes` (`BASE[>OFF...]/LEN`, `>OFF` = follow a u32
+pointer then add OFF) every frame, and the line / pad mask between stops is constant. race_finish.scn: 55 stops
+instead of 1797, timeline / trace / car.log / shots identical; sandbox_heap.scn: 8 stops instead of 334, all
+outputs (incl. dumps, calls, watch) byte-identical. Most remaining wall time is the game's own loading at real-time
+speed. `RR_PS2_EVERY_FRAME=1` = the old per-frame stops. MCP: `pcsx2_recorder_break`, `probes` on start.
 
 **MCP** (`D:/programas/PCSX2-MCP/pcsx2-mcp-server/dist/index.js`, backup `index.js.bak-pre-recorder`):
 `pcsx2_recorder_start/status/stop/snapshot/add/remove` drive it; `pcsx2_recorder_info`, `pcsx2_recorder_read_memory

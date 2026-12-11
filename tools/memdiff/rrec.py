@@ -25,6 +25,7 @@ directive (side "ps2"). Format (little endian):
     3 WRITE    u64 frame, u64 cycle, u32 pc, u32 addr, u32 size, u32 watch, u8 old[16], u8 new[16],
                u32 wstart, u32 wlen, u8 wold[64], u32 n, u32 callers[n]
     4 END      JSON stats
+    5 PROBES   u64 frame, u32 n, n x (u32 len (0xFFFFFFFF = missing), bytes[len])   (every frame, header "probes")
 """
 from __future__ import annotations
 
@@ -46,7 +47,7 @@ except ImportError:  # pragma: no cover
     def _unzstd(b: bytes) -> bytes:
         return _zs.ZstdDecompressor().decompress(b, max_output_size=1 << 31)
 
-SNAPSHOT, CALL, WRITE, END = 1, 2, 3, 4
+SNAPSHOT, CALL, WRITE, END, PROBES = 1, 2, 3, 4, 5
 
 
 @dataclass
@@ -108,6 +109,7 @@ class Rec:
         self.calls: list[Call] = []
         self.writes: list[Write] = []
         self.end: dict | None = None
+        self.probes: list[tuple[int, list[bytes | None]]] = []   # (frame, value per header probe)
         self.truncated = False
         self._scan()
 
@@ -146,6 +148,18 @@ class Rec:
                     callers = list(struct.unpack_from(f"<{n}I", p, 140))
                     self.writes.append(Write(frame + 1, cycle, pc, addr, size, watch, old[:size], new[:size],
                                              wstart, wold, callers))
+                elif typ == PROBES:
+                    frame, n = struct.unpack_from("<QI", p)
+                    pos, vals = 12, []
+                    for _ in range(n):
+                        (ln,) = struct.unpack_from("<I", p, pos)
+                        pos += 4
+                        if ln == 0xFFFFFFFF:
+                            vals.append(None)
+                        else:
+                            vals.append(p[pos:pos + ln])
+                            pos += ln
+                    self.probes.append((frame, vals))
                 elif typ == END:
                     self.end = json.loads(p)
         if self.truncated:

@@ -1,11 +1,17 @@
 """Run a parity scenario against the original game in PCSX2 (reference side).
 
-Video pass (default): a permanent breakpoint on gs_swap_buffers (0x00122760) stops the EE once per frame, exactly
-where the native port presents. At each stop the scenario ticks (RAM reads via the DebugServer), the pad mailbox is
-written, and requested shots are captured. The PCSX2 window shows the GS output with some display lag, so every shot
-is captured at the stops N, N+1, N+2 (NAME@0..2.png); compare_video.py keeps the best match. With the patched PCSX2
-(non-stop recorder, tools/memdiff/README.md) `dump` / `watch` / `calls` go through the recorder (RecorderSide): no
-extra EE stops, ~5 ms dumps, exported from OUT/ps2.rrec at the end.
+Video pass (default): the scenario ticks at gs_swap_buffers (0x00122760), exactly where the native port presents.
+At a tick stop the scenario runs (RAM reads via the DebugServer), the pad mailbox is written, and requested shots are
+captured. The PCSX2 window shows the GS output with some display lag, so every shot is captured at the stops N,
+N+1, N+2 (NAME@0..2.png); compare_video.py keeps the best match.
+With the patched PCSX2 (non-stop recorder, tools/memdiff/README.md):
+  * sparse stops: the EE free-runs and the recorder's break plan pauses it only on frames where the scenario acts
+    (next_wake: end of a wait/press, an `until` condition - evaluated inside PCSX2 every frame - or its timeout,
+    burst/shot frames); race_finish.scn: 55 stops instead of 1797, every output byte-identical;
+  * trace.csv / car.log stay per frame: rebuilt from recorder probes (SPARSE_PROBES) + the stop segments;
+  * `dump` / `watch` / `calls` go through the recorder (RecorderSide): no extra EE stops, ~5 ms dumps, exported
+    from OUT/ps2.rrec at the end.
+RR_PS2_EVERY_FRAME=1 (or an older PCSX2) = a breakpoint stop at every frame, as before.
 
 Audio pass (--audio): the EE free-runs (no per-frame stops, so audio is not chopped), rr_loopback.exe records the
 PCSX2 audio (process loopback, or endpoint loopback before Win build 20348), frames = the game swap counter
@@ -83,12 +89,56 @@ def car_body_state(read) -> str:
     raw = read(body + 0x60, 0x80)
     if not raw or len(raw) != 0x80:
         return ""
+    dtb = read(scn.GP + 0xBC4, 4)
+    dt = int.from_bytes(dtb, "little", signed=True) if dtb and len(dtb) == 4 else -1
+    return car_fmt(raw, dt)
+
+
+def car_fmt(raw: bytes, dt: int) -> str:
+    """raw = 0x80 bytes at body+0x60 (vel +0x00, angvel +0x20, pos +0x70)."""
+    import struct
     v = struct.unpack_from("<3f", raw, 0x00)
     w = struct.unpack_from("<3f", raw, 0x20)
     p = struct.unpack_from("<3f", raw, 0x70)
-    dtb = read(scn.GP + 0xBC4, 4)
-    dt = int.from_bytes(dtb, "little", signed=True) if dtb and len(dtb) == 4 else -1
     return "pos=%.3f,%.3f,%.3f vel=%.3f,%.3f,%.3f ang=%.3f,%.3f,%.3f dt=%d" % (*p, *v, *w, dt)
+
+
+# Sparse mode: values the per-frame trace.csv / car.log need, sampled by the recorder at every gs_swap_buffers
+# (recorder probe specs BASE[>OFF...]/LEN): screen [gp+0x120C] s16, state gp+0xAF4 u8, player body
+# (gp+0xBB0 -> +0xEC -> +0x0C) +0x60..+0xE0, dt gp+0xBC4.
+SPARSE_PROBES = ";".join([f"0x{scn.GP + 0x120C:X}>0/2", f"0x{scn.GP + 0xAF4:X}/1",
+                          f"0x{scn.GP + 0xBB0:X}>0xEC>0xC>0x60/128", f"0x{scn.GP + 0xBC4:X}/4"])
+
+
+def until_cond(st) -> str:
+    """Recorder break condition for an `until` step (PROBE|SIGNED|OP|VALUE), same read rules as read_value."""
+    a = st.addr
+    probe = f"0x{a.base:X}>0x{a.off:X}/{st.width}" if a.deref else f"0x{a.base:X}/{st.width}"
+    return f"{probe}|{1 if st.signed else 0}|{st.cmp}|{st.value}"
+
+
+def next_wake(it: scn.Interp, frame: int, pending: list) -> tuple[int, str]:
+    """Sparse mode: the next frame at which Interp.tick() can do anything (plus an `until` condition that may
+    make it earlier). Between those frames tick() is a no-op: `wait`/`press` only count frames, `until` only
+    re-reads its value (checked by the recorder at every frame instead), bursts fire on known frames."""
+    nxt = frame + 1
+    if pending or it.pc >= len(it.steps):
+        return nxt, ""
+    cands = []
+    if it.burst_left:
+        cands.append(max(it.burst_next, nxt))
+    st = it.steps[it.pc]
+    cond = ""
+    if not it.started:
+        cands.append(nxt)               # the next step starts on the next frame
+    elif st.op in ("wait", "press"):
+        cands.append(max(it.step_start + st.n, nxt))
+    elif st.op == "until":
+        cands.append(max(it.step_start + st.n, nxt))   # timeout frame; the condition can stop it earlier
+        cond = until_cond(st)
+    elif not (st.op == "end" and it.burst_left):
+        cands.append(nxt)
+    return min(cands), cond
 
 
 def write_dump(out: Path, ev, read) -> None:
@@ -268,17 +318,53 @@ class RecorderSide:
         self.active = False
         self.misaligned = 0
 
-    def start(self, c) -> bool:
+    def start(self, c, probes: str = "") -> bool:
         if os.environ.get("RR_PS2_NO_RECORDER", "0") == "1":
             return False
         try:
-            c.call("recorder_start", path=self.path.as_posix(), frame_pc=f"0x{GS_SWAP:X}", regions="ee", every=0)
+            c.call("recorder_start", path=self.path.as_posix(), frame_pc=f"0x{GS_SWAP:X}", regions="ee", every=0,
+                   probes=probes)
         except Exception as e:  # noqa: BLE001
             print(f"[ps2] no recorder in this PCSX2 ({e}): stop-based dump/watch/calls", flush=True)
             return False
         self.active = True
         print(f"[ps2] recorder on -> {self.path}", flush=True)
         return True
+
+    def frames(self) -> int:
+        return int(self.c.call("recorder_status")["frames"])
+
+    def arm_break(self, frame: int, cond: str = "") -> None:
+        self.c.call("recorder_break", frame=frame, conds=cond)
+
+    def export_trace(self, segs: list[tuple[int, int, int]], last_frame: int) -> None:
+        """Sparse mode: per-frame trace.csv / car.log from the recorder's probes (SPARSE_PROBES) and the
+        (frame, line, pad mask) segments of the stops; line and pad do not change between stops."""
+        sys.path.insert(0, str(REPO / "tools" / "memdiff"))
+        import bisect
+        import rrec
+        rec = rrec.Rec(self.path)
+        starts = [s[0] for s in segs]
+        n = 0
+        with open(self.out / "trace.csv", "w", newline="") as tr, open(self.out / "car.log", "w") as carf:
+            trw = csv.writer(tr)
+            trw.writerow(["frame", "line", "screen", "state_af4", "pad"])
+            for frame, vals in rec.probes:
+                if frame > last_frame:
+                    break
+                i = bisect.bisect_right(starts, frame) - 1
+                if i < 0:
+                    continue
+                _, line, mask = segs[i]
+                screen, state, car, dt = vals
+                sp = int.from_bytes(screen, "little", signed=True) if screen else None
+                st = state[0] if state else None
+                trw.writerow([frame, line, -1 if sp is None else sp, st, f"0x{mask:04X}"])
+                if car:
+                    d = int.from_bytes(dt, "little", signed=True) if dt else -1
+                    carf.write(f"[car] f={frame} " + car_fmt(car, d) + "\n")
+                n += 1
+        print(f"[ps2] trace.csv / car.log: {n} frames from probes", flush=True)
 
     def dump(self, ev, frame: int) -> bool:
         name, base, size = ev.name.rsplit(":", 2)
@@ -351,12 +437,24 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
     shots.mkdir(parents=True, exist_ok=True)
     it = scn.Interp(steps)
     rec = RecorderSide(None, out)
+    # sparse: the EE free-runs and the recorder pauses it only on frames where the scenario acts (next_wake);
+    # RR_PS2_EVERY_FRAME=1 or an older PCSX2 -> a breakpoint stop at every gs_swap_buffers (previous behaviour)
+    want_sparse = os.environ.get("RR_PS2_EVERY_FRAME", "0") != "1"
+    mode = {"sparse": False}
 
-    def arm(cc):   # boot stop: frame breakpoint + recorder frame trace point start counting together
-        cc.bp_set(GS_SWAP, temporary=False)
-        rec.start(cc)
+    def arm(cc):   # boot stop: frame stop + recorder frame trace point start counting together
+        if rec.start(cc, SPARSE_PROBES if want_sparse else "") and want_sparse:
+            rec.c = cc
+            rec.arm_break(1)
+            mode["sparse"] = True
+        else:
+            cc.bp_set(GS_SWAP, temporary=False)
     proc, stop, c = drive.launch(elf=elf, keep_alive=False, on_paused=arm)
     rec.c = c
+    sparse = mode["sparse"]
+    print(f"[ps2] frame stops: {'sparse (recorder break plan)' if sparse else 'every frame'}", flush=True)
+    segs: list[tuple[int, int, int]] = []   # sparse: (first frame, line, pad mask) after each stop
+    target, stops, last_report = 1, 0, 0
     # RR_PS2_CALL_DUMP needs full-RAM dumps at call entries: keep the stop-based call logger for that
     rec_calls = rec.active and int(os.environ.get("RR_PS2_CALL_DUMP", "0") or 0) == 0
     tl = open(out / "timeline.csv", "w", newline="")
@@ -373,8 +471,10 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
     t0 = time.time()
     try:
         while frame < max_frames:
-            if not c.wait_paused(stall):   # FMVs (host_play_flm on native) do not swap buffers: long gaps are normal
-                print(f"[ps2] no frame stop within {stall:.0f} s (frame={frame}, pc={c.pc():08X})", flush=True)
+            # FMVs (host_play_flm on native) do not swap buffers: long gaps are normal; sparse: + the frames to go
+            limit = stall + (max(0, target - frame) / 30.0 if sparse else 0.0)
+            if not c.wait_paused(limit):
+                print(f"[ps2] no frame stop within {limit:.0f} s (frame={frame}, pc={c.pc():08X})", flush=True)
                 rc = 3
                 break
             pc = c.pc()
@@ -383,7 +483,11 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                     watch.hit(frame)
                 c.resume()
                 continue
-            frame += 1
+            if sparse:
+                frame = rec.frames()
+            else:
+                frame += 1
+            stops += 1
             read = c.read
             for ev in it.tick(frame, read, c.write):
                 tw.writerow([ev.frame, ev.line, ev.kind, ev.name, 0])
@@ -415,15 +519,18 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                     if rec.active:
                         rec.drop(calls=ev.kind == "end" and rec_calls, watches=True)
             tl.flush()
-            sp = scn.read_value(read, scn.parse_addr("[gp+0x120C]", {}), 2, True)
-            st = scn.read_value(read, scn.parse_addr("gp+0xAF4", {}), 1, False)
             mask = sum(scn.NATIVE_MASK[b] for b in it.buttons(0))
-            trw.writerow([frame, it.current_line(), -1 if sp is None else sp, st, f"0x{mask:04X}"])
-            tr.flush()
-            car = car_body_state(read)
-            if car:
-                carf.write(f"[car] f={frame} " + car + "\n")
-                carf.flush()
+            if sparse:   # trace.csv / car.log are rebuilt per frame from the recorder probes at the end
+                segs.append((frame, it.current_line(), mask))
+            else:
+                sp = scn.read_value(read, scn.parse_addr("[gp+0x120C]", {}), 2, True)
+                st = scn.read_value(read, scn.parse_addr("gp+0xAF4", {}), 1, False)
+                trw.writerow([frame, it.current_line(), -1 if sp is None else sp, st, f"0x{mask:04X}"])
+                tr.flush()
+                car = car_body_state(read)
+                if car:
+                    carf.write(f"[car] f={frame} " + car + "\n")
+                    carf.flush()
             pad = pad_for(it)
             if pad != last_pad:
                 c.write(drive.MAILBOX, pad)
@@ -437,15 +544,21 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                 if left > 1:
                     still.append((name, left - 1))
             pending = still
-            if frame % 300 == 0:
-                print(f"[ps2] frame {frame} line {it.current_line()} {frame / (time.time() - t0):.1f} f/s", flush=True)
+            if frame // 300 > last_report:
+                last_report = frame // 300
+                print(f"[ps2] frame {frame} line {it.current_line()} {frame / (time.time() - t0):.1f} f/s "
+                      f"({stops} stops)", flush=True)
             if it.finished and not pending:
                 break
+            if sparse and frame < max_frames:
+                target, cond = next_wake(it, frame, pending)
+                target = min(target, max_frames)
+                rec.arm_break(target, cond)
             c.resume()
         if it.failed:
             print(f"[ps2] scenario failed: {it.failed}", flush=True)
             rc = 2
-        print(f"[ps2] finished at frame={frame} rc={rc}", flush=True)
+        print(f"[ps2] finished at frame={frame} rc={rc} ({stops} frame stops, {time.time() - t0:.1f} s)", flush=True)
     finally:
         tl.close()
         tr.close()
@@ -461,6 +574,8 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
         proc.kill()
         if rec.active:
             rec.export()
+            if sparse:
+                rec.export_trace(segs, frame)
             if rec.misaligned:
                 print(f"[ps2] WARNING {rec.misaligned} dumps with recorder/scenario frame mismatch", flush=True)
     return rc
