@@ -10,10 +10,19 @@ on both sides: PS2 = retail + the decomp mod (JAL hook in RR_HandleCact), native
 Tests:
   - inventory: how many records the track spawned, how many distinct props reached the gallery, each prop's hit
     points / flags, all alive and standing on the arena floor;
-  - smash, one test per gallery row: for every prop the car starts 14 m north with Nitro of it facing south, full throttle
-    through it, then brakes. Per prop: hit, destroyed, car got past it (blocked by unbreakable ones), speed at
-    contact, speed lost in the impact, distance the prop was knocked (when it survives), plus a screenshot of the
-    debris / broken model.
+  - smash, one test per gallery row: every prop is respawned fresh, then the car starts 14 m north of it facing south,
+    fires Nitro and drives full throttle through it. Per prop: hit, outcome at the end of the run (broken / thrown
+    are merged, pushed, untouched), speed at contact, speed lost in the impact, plus a screenshot of the debris /
+    broken model. The car is then moved away and the prop read again 1.5 s later ("broke after settling").
+
+Run-to-run noise, the same on PS2 and native (investigated 2026-12-11 with repeated p01 / p02 runs on both sides):
+  - a launched prop breaks or not depending on how it lands -> broken and thrown (> THROWN) are one outcome;
+  - a pushed prop is killed by the game once its physics body comes to rest (actor_prop_dispatch event 6: rest ->
+    timer -> hp -1). While the car is parked against it, it never rests: the car is moved off before the settle read.
+    Whether a borderline prop (SE1 p01, hp 100, pushed ~1.9 m) counts as at rest is chaotic on both sides (5 runs:
+    PS2 3 / native 4 broke), so the settled state is information only;
+  - leftover car / prop state from the previous run changes the next one (SE1 p02 was driven past without contact):
+    fresh props via g_gallery_reset before every run, car moved away after it.
 """
 from __future__ import annotations
 
@@ -31,6 +40,7 @@ APPROACH = 14.0             # m north of the prop where each run starts (rows ar
 RUN_TICKS = 3000            # 2.5 s of full throttle with Nitro (a standing start without it reaches only ~4.5 m/s
                             # at the prop: most props are then just pushed aside)
 CONTACT = 2.5               # car centre within this of the prop = hit
+SETTLE_TICKS = 1800          # after the car is moved off: a pushed prop's physics rests, then its death timer runs
 THROWN = 12.0               # a surviving prop knocked further than this was launched: launched SE1 props land
                             # 14-19 m away, pushed ones 1-9.4 m (p15, 9999 hp: 7.5-9.4 m run to run on both sides)
 
@@ -103,7 +113,9 @@ def _smash_row(s, ctx: TestContext, row: int) -> dict[str, Any]:
         samples = tr.record({"CROSS"}, ticks=RUN_TICKS)
         st = _actor_state(s, {"addr": sl["addr"], "id": sl["id"], "pos": sl["pos"]})
         s.capture_shot(ctx, k)
-        s.hold_for_ticks({"SQUARE"}, delta_ticks=1200)   # brake before the next row
+        s.teleport_car(-70.0, 0.2, -55.0, yaw_deg=180.0, settle_ticks=200)   # off the prop, clear of the rows
+        s.wait_ticks(SETTLE_TICKS)
+        st_settled = _actor_state(s, {"addr": sl["addr"], "id": sl["id"], "pos": sl["pos"]})
         _save_trace(TestContext(out_dir=ctx.out_dir, take_shots=ctx.take_shots, tag=f"{ctx.tag}_{k}"), samples)
         d = [math.dist((smp["cars"][0]["pos"][0], smp["cars"][0]["pos"][2]), (px, pz)) for smp in samples]
         near = [smp for smp, dd in zip(samples, d) if dd < CONTACT]
@@ -116,12 +128,11 @@ def _smash_row(s, ctx: TestContext, row: int) -> dict[str, Any]:
         out[f"{k}_hit"] = bool(near)
         out[f"{k}_destroyed"] = not st["alive"]
         out[f"{k}_passed"] = end_z < pz - 2.0
+        out[f"{k}_broke_after_settling"] = st["alive"] and not st_settled["alive"]
         out[f"{k}_contact_speed"] = round(abs(near[0]["cars"][0]["speed"]), 2) if near else 0.0
         out[f"{k}_speed_loss"] = round(max([e["drop"] for e in ev] + [0.0]), 2)
         out[f"{k}_knocked"] = round(st["moved"], 2) if st["alive"] else 0.0
-        # A launched prop breaks or not depending on how it lands: run to run, on BOTH sides (SE1 p11 / p14
-        # flipped between "thrown 15-19 m" and "broken" in repeated PS2 and native runs). Compare the outcome with
-        # broken and thrown merged; the exact distance / destroyed flag are information only.
+        # launched props break or not on landing (both sides): broken and thrown are one outcome
         if not st["alive"] or st["moved"] > THROWN:
             outcome = "broken_or_thrown"
         elif st["moved"] > 0.3:
@@ -132,6 +143,7 @@ def _smash_row(s, ctx: TestContext, row: int) -> dict[str, Any]:
         destroyed += not st["alive"]
         launched += outcome == "broken_or_thrown"
     out["destroyed_count"] = destroyed
+    out["broke_after_settling_count"] = sum(bool(out[f"p{sl['i']:02d}_broke_after_settling"]) for sl in slots)
     out["broken_or_thrown_count"] = launched
     out["any_destroyed"] = destroyed > 0
     _after_reload(s)
@@ -145,7 +157,9 @@ _SMASH_TOL = {
     **{f"p{i:02d}_{m}": t for i in range(30) for m, t in (
         ("hit", Tolerance("bool")), ("outcome", Tolerance("exact")),
         ("contact_speed", Tolerance("abs", 2.0)), ("speed_loss", Tolerance("abs", 2.0)),
-        ("destroyed", Tolerance("info")), ("knocked", Tolerance("info")), ("passed", Tolerance("info")))},
+        ("destroyed", Tolerance("info")), ("knocked", Tolerance("info")), ("passed", Tolerance("info")),
+        ("broke_after_settling", Tolerance("info")))},
+    "broke_after_settling_count": Tolerance("info"),
 }
 
 for _row in range(2):   # SE1 has 19 distinct props: rows 0 (10) and 1 (9)
@@ -156,8 +170,9 @@ for _row in range(2):   # SE1 has 19 distinct props: rows 0 (10) and 1 (9)
     register_test(
         name=f"map_props_se1_smash_row{_row}",
         category="map_props",
-        description=f"Drive through each SE1 prop of gallery row {_row} (z={-104 + 18 * _row}) with Nitro from 14 m: hit, destroyed, "
-                    "got past, contact speed, speed lost, knock distance; screenshot of the debris per prop.",
+        description=f"Drive through each SE1 prop of gallery row {_row} (z={-104 + 18 * _row}) with Nitro from 14 m: hit, "
+                    "outcome (broken-or-thrown / pushed / untouched), contact speed, speed lost; broke after settling "
+                    "(info); screenshot of the debris per prop.",
         tolerances=_SMASH_TOL,
         requires_reload_after=True,
         expect={"any_destroyed": True},
