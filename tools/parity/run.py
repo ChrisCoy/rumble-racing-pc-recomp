@@ -19,6 +19,11 @@ Scenario header directives (comment lines at the top of the .scn):
   python tools/parity/run.py boot_menu                 # one scenario
   python tools/parity/run.py --all                     # every scenario
   python tools/parity/run.py title --only video --refresh-ref
+  python tools/parity/run.py --all --no-audio          # skip audio passes (or set RR_PARITY_NO_AUDIO=1 once)
+
+Audio passes record PCSX2 with WASAPI loopback; before Windows build 20348 that is the whole desktop mix, so any
+other sound on the PC ends up in the reference. --no-audio / RR_PARITY_NO_AUDIO=1 = video passes only (the last
+audio results stay in the report, as with --only video).
   python tools/parity/run.py --list                    # scenarios + last report status
 """
 from __future__ import annotations
@@ -28,6 +33,7 @@ import csv
 import hashlib
 import html
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -226,7 +232,14 @@ def main() -> int:
     ap.add_argument("--native-only", action="store_true", help="do not touch PCSX2 (reference must be cached)")
     ap.add_argument("--compare-only", action="store_true", help="re-run the comparison on existing outputs")
     ap.add_argument("--timeout", type=float)
+    ap.add_argument("--no-audio", action="store_true",
+                    help="skip audio passes (default when RR_PARITY_NO_AUDIO=1): the PC can be used meanwhile")
     a = ap.parse_args()
+    if a.no_audio or os.environ.get("RR_PARITY_NO_AUDIO", "0") == "1":
+        if a.only == "audio":
+            ap.error("--only audio with --no-audio / RR_PARITY_NO_AUDIO=1")
+        a.only = "video"
+        print("[parity] audio passes skipped (--no-audio / RR_PARITY_NO_AUDIO=1)", flush=True)
     names = sorted(p.stem for p in SCN_DIR.glob("*.scn"))
     if a.list:
         for n in names:

@@ -41,15 +41,21 @@ sys.path.insert(0, str(HERE))
 import drive  # noqa: E402
 import scenario as scn  # noqa: E402
 
-# scePadRead stub that serves port 1 from mailbox+0x40 (lui t0,0xF; andi t3,a0,1; sll t3,t3,6; addu t0,t0,t3; then the
+# scePadRead stub that serves port 1 from mailbox+0x80 (lui t0,0xF; andi t3,a0,1; sll t3,t3,7; addu t0,t0,t3; then the
 # stock copy loop) so `p2:` buttons reach the game. The upstream stub ignores the port argument.
-drive.PAD_STUB = [0x3C08000F, 0x308B0001, 0x000B5980, 0x010B4021] + drive.PAD_STUB[1:]
+# NOT +0x40: that is ps2tr's DOORBELL word (0x000F0040). An idle pad is non-zero there, so the doorbell's conditional
+# breakpoint at scePadRead (`[0xF0040]!=0`) fired on every pad read - an EE stop every frame, even in free-running
+# passes (audio, sparse video).
+PAD2 = 0x80
+from ps2tr.pcsx2 import DOORBELL  # noqa: E402
+assert not drive.MAILBOX + PAD2 <= DOORBELL < drive.MAILBOX + PAD2 + 32 and not DOORBELL < drive.MAILBOX + 32
+drive.PAD_STUB = [0x3C08000F, 0x308B0001, 0x000B59C0, 0x010B4021] + drive.PAD_STUB[1:]
 _orig_patch_pad = drive.patch_pad
 
 
 def _patch_pad_2p(c):
     _orig_patch_pad(c)
-    c.write(drive.MAILBOX + 0x40, drive.pad_bytes(set()))
+    c.write(drive.MAILBOX + PAD2, drive.pad_bytes(set()))
 
 
 drive.patch_pad = _patch_pad_2p
@@ -60,10 +66,15 @@ FRAME_COUNTER = 0x001EF384   # D_001EF384, incremented by gs_swap_buffers
 FPS = 59.94
 
 
-def pad_for(it: scn.Interp) -> bytes:
-    # 96 bytes: port 0 pad at mailbox+0, port 1 pad at mailbox+0x40 (see drive.PAD_STUB)
-    return (drive.pad_bytes({b.upper() for b in it.buttons(0)})
-            + bytes(32) + drive.pad_bytes({b.upper() for b in it.buttons(1)}))
+def pad_for(it: scn.Interp) -> tuple[bytes, bytes]:
+    # port 0 pad at mailbox+0, port 1 pad at mailbox+PAD2 (see PAD_STUB); write_pad() never touches the doorbell
+    return (drive.pad_bytes({b.upper() for b in it.buttons(0)}), drive.pad_bytes({b.upper() for b in it.buttons(1)}))
+
+
+def write_pad(c, pad: tuple[bytes, bytes], last: tuple[bytes, bytes] | None) -> None:
+    for port, off in ((0, 0), (1, PAD2)):
+        if last is None or pad[port] != last[port]:
+            c.write(drive.MAILBOX + off, pad[port])
 
 
 def qpc100() -> int:
@@ -432,6 +443,53 @@ class RecorderSide:
             print(f"[ps2] watch.csv: {n} writes", flush=True)
 
 
+class SpeedMeter:
+    """Emulation speed while the EE runs: wait_paused polls `status` every 5 ms anyway; the EE cycle counter
+    (32-bit, wraps every 14.6 s at 294.912 MHz) is accumulated per poll. OUT/speed.csv: one row per ~1 s of
+    running (speed % of real PS2 time) and one row per stop (time spent paused there)."""
+    EE_HZ = 294_912_000
+
+    def __init__(self, c, path: Path):
+        self.c, self.f = c, open(path, "w", newline="")
+        self.w = csv.writer(self.f)
+        self.w.writerow(["wall_s", "kind", "frame", "speed_pct", "seconds"])
+        self.t_start = time.time()
+        self.t_resume = None
+        self.win_t = self.win_cyc = self.last_cyc = None
+
+    def wait_paused(self, timeout: float, frame: int) -> bool:
+        end = time.time() + timeout
+        while time.time() < end:
+            st = self.c.status()
+            now = time.time()
+            cyc = int(st.get("cycles", 0)) & 0xFFFFFFFF
+            if self.last_cyc is None:
+                self.win_t, self.win_cyc = now, 0
+            else:
+                self.win_cyc += (cyc - self.last_cyc) & 0xFFFFFFFF
+            self.last_cyc = cyc
+            if now - self.win_t >= 1.0 or st["paused"]:
+                if now > self.win_t and self.win_cyc:
+                    self.w.writerow([f"{now - self.t_start:.2f}", "run", frame,
+                                     f"{self.win_cyc / (now - self.win_t) / self.EE_HZ * 100:.1f}",
+                                     f"{now - self.win_t:.2f}"])
+                self.win_t, self.win_cyc = now, 0
+            if st["paused"]:
+                self.t_stop = now
+                return True
+            time.sleep(0.005)
+        return False
+
+    def resumed(self, frame: int) -> None:
+        now = time.time()
+        self.w.writerow([f"{now - self.t_start:.2f}", "stop", frame, "", f"{now - self.t_stop:.3f}"])
+        self.f.flush()
+        self.last_cyc = None   # cycles do not advance while paused; restart the window after resume
+
+    def close(self) -> None:
+        self.f.close()
+
+
 def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, elf: str | None = None) -> int:
     shots = out / "shots"
     shots.mkdir(parents=True, exist_ok=True)
@@ -469,11 +527,12 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
     watch = Watcher(c, out)
     calls = CallLogger(c, out)
     t0 = time.time()
+    meter = SpeedMeter(c, out / "speed.csv")
     try:
         while frame < max_frames:
             # FMVs (host_play_flm on native) do not swap buffers: long gaps are normal; sparse: + the frames to go
             limit = stall + (max(0, target - frame) / 30.0 if sparse else 0.0)
-            if not c.wait_paused(limit):
+            if not meter.wait_paused(limit, frame):
                 print(f"[ps2] no frame stop within {limit:.0f} s (frame={frame}, pc={c.pc():08X})", flush=True)
                 rc = 3
                 break
@@ -533,7 +592,7 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                     carf.flush()
             pad = pad_for(it)
             if pad != last_pad:
-                c.write(drive.MAILBOX, pad)
+                write_pad(c, pad, last_pad)
                 last_pad = pad
             still = []
             for name, left in pending:
@@ -554,6 +613,7 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                 target, cond = next_wake(it, frame, pending)
                 target = min(target, max_frames)
                 rec.arm_break(target, cond)
+            meter.resumed(frame)
             c.resume()
         if it.failed:
             print(f"[ps2] scenario failed: {it.failed}", flush=True)
@@ -563,6 +623,7 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
         tl.close()
         tr.close()
         carf.close()
+        meter.close()
         try:
             if c.is_paused():
                 c.bp_remove(GS_SWAP)
@@ -626,10 +687,14 @@ def audio_pass(steps, out: Path, max_seconds: float) -> int:
                                   "qpc100": qpc100()})
             pad = pad_for(it)
             if pad != last_pad:
-                c.write(drive.MAILBOX, pad)
+                write_pad(c, pad, last_pad)
                 last_pad = pad
         if it.failed:
             rc = 2
+        elif not it.finished:   # e.g. the EE stayed paused (2026-12-09 doorbell bug): never cache that as ok
+            print(f"[ps2] ERROR: scenario not finished after {max_seconds:.0f} s (frame={frame}, "
+                  f"paused={c.is_paused()})", flush=True)
+            rc = 6
     finally:
         (Path(str(wav) + ".stop")).write_text("stop")
         try:
