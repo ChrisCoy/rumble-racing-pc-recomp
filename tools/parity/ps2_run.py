@@ -3,7 +3,9 @@
 Video pass (default): a permanent breakpoint on gs_swap_buffers (0x00122760) stops the EE once per frame, exactly
 where the native port presents. At each stop the scenario ticks (RAM reads via the DebugServer), the pad mailbox is
 written, and requested shots are captured. The PCSX2 window shows the GS output with some display lag, so every shot
-is captured at the stops N, N+1, N+2 (NAME@0..2.png); compare_video.py keeps the best match.
+is captured at the stops N, N+1, N+2 (NAME@0..2.png); compare_video.py keeps the best match. With the patched PCSX2
+(non-stop recorder, tools/memdiff/README.md) `dump` / `watch` / `calls` go through the recorder (RecorderSide): no
+extra EE stops, ~5 ms dumps, exported from OUT/ps2.rrec at the end.
 
 Audio pass (--audio): the EE free-runs (no per-frame stops, so audio is not chopped), rr_loopback.exe records the
 PCSX2 audio (process loopback, or endpoint loopback before Win build 20348), frames = the game swap counter
@@ -247,11 +249,116 @@ class CallLogger:
         return True
 
 
+class RecorderSide:
+    """`dump` / `watch` / `calls` through the patched PCSX2's non-stop recorder (tools/memdiff/README.md,
+    "Non-stop recording"): call trace points and store watches log inside PCSX2 without stopping the EE (the old
+    Watcher / CallLogger stop at every hit), a `dump` is a ~5 ms snapshot at the current frame stop instead of a
+    ~16 s DebugServer read. Everything lands in OUT/ps2.rrec and is exported at the end of the run to the same
+    dumps/NAME.bin+json, watch.csv and calls.csv. The recorder's frame trace point is gs_swap_buffers, armed at the
+    same boot stop as the frame breakpoint, so its frame count equals `frame` (checked at every dump).
+    Old DebugServer builds (no recorder) or RR_PS2_NO_RECORDER=1 -> the stop-based classes above."""
+
+    RAM_END = 0x02000000
+
+    def __init__(self, c, out: Path):
+        self.c, self.out, self.path = c, out, out / "ps2.rrec"
+        self.dumps: list[tuple[str, int, int, int, int]] = []   # name, frame, line, base, size
+        self.sigs: dict[int, tuple[int, int]] = {}
+        self.names: dict[int, str] = {}
+        self.active = False
+        self.misaligned = 0
+
+    def start(self, c) -> bool:
+        if os.environ.get("RR_PS2_NO_RECORDER", "0") == "1":
+            return False
+        try:
+            c.call("recorder_start", path=self.path.as_posix(), frame_pc=f"0x{GS_SWAP:X}", regions="ee", every=0)
+        except Exception as e:  # noqa: BLE001
+            print(f"[ps2] no recorder in this PCSX2 ({e}): stop-based dump/watch/calls", flush=True)
+            return False
+        self.active = True
+        print(f"[ps2] recorder on -> {self.path}", flush=True)
+        return True
+
+    def dump(self, ev, frame: int) -> bool:
+        name, base, size = ev.name.rsplit(":", 2)
+        base, size = int(base, 16), int(size, 16)
+        if base + size > self.RAM_END:
+            return False
+        r = self.c.call("recorder_snapshot", frame=frame)
+        if r.get("frames") != frame:
+            self.misaligned += 1
+            print(f"[ps2] WARNING recorder frame {r.get('frames')} != scenario frame {frame}", flush=True)
+        self.dumps.append((name, frame, ev.line, base, size))
+        if os.environ.get("RR_PS2_RECORDER_VERIFY", "0") == "1":   # also read live RAM at this stop (slow)
+            d = self.out / "dumps_live"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{name}.bin").write_bytes(self.c.read(base, size))
+        return True
+
+    def watch(self, name: str, addr: int, width: int) -> None:
+        self.c.call("recorder_add", watches=f"0x{addr:X}:{width}")
+        self.names[addr] = name
+
+    def calls(self, addr: int, ni: int, nf: int) -> None:
+        self.c.call("recorder_add", calls=f"0x{addr:X}")
+        self.sigs[addr] = (ni, nf)
+
+    def drop(self, calls: bool, watches: bool) -> None:
+        self.c.call("recorder_remove", calls=calls, watches=watches)
+
+    def stop(self) -> None:
+        try:
+            st = self.c.call("recorder_stop")
+            print(f"[ps2] recorder: {st.get('frames')} frames, {st.get('snapshots')} snapshots, "
+                  f"{st.get('calls')} calls, {st.get('writes')} writes", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[ps2] recorder_stop failed ({e}): exporting what was flushed", flush=True)
+
+    def export(self) -> None:
+        sys.path.insert(0, str(REPO / "tools" / "memdiff"))
+        import rrec
+        rec = rrec.Rec(self.path)
+        if self.dumps:
+            d = self.out / "dumps"
+            d.mkdir(parents=True, exist_ok=True)
+            by_frame: dict[int, list] = {}
+            for dm in self.dumps:
+                by_frame.setdefault(dm[1], []).append(dm)
+            for frame, mem, _ in rec.iter_states(set(by_frame)):
+                for name, _, line, base, size in by_frame[frame]:
+                    (d / f"{name}.bin").write_bytes(rrec.ee_slice(rec, mem, base, size))
+                    (d / f"{name}.json").write_text(json.dumps({"side": "ps2", "frame": frame, "line": line,
+                                                                "base": base, "size": size, "recorder": True}))
+            print(f"[ps2] exported {len(self.dumps)} dumps from {self.path.name}", flush=True)
+            for name, *_ in self.dumps:
+                live = self.out / "dumps_live" / f"{name}.bin"
+                if live.exists():
+                    a, b = live.read_bytes(), (d / f"{name}.bin").read_bytes()
+                    bad = sum(a[i:i + 4] != b[i:i + 4] for i in range(0, len(a), 4))
+                    print(f"[ps2] verify {name}: recorder vs live read at the same stop: {bad} words differ",
+                          flush=True)
+        if self.sigs:
+            n = rrec.export_calls(rec, self.out / "calls.csv", self.sigs)
+            print(f"[ps2] calls.csv: {n} calls", flush=True)
+        if self.names:
+            n = rrec.export_watch(rec, self.out / "watch.csv", self.names)
+            print(f"[ps2] watch.csv: {n} writes", flush=True)
+
+
 def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, elf: str | None = None) -> int:
     shots = out / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     it = scn.Interp(steps)
-    proc, stop, c = drive.launch(elf=elf, keep_alive=False, on_paused=lambda cc: cc.bp_set(GS_SWAP, temporary=False))
+    rec = RecorderSide(None, out)
+
+    def arm(cc):   # boot stop: frame breakpoint + recorder frame trace point start counting together
+        cc.bp_set(GS_SWAP, temporary=False)
+        rec.start(cc)
+    proc, stop, c = drive.launch(elf=elf, keep_alive=False, on_paused=arm)
+    rec.c = c
+    # RR_PS2_CALL_DUMP needs full-RAM dumps at call entries: keep the stop-based call logger for that
+    rec_calls = rec.active and int(os.environ.get("RR_PS2_CALL_DUMP", "0") or 0) == 0
     tl = open(out / "timeline.csv", "w", newline="")
     tw = csv.writer(tl)
     tw.writerow(["frame", "line", "event", "name", "audio_frames"])
@@ -283,19 +390,30 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                 if ev.kind == "shot":
                     pending.append((ev.name, lag))
                 elif ev.kind == "dump":
-                    write_dump(out, ev, read)
+                    if not (rec.active and rec.dump(ev, frame)):
+                        write_dump(out, ev, read)
                 elif ev.kind == "watch":
                     nm, addr, width = ev.name.rsplit(":", 2)
-                    watch.add(nm, int(addr, 16), int(width))
+                    if rec.active:
+                        rec.watch(nm, int(addr, 16), int(width))
+                    else:
+                        watch.add(nm, int(addr, 16), int(width))
                 elif ev.kind == "calls":
                     fa, ni, nf = ev.name.split(":")
-                    calls.add(int(fa, 16), int(ni), int(nf))
+                    if rec_calls:
+                        rec.calls(int(fa, 16), int(ni), int(nf))
+                    else:
+                        calls.add(int(fa, 16), int(ni), int(nf))
                 elif ev.kind == "uncalls":
                     calls.clear()
+                    if rec_calls:
+                        rec.drop(calls=True, watches=False)
                 elif ev.kind in ("unwatch", "end"):
                     watch.clear()
                     if ev.kind == "end":
                         calls.clear()
+                    if rec.active:
+                        rec.drop(calls=ev.kind == "end" and rec_calls, watches=True)
             tl.flush()
             sp = scn.read_value(read, scn.parse_addr("[gp+0x120C]", {}), 2, True)
             st = scn.read_value(read, scn.parse_addr("gp+0xAF4", {}), 1, False)
@@ -337,8 +455,14 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
                 c.bp_remove(GS_SWAP)
         except Exception:
             pass
+        if rec.active:
+            rec.stop()
         stop.set()
         proc.kill()
+        if rec.active:
+            rec.export()
+            if rec.misaligned:
+                print(f"[ps2] WARNING {rec.misaligned} dumps with recorder/scenario frame mismatch", flush=True)
     return rc
 
 

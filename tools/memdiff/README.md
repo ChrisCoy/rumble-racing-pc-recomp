@@ -92,6 +92,61 @@ patch PS2 words into the capture and re-run `interp_run` (memdiff #5 found the P
 Limits: native return values are not captured (their RAM effects are), no hardware/IOP/VU1 code in the interpreter,
 4-byte arguments only.
 
+## Non-stop recording on PCSX2 (`rrec.py`)
+
+The PS2 side above stops the EE for every frame, memcheck and call (`ps2_run.py`), and a 31 MiB `dump` takes
+~16 s over the DebugServer. The patched PCSX2 in `D:/programas/pcsx2-src` (branch `mcp-recorder`, upstream
+e3badc754 = savestate 0x9A59, same as the old `D:/programas/PCSX2-MCP` exe; build `build-mcp.bat`, run
+`bin/pcsx2-qt.exe`) adds a recorder that captures **without pausing**:
+
+* frame trace point (e.g. `gs_swap_buffers` 0x00122760): copies the chosen regions (`ee`, `ee:BASE:SIZE`, `spr`,
+  `hw`, `vu0`, `vu1`, `iop`, `vu0micro`, `vu1micro`) + GPR/HI/LO/FPR/VU0/COP0 on the EE thread; a writer thread
+  stores the changed 4 KiB pages (zstd) to a `.rrec` file;
+* call trace points: frame, ra, sp, a0..a7, f12..f19 per call;
+* store watches: inline range checks before each EE store (no block splitting); pc, address, old/new bytes, the
+  watched range and the caller chain (stack walk), then the game continues.
+
+Trace points and watches are private to the recorder (installed on the CPU thread, not `CBreakPoints`), so they never
+conflict with user breakpoints or the doorbell. DebugServer commands:
+
+```
+{"cmd":"recorder_start","path":"D:/.../x.rrec","frame_pc":"0x122760","regions":"ee,spr","every":1,
+ "calls":"0x10EBF0","watches":"0x1EF384:4"}            # optional: first_frame max_snapshots keyframe_every slots
+{"cmd":"recorder_status"}   {"cmd":"recorder_stop"}
+```
+```
+python tools/memdiff/rrec.py info  local/rrec/x.rrec
+python tools/memdiff/rrec.py dump  local/rrec/x.rrec --frame 1200 --out local/x/dumps/f1200.bin   # memdiff .bin+.json
+python tools/memdiff/rrec.py dumps local/rrec/x.rrec OUTDIR --every 60
+python tools/memdiff/rrec.py calls local/rrec/x.rrec --out calls.csv --sig 0x0010EBF0:3:0       # ps2_run columns
+python tools/memdiff/rrec.py watch local/rrec/x.rrec --out watch.csv --name swaps=0x001EF384      # watchcmp input
+python tools/memdiff/rrec_selftest.py      # boot, record, stop at 2 checkpoints, compare live RAM/GPRs vs .rrec
+```
+Measured (2026-12-11): self-test 0 differing words / GPRs at two checkpoints 900 frames apart; in a race (user
+savestate) 58.6 swaps/s with and without recording all EE RAM + scratchpad every frame, copy 4.2 ms/frame, ~164 KB
+per frame on disk (use `every`, smaller `ee:BASE:SIZE` regions or `max_snapshots` for long runs). The file is
+readable while recording (flushed per snapshot). `vu1`/`vu1micro` snapshots first wait for the MTVU thread to drain
+(a short sync, not a pause). Limits: a watched store in the delay slot of a branch-likely is logged even when the
+branch is not taken; event `cycle` is the block start. Frame numbers match `ps2_run.py` (snapshot at hit k = frame
+k, events after hit k = frame k+1). More commands while recording: `recorder_snapshot {frame}` (snapshot now, e.g.
+at a breakpoint stop), `recorder_add {calls, watches}`, `recorder_remove {calls: bool, watches: bool}`.
+
+**`ps2_run.py` uses it automatically** (`ps2-decomp/config.toml` [pcsx2] exe = the patched build): the recorder is
+armed at the boot stop together with the frame breakpoint; `watch` / `calls` become recorder targets (no EE stops),
+`dump` is a recorder snapshot at the frame stop (~5 ms instead of ~16 s), all exported from `OUT/ps2.rrec` at the
+end to the usual `dumps/`, `watch.csv`, `calls.csv`. Fallback to the stop-based path: older exe,
+`RR_PS2_NO_RECORDER=1`, or `RR_PS2_CALL_DUMP>0` (calls only). `RR_PS2_RECORDER_VERIFY=1` also reads each dump live
+at the same stop into `dumps_live/` and prints the differing words. sandbox_heap.scn: 22.6 s instead of 58 s;
+calls.csv / watch.csv byte-identical to the stop-based reference; dumps 0 words vs the live read; two recorder runs
+0 words apart, while two stop-based runs differ by 25-26 words and diverge ~300 words from the recorder runs after
+`watch` starts (PCSX2 memchecks split every load/store into its own block, which shifts emulated timing). The
+per-frame stop for scenario ticks, pad mailbox and screenshots remains.
+
+**MCP** (`D:/programas/PCSX2-MCP/pcsx2-mcp-server/dist/index.js`, backup `index.js.bak-pre-recorder`):
+`pcsx2_recorder_start/status/stop/snapshot/add/remove` drive it; `pcsx2_recorder_info`, `pcsx2_recorder_read_memory
+{path, frame, address}` and `pcsx2_recorder_events {kind: calls|writes, match}` read a .rrec without touching the
+emulator (Node 24 zlib zstd).
+
 ## Gotchas
 
 * Only one PCSX2-driving tool at a time (memdiff, parity, sandbox A/B, MCP probes).
