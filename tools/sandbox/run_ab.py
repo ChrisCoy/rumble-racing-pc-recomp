@@ -47,6 +47,7 @@ from tests.sandbox import (  # noqa: E402, F401  (populate REGISTRY with the dec
 )
 import test_ai_driver  # noqa: E402, F401
 import test_collisions  # noqa: E402, F401
+import test_map_props  # noqa: E402, F401
 from tests.sandbox.harness import REGISTRY, SandboxTest, TestContext, compare_test_results  # noqa: E402
 
 import numpy as np  # noqa: E402
@@ -286,7 +287,7 @@ def write_report(out_dir: Path, comps: list[dict[str, Any]], meta: dict[str, Any
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true")
-    ap.add_argument("--category", help="comma list: physics,stunts,powerups,props,ai,tracks_ui,ai_driver,collision")
+    ap.add_argument("--category", help="comma list: physics,stunts,powerups,props,ai,tracks_ui,ai_driver,collision,map_props")
     ap.add_argument("--test", help="comma list of test names")
     ap.add_argument("--side", choices=("both", "ps2", "native"), default="both")
     ap.add_argument("--shots", action="store_true", help="screenshots + side-by-side PNGs")

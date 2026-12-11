@@ -150,6 +150,8 @@ static const TrackEntry kTracks[] = {
     { "JT1.TRK", "Circus Minimus (Joker's Turf - JT1)",   6, 0, 0 },
     { "JT2.TRK", "Outer Limits (Joker's Turf - JT2)",     6, 1, 0 },
     { "DA3.TRK", "Wild Kingdom (Stadium - DA3)",          7, 0, 0 },
+    /* is_custom 2: arena terrain on another retail track + Zone F gallery of that track's breakable props */
+    { "SE1.TRK", "SANDBOX ARENA + SE1 PROPS (Zone F)",    5, 0, 2 },
 };
 #define NUM_TRACKS ((int)(sizeof(kTracks) / sizeof(kTracks[0])))
 #define NUM_CARS   36
@@ -1053,6 +1055,7 @@ extern void __real_frontend_run_screen(u32 on_enter, u32 on_exit, u32 on_frame, 
 extern void __real_race_spawn_starting_grid(void);
 extern void __real_scene_vis_draw_sectors(u32 a0, u32 a1, u32 a2);
 extern s32  __real_actor_pickup_on_collect(u32 actor, u32 car);
+extern s32  __real_actor_create_id(void *init_args);
 
 static int g_boot_hooked = 0;
 
@@ -1102,6 +1105,12 @@ s32 __wrap_actor_pickup_on_collect(u32 actor, u32 car) {
     return __real_actor_pickup_on_collect(actor, car);
 }
 
+/* HOOK 7: RR_HandleCact's only actor_create_id call (PS2 jal 0x0016C554): Zone F prop gallery capture */
+s32 __wrap_actor_create_id(void *init_args) {
+    if (rr_mod_enabled(RR_MOD_SANDBOX)) gallery_capture((const u32 *)init_args);
+    return __real_actor_create_id(init_args);
+}
+
 /* Mod variables the A/B harness reads/writes by name (tests/sandbox: s.sym("g_menu_open") ...). The PS2 harness
  * takes them from debug_mod.elf's .symtab; rr_game's control server (RR_CTL_PORT, `sym NAME`) answers from here. */
 #define RR_SYM(v) { #v, (void *)&v }
@@ -1111,7 +1120,8 @@ static const RrModSym kSandboxSyms[] = {
     RR_SYM(g_debuff_idx), RR_SYM(g_inf_shield), RR_SYM(g_has_saved_pos), RR_SYM(g_saved_mtx),
     RR_SYM(g_pad_prev), RR_SYM(g_pad_held), RR_SYM(g_pad_pressed), RR_SYM(g_pend_id), RR_SYM(g_pend_dur),
     RR_SYM(g_pend_frames), RR_SYM(g_fixed_pups), RR_SYM(g_hazard_pads), RR_SYM(g_egg_pads),
-    RR_SYM(g_next_actor_id), RR_SYM(g_boot_hooked),
+    RR_SYM(g_next_actor_id), RR_SYM(g_boot_hooked), RR_SYM(g_gallery), RR_SYM(g_gallery_count),
+    RR_SYM(g_gallery_captured), RR_SYM(g_gallery_seen), RR_SYM(g_gallery_reset),
     { 0, 0 },
 };
 

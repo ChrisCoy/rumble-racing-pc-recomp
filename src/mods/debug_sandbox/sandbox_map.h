@@ -682,6 +682,142 @@ static u32 spawn_destructible_prop(float x, float y, float z) {
     return game_spawn_actor(desc);
 }
 
+/* ============================================================================
+ * 3b. Map Prop Gallery (Zone F): the base track's own breakable props, one per model
+ * ============================================================================
+ * Arena variants on another retail track (kTracks is_custom == 2, e.g. "SANDBOX ARENA + SE1 PROPS") load that
+ * track's resources under the arena terrain. While the track loads, RR_HandleCact creates its actors through
+ * actor_create_id(init_args = {class_fn, aRSL table, tACT, node}); gallery_capture() (PS2: JAL hook in
+ * RR_HandleCact, native: --wrap=actor_create_id) copies every class-2 record (actor_prop_dispatch, smashable
+ * prop) with a model set not seen yet. mod_sandbox_init_hook then kills the track actors as usual and respawns
+ * the captured records in a grid in the empty south-west quadrant, unchanged except for the position (y = 0:
+ * flag 0x24 bit 0 props snap to the arena floor). Smashed props respawn after 5 s like the golden eggs.
+ * Nothing is copied from the disc into the source: the records come from the running game. */
+#define GALLERY_MAX      30
+#define GALLERY_TACT_MAX 0x78
+#define GALLERY_REFS_MAX 4
+#define GALLERY_COLS     10
+
+typedef struct {
+    u32   actor;          /* live actor (0 = smashed / respawning) */
+    float x, z;           /* gallery position */
+    int   respawn_cd;
+    u32   class_fn;       /* captured init_args[0] */
+    u32   tact_len;
+    u32   n_refs;
+    u32   ref_tag[GALLERY_REFS_MAX];
+    u32   ref_node[GALLERY_REFS_MAX]; /* resolved resource nodes (valid while this track is loaded) */
+    u32   table[1 + 2 * GALLERY_REFS_MAX];
+    u8    tact[GALLERY_TACT_MAX] __attribute__((aligned(16)));
+} GallerySlot;
+
+static GallerySlot g_gallery[GALLERY_MAX];
+static int         g_gallery_count = 0;     /* slots spawned in the current arena */
+static int         g_gallery_captured = 0;  /* records captured during the current track load */
+static int         g_gallery_seen = 0;      /* class-2 records seen during the current track load (incl. duplicates) */
+static int         g_gallery_armed = 0;     /* 1 = next capture starts a new track load */
+static int         g_gallery_reset = 0;     /* tests write 1: every gallery prop is respawned fresh in place */
+
+static void gallery_capture(const u32 *init_args) {
+    if (g_custom_map_active != 2) return;
+    const u8 *tact = (const u8 *)init_args[2];
+    const u32 *table = (const u32 *)init_args[1];
+    if (tact == 0 || table == 0 || tact[4] != 2) return;
+    if (g_gallery_armed) {   /* first capture of a new load: drop the previous track's records */
+        g_gallery_armed = 0;
+        g_gallery_captured = 0;
+        g_gallery_seen = 0;
+    }
+    g_gallery_seen++;
+    u32 n = table[0];
+    if (n > GALLERY_REFS_MAX) n = GALLERY_REFS_MAX;
+    for (int i = 0; i < g_gallery_captured; i++) {   /* one slot per model set */
+        GallerySlot *s = &g_gallery[i];
+        int same = (s->n_refs == n);
+        for (u32 k = 0; same && k < n; k++) same = (s->ref_node[k] == table[2 + 2 * k]);
+        if (same) return;
+    }
+    if (g_gallery_captured >= GALLERY_MAX) return;
+    GallerySlot *s = &g_gallery[g_gallery_captured++];
+    u32 len = *(const u32 *)(tact - 4);   /* sub-chunk size: tact = chunk + 8 */
+    len = (len > 8) ? len - 8 : 0;
+    if (len > GALLERY_TACT_MAX) len = GALLERY_TACT_MAX;
+    for (u32 i = 0; i < GALLERY_TACT_MAX; i++) s->tact[i] = (i < len) ? tact[i] : 0;
+    s->tact_len = len;
+    s->class_fn = init_args[0];
+    s->n_refs = n;
+    for (u32 k = 0; k < GALLERY_REFS_MAX; k++) {
+        s->ref_tag[k]  = (k < n) ? table[1 + 2 * k] : 0;
+        s->ref_node[k] = (k < n) ? table[2 + 2 * k] : 0;
+    }
+    s->actor = 0;
+    s->respawn_cd = 0;
+}
+
+static u32 gallery_spawn_slot(GallerySlot *s) {
+    u32 desc[4];
+    s->table[0] = s->n_refs;
+    for (u32 k = 0; k < s->n_refs; k++) {
+        s->table[1 + 2 * k] = s->ref_tag[k];
+        s->table[2 + 2 * k] = s->ref_node[k];
+    }
+    *(u32 *)(s->tact + 0x00) = (u32)(g_next_actor_id++);
+    *(float *)(s->tact + 0x08) = s->x;
+    *(float *)(s->tact + 0x0C) = 0.0f;
+    *(float *)(s->tact + 0x10) = s->z;
+    desc[0] = s->class_fn;
+    desc[1] = (u32)s->table;
+    desc[2] = (u32)s->tact;
+    desc[3] = 0;
+    return game_spawn_actor(desc);
+}
+
+/* Zone F: 3 rows of 10 in the south-west quadrant (x -100..-41.5, z -104 / -86 / -68), clear of the AI spline
+ * (east/south loop), the spawn point (0, -60) and Zones A-E. Each prop has a free 18 m lane to its south. */
+static void populate_gallery(void) {
+    g_gallery_count = 0;
+    if (g_gallery_armed) g_gallery_captured = 0;   /* nothing captured during this load */
+    if (g_custom_map_active != 2) return;
+    for (int i = 0; i < g_gallery_captured; i++) {
+        GallerySlot *s = &g_gallery[i];
+        s->x = -100.0f + 6.5f * (float)(i % GALLERY_COLS);
+        s->z = -104.0f + 18.0f * (float)(i / GALLERY_COLS);
+        s->respawn_cd = 0;
+        s->actor = gallery_spawn_slot(s);
+        g_gallery_count++;
+    }
+    g_gallery_armed = 1;   /* a reload re-captures (resource nodes change) */
+}
+
+static void gallery_update(void) {
+    if (g_gallery_reset) {   /* fresh copies at the gallery spots (pushed / damaged props are replaced) */
+        g_gallery_reset = 0;
+        for (int i = 0; i < g_gallery_count; i++) {
+            GallerySlot *s = &g_gallery[i];
+            u32 a = s->actor;
+            if (a != 0 && *(volatile s32 *)(a + 0xB0) > 0 && *(volatile s16 *)(a + 0xC4) >= 0) {
+                *(volatile u32 *)(a + 0xD4) |= 0x20000000u;   /* no death script (clear_default_track_actors) */
+                game_kill_actor(a);
+            }
+            s->respawn_cd = 0;
+            s->actor = gallery_spawn_slot(s);
+        }
+        return;
+    }
+    for (int i = 0; i < g_gallery_count; i++) {
+        GallerySlot *s = &g_gallery[i];
+        u32 a = s->actor;
+        int alive = (a != 0) && (*(volatile s32 *)(a + 0xB0) > 0) && (*(volatile s16 *)(a + 0xC4) >= 0);
+        if (!alive) {
+            s->actor = 0;
+            if (++s->respawn_cd >= 300) {
+                s->respawn_cd = 0;
+                s->actor = gallery_spawn_slot(s);
+            }
+        }
+    }
+}
+
 static void populate_sandbox_objects(void) {
     g_next_actor_id = 3000;
 
@@ -749,6 +885,10 @@ static void populate_sandbox_objects(void) {
         g_hazard_pads[i].b          = kHazDef[i].b;
         g_hazard_pads[i].actor      = spawn_debuff_mine(kHazDef[i].x, 0.0f, kHazDef[i].z, kHazDef[i].id);
     }
+
+    /* Zones C-E use DA1.TRK models (o3d #2/#3/#5): only on the DA1 arena (on another base track those ids
+     * are that track's own models) */
+    if (g_custom_map_active != 1) return;
 
     /* ---- ZONE C: 6 Smashable Golden Easter Eggs (3 on plain left-front + 3 on ramps!) ---- */
     static const float kEggPos[NUM_EGG_PADS][3] = {
@@ -840,6 +980,10 @@ static void sandbox_update_objects(void) {
             }
         }
     }
+
+    /* Zone F map-prop gallery (arena on another base track): respawn 5s after being smashed */
+    gallery_update();
+    if (g_custom_map_active != 1) return;   /* the eggs are DA1-only */
 
     /* Monitor the 6 Golden Easter Eggs: respawn 5s after being smashed */
     for (int i = 0; i < NUM_EGG_PADS; i++) {
@@ -1239,6 +1383,7 @@ static void mod_sandbox_init_hook(void) {
 
     if (g_custom_map_active) {
         populate_sandbox_objects();
+        populate_gallery();
         mark_all_actors_always_visible();
     }
 }
