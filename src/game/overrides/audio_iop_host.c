@@ -15,6 +15,17 @@
 #define AUDIO_SPEECH_ENABLED (*(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD9u))
 #define AUDIO_IOP_READY      (*(volatile int32_t *)(uintptr_t)(PS2_GP + 0x1FE8u))
 
+/* AUDIO.IRX reply status bytes (audio_poll_iop_reply copies reply data[8], [10], [13], [15] into $gp+0x1FD4, 0x1FD6,
+ * 0x1FD9, 0x1FDB). PCSX2 shows the same values in every dump (boot frame 30, menus, races; memdiff #29):
+ * 0x3B, 0x2A, 0x4B, 0x40. The game only tests 0x1FD6 (audio_get_music_enabled) and 0x1FD9
+ * (audio_get_speech_enabled) for zero, so both stay nonzero like on the PS2. */
+static void rr_audio_store_iop_status(void) {
+    *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD4u) = 0x3B;
+    AUDIO_MUSIC_ENABLED  = 0x2A;
+    AUDIO_SPEECH_ENABLED = 0x4B;
+    *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FDBu) = 0x40;
+}
+
 extern void audio_speech_on_iop_done(void);
 
 /* ResNode layout (from ps2-decomp/include/engine/resource/res.h):
@@ -1045,7 +1056,7 @@ int32_t audio_iop_init(int32_t arg0, void *arg1) {
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
     AUDIO_XFER_DONE = 1;
-    AUDIO_SPEECH_ENABLED = 1;
+    rr_audio_store_iop_status();
     return 0;
 }
 
@@ -1081,11 +1092,11 @@ int32_t audio_iop_shutdown(void) {
 }
 
 int32_t audio_poll_iop_reply(void) {
+    /* audio_poll_iop_reply.c: clears both transfer flags, then applies the reply status bytes */
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
-    AUDIO_XFER_DONE = 1;
-    AUDIO_SPEECH_ENABLED = 1;
-    AUDIO_MUSIC_ENABLED = g_music_ring.active ? 1 : 0;
+    AUDIO_XFER_DONE = 0;
+    rr_audio_store_iop_status();
     int speech_done = 0;
     voice_lock();
     if (g_speech_was_playing && g_speech_ring.count == 0 && !g_speech_ring.hist_primed) {
@@ -1174,8 +1185,9 @@ int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size
     }
     if (kind == 5) {
         rr_audio_parse_cmd_buffer((const uint8_t *)(uintptr_t)node_addr, aligned_size);
+        /* the IOP answer arrives at once: audio_iop_sif_handler sets DONE (and READY); IN_FLIGHT stays 1 as
+         * audio_submit_cmd_buffer left it until the next audio_poll_iop_reply, like on the PS2 at a frame end */
         AUDIO_IOP_READY = 1;
-        AUDIO_XFER_IN_FLIGHT = 0;
         AUDIO_XFER_DONE = 1;
         return 0;
     }

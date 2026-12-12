@@ -5,3 +5,8 @@
 # format: same as clock_words.txt (ADDR WORDS NAME, or [ptr]+0xOFF)
 001EF400 128 g_pad_bufs   # libpad DMA areas (gp-0x22F0, 2 x 0x100): pad_init passes them to scePadPortOpen, padman
                           # (IOP) fills them over SIF; scePadRead copies the frame out. No game source touches them.
+001F30E0 32 g_sif_cmd_table   # sceSifSetCmdBuffer(D_001F30E0, 16) table (iop_reboot_and_load_modules): libkernel's
+                          # sceSifAddCmdHandler fills {handler, data} pairs (PS2 [0] = audio_iop_sif_handler); only the
+                          # SIF cmd interrupt reads it, no game source does; the port has no SIF (memdiff #29)
+001F5C00 64 g_crt0_args       # SetupThread args buffer (_start.c): kernel stores argc, argv[] and the ELF path
+                          # ("host:D:\..." under PCSX2); game_main(argc, argv) ignores both; the port has no crt0 (#29)
