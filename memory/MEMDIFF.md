@@ -12,23 +12,30 @@ fixed items move to Settled as one line.
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Car collider words uninitialised on native** (sandbox_drive d000): `blk@00C3E880` 3 words (00C3E8C4.. PS2
-   20031EE5/81905818/00581A05 vs native 0) and car+0xBAC (00C3E8EC) = 4 on PS2 at tick 274 vs 0 natively: the one
-   write is a memcpy from phys_collider_base_init (frame 3, car_create <- car_build_body_and_physics). Looks like
-   stale/uninit heap data copied in: check what PS2 memcpy's source holds (watch the source, `calls` memcpy args)
-   and whether native heap memory is zeroed where PS2 has leftovers (scratch local/memdiff/scn/w12.scn).
-2. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
+1. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
    01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
    so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
    native fprintf in `ps2_heap_host.c` sbrk. Likely SDK/stdio (then classify hal), maybe a skipped game init.
-3. **`*D_001EFB90` block, 20k words from 0x009B1000** (both d000 and later): pointers 0196E000 vs 0193E000 and
+2. **`*D_001EFB90` block, 20k words from 0x009B1000** (both d000 and later): pointers 0196E000 vs 0193E000 and
    byte data -> looks like a CD/stream buffer filled at different progress (native CD reads are synchronous).
    Confirm what the buffer is (writer via `watch`), then either fix the stream timing or list it as settled HAL.
-4. **Render/OT state** `g_gs_ot_dmac_handler`, `D_001F08D4`, `D_001F08DC` (+78 words), `D_001F1F10`, `D_001F2090`:
+3. **Render/OT state** `g_gs_ot_dmac_handler`, `D_001F08D4`, `D_001F08DC` (+78 words), `D_001F1F10`, `D_001F2090`:
    PS2 floats vs native 505Axxxx patterns (look like host-written packet words). Probably GS/OT HAL (gs_ot_kick
    override) -> verify which fields the game reads back; settle as hal or fix.
 
+4. **Exe-layout-dependent words** (seen #13): rebuilding build-32 with an extra line in car_create added a 1-word diff
+   `*(D_FFFFEB70+0x42C)` (PS2 02100C60 vs native 00131E30; +0x434 after another rebuild) and changed native host-ptr
+   values in `*(D_001F1BE0+0x4/+0x18)` (0225EDC0 -> 0225EE00). Native stores host pointers in game RAM and
+   `normalize_host_ptrs` maps them via the trace-build nm, which is stale when only build-32 is rebuilt: rebuild
+   build-32-trace with any legacy change, then check whether D_001F1BE0+0x4 (PS2 0015A5F0) maps right.
+
 ## Settled
+- Collider `blk@00C3E880`+0x44..0x4C (3 words, d000..): ACCEPTED stale stack, not a port bug. car_create builds the box
+  record at sp+0x40 and never writes sp+132..140 (4th lane of the half extents + 2 words); phys_collider_base_init
+  memcpys src+0x10..0x70, so PS2 copies earlier callers' stack garbage, native copies the zeroed host `rr_frame_`.
+  Proof (A/B, env-gated seed of the PS2 values in build-32/legacy_src car_create): the block matches and no other game
+  word changes in all 9 dumps => never read. Irreducible on host (bytes come from other files' frames). obj+0x6C is
+  0 on both sides (the PS2 watch "4", pc 00119624 = a jr ra, was a recorder artifact) (2026-12-12 #13).
 - Car struct diverging d000..d030 (car+0x9E4/0x9E8 a few ulp from spawn, then the car matrices): clang
   constant-folded `car->unk114 * 93.8666f * 0.0008f + 0.056319956f` in actor_player_car_init for the 140/160/180
   branches in round-to-nearest (EE: RZ at run time). Legacy code now compiles with `-frounding-math` (CMakeLists;
