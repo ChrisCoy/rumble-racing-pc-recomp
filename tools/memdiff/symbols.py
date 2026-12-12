@@ -160,6 +160,11 @@ def host_to_ps2(exe: str | None = None) -> dict[int, int]:
             if cand and cand in fmap:
                 out[ha] = fmap[cand]
                 break
+        else:
+            # unnamed decomp functions keep their address in the name (func_0015A5F0 is not in the name map)
+            m = re.fullmatch(r"(?:__wrap_)?func_([0-9A-Fa-f]{8})", nm)
+            if m:
+                out[ha] = int(m.group(1), 16)
     return out
 
 

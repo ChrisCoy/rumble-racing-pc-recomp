@@ -42,9 +42,18 @@ def load(path: Path) -> tuple[np.ndarray, int, dict]:
     return w, base, meta
 
 
+NATIVE_EXE: str | None = None   # exe the native run used (native/exe.txt): build-32-trace for `calls` scenarios
+
+
+def native_exe_of(native_dir: Path) -> str | None:
+    f = native_dir / "exe.txt"
+    return f.read_text().strip() if f.exists() else None
+
+
 def normalize_native(w: np.ndarray) -> np.ndarray:
-    """Native words that are host function addresses -> the PS2 address of the same function."""
-    m = sy.host_to_ps2()
+    """Native words that are host function addresses -> the PS2 address of the same function (nm of the exe that
+    produced the dumps: the trace build has a different layout, so build-32's nm leaves its pointers unmapped)."""
+    m = sy.host_to_ps2(NATIVE_EXE)
     if not m:
         return w
     keys = np.array(sorted(m), dtype=np.uint32)
@@ -227,6 +236,8 @@ def load_noise(paths) -> np.ndarray | None:
 
 
 def cmd_diff(a) -> int:
+    global NATIVE_EXE
+    NATIVE_EXE = native_exe_of(Path(a.native).resolve().parent.parent)
     pa, base, _ = load(Path(a.ps2))
     pn, _, _ = load(Path(a.native))
     res = diff_pair(pa, pn, base, noise=load_noise(a.noise), code=a.code, ulp=a.ulp)
@@ -244,7 +255,9 @@ def noise_path_for(run: Path, dump: str) -> list[Path]:
 
 
 def cmd_run(a) -> int:
+    global NATIVE_EXE
     run = Path(a.run_dir)
+    NATIVE_EXE = native_exe_of(run / "native")
     dp, dn = run / "ps2" / "dumps", run / "native" / "dumps"
     pairs = []
     for f in sorted(dp.glob("*.bin")):

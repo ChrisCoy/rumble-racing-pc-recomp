@@ -54,6 +54,7 @@ Concrete gotchas only. Full detail (audio op tables, FLM layout, pad bits, parit
 - DSL: verify pokes in ps2-decomp/src; `gp+-0x7f88`; `gp+0xAF4 5` -> Race Selection; results need real finish. PRNG pokes before final track-preview cross (sandbox: `until u8 FE == 0`). `log u32 [0x1F1CA0]+off`. MXCSR doesn't explain race settle offset.
 
 ## Memdiff (`tools/memdiff/`)
+- Native word = PS2 value minus 0x30000000/0x20000000: a host override dropped the EE uncached alias (32-bit image arena has no mirrors); keep the alias in RAM, mask 0xCFFFFFFF at deref sites (legacy_common.py fix_uncached_payload). Host fn-pointer words (0x02xxxxxx) must be mapped with the nm of the exe that ran (native/exe.txt; trace build for `calls`).
 - Load/CD timing (vsync counters, field latch, load-loop length) is PCSX2 CDVD seek/readahead timing: align with scenario pokes of the PS2 values at an existing dump stop + `#! field-phase 1` (memdiff run.py header -> RR_DET_FIELD_PHASE); scn/cdread.scn pairs reads/completions per vsync.
 - Count busy-waits (`race_wait_frame_budget`, 20.02 units = 1 field) end at the VSync irq: PCSX2 dt = 20 or 21 by cycle phase (adding an EE stop flips it) -> timing, align `D_001F22C0` by poke.
 - `RR_DETERMINISTIC`: vsync waits jump virtual Count to the boundary (else Count-based dt diverges; check `log u32 0x1F22B4`). Raw Count words -> `clock_words.txt`; SDK words in game bss -> `sdk_words.txt` (hal).

@@ -31,8 +31,10 @@ uint32_t gs_payload_copy(uint32_t src, int32_t qwc) {
 
 void gs_ot_add_copy(uint32_t src, uint32_t qwc) { gs_ot_add_ref(gs_payload_copy(src, (int32_t)qwc), qwc); }
 
-/* gs_payload_cursor (func_0012C5F0): the original returns the uncached alias (| 0x30000000) of the write cursor;
- * on the host the plain pointer is the only valid address. */
+/* gs_payload_cursor (func_0012C750): returns the uncached alias (| 0x30000000) of the write cursor like the original,
+ * so game RAM that stores it (quad-batch base D_001F1B80) matches the PS2. The 32-bit image arena has no mirror
+ * mapping: every dereferencing caller masks with 0xCFFFFFFF (spr_vif_* do so in the original; the quad-batch and
+ * gfx_build_quad_batch_vif sites get it from tools/legacy_common.py fix_uncached_payload). */
 uint32_t gs_payload_cursor(void) {
-    return g_gs_ot->payload_base + ((uint32_t)g_gs_ot->payload_offset << 4);
+    return (g_gs_ot->payload_base + ((uint32_t)g_gs_ot->payload_offset << 4)) | 0x30000000u;
 }

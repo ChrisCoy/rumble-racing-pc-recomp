@@ -1356,6 +1356,25 @@ def fix_null_low_reads(text):
     return text
 
 
+_UNCACHED_SITES = (
+    # (file marker, old, new): the payload cursor (gs_payload_cursor) is the EE uncached-accelerated alias
+    # (`| 0x30000000`, kept as is so game RAM such as the quad-batch base D_001F1B80 matches the PS2); the 32-bit image
+    # arena has no mirror mapping, so the sites that write through it use the physical address.
+    ("void gs_quad_batch_emit_quad(", "u32 *buf = D_001F1B80;", "u32 *buf = (u32 *)((u32)D_001F1B80 & 0xCFFFFFFFu);"),
+    ("void gs_quad_batch_end(", "u32 *hdr = D_001F1B80;", "u32 *hdr = (u32 *)((u32)D_001F1B80 & 0xCFFFFFFFu);"),
+    ("void gs_quad_batch_push_state_", "(D_001F1B80 + (", "((u8 *)((u32)D_001F1B80 & 0xCFFFFFFFu) + ("),
+    ("gfx_build_quad_batch_vif(", "buf = (u8 *)gs_payload_cursor();", "buf = (u8 *)(gs_payload_cursor() & 0xCFFFFFFFu);"),
+)
+
+
+def fix_uncached_payload(text):
+    """Strip the EE uncached alias (0x30000000) where decomp code dereferences a gs_payload_cursor() pointer."""
+    for marker, old, new in _UNCACHED_SITES:
+        if marker in text and old in text:  # (the marker alone also matches callers' extern declarations)
+            text = text.replace(old, new)
+    return text
+
+
 def prep(text, mode32=False):
     """Return the host-compilable version of one decomp source file.
 
@@ -1370,6 +1389,7 @@ def prep(text, mode32=False):
         text = fix_div_by_zero(text)
         text = fix_ee_trig_index(text)
         text = fix_null_low_reads(text)
+        text = fix_uncached_payload(text)
         text = text.replace(
             '#define ARGS_HI0() __asm__ volatile("pcpyld $4,$0,$4\\n\\tpcpyld $5,$0,$5\\n\\tpcpyld $6,$0,$6" ::: "$4", "$5", "$6")',
             '#define ARGS_HI0() ((void)0)',
