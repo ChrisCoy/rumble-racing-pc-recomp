@@ -1,0 +1,7 @@
+# SDK-internal state that lives inside the game's bss: memdiff reports these words as **hal** (expected to differ),
+# not game. Only list memory the game code itself never reads or writes, except by handing it to the SDK.
+# Proof per entry in memory/MEMDIFF.md "Settled".
+#
+# format: same as clock_words.txt (ADDR WORDS NAME, or [ptr]+0xOFF)
+001EF400 128 g_pad_bufs   # libpad DMA areas (gp-0x22F0, 2 x 0x100): pad_init passes them to scePadPortOpen, padman
+                          # (IOP) fills them over SIF; scePadRead copies the frame out. No game source touches them.

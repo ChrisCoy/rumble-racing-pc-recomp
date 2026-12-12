@@ -6,7 +6,6 @@ engine/graphics/gs/gs_ot_kick.c
 engine/graphics/gs/gs_display_*.c
 engine/graphics/gs/gs_clear_framebuffers.c
 engine/graphics/gs/gs_swap_buffers.c
-engine/graphics/gs/gs_reset_display_*.c
 engine/graphics/vu/*
 # engine/graphics/renderer/render_flush_dirty_state.c
 engine/graphics/renderer/gfx_submit_prim_stream.c

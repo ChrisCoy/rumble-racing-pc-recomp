@@ -87,14 +87,16 @@ def is_float(u: np.ndarray) -> np.ndarray:
 
 
 CLOCK_FILE = Path(__file__).resolve().parent / "clock_words.txt"
+SDK_FILE = Path(__file__).resolve().parent / "sdk_words.txt"
 
 
-def clock_mask(ps2: np.ndarray, base: int) -> np.ndarray:
-    """True = word holds a raw COP0 Count reading / hardware timing (clock_words.txt): reported as `clock`."""
+def clock_mask(ps2: np.ndarray, base: int, path: Path = CLOCK_FILE) -> np.ndarray:
+    """True = word listed in `path`: clock_words.txt = raw COP0 Count reading / hardware timing (reported as `clock`),
+    sdk_words.txt = SDK-internal state inside game bss (IOP DMA areas, ...; reported as `hal`)."""
     m = np.zeros(len(ps2), dtype=bool)
-    if not CLOCK_FILE.exists():
+    if not path.exists():
         return m
-    for line in CLOCK_FILE.read_text().splitlines():
+    for line in path.read_text().splitlines():
         f = line.split("#")[0].split()
         if len(f) < 2:
             continue
@@ -121,7 +123,8 @@ def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | No
     mask = fixed_mask(n, base, lay, code)
     if noise is not None and len(noise) >= n:
         mask |= noise[:n]
-    clk = clock_mask(a, base)
+    clk = clock_mask(a, base).astype(np.int8)       # word class: 0 by symbol, 1 clock, 2 SDK (hal)
+    clk[clock_mask(a, base, SDK_FILE)] = 2
     d = np.nonzero((a != b) & ~mask)[0]
     kind = np.zeros(len(d), dtype=np.int8)             # 0 exact, 1 ulp
     if len(d):
@@ -144,7 +147,7 @@ def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | No
             runs.append({"addr": addr, "words": int(e - s), "span": int(idx[-1] - idx[0] + 1),
                          "exact": int((k == 0).sum()), "ulp": int((k == 1).sum()),
                          "region": lay.region(addr),
-                         "owner": "clock" if dc[s] else sy.owner(addr, lay.region(addr)),
+                         "owner": ("clock" if dc[s] == 1 else "hal") if dc[s] else sy.owner(addr, lay.region(addr)),
                          "name": lay.name(addr), "sample": sample})
     return {"compared_words": int(n - mask.sum()), "masked_words": int(mask.sum()), "diff_words": int(len(d)),
             "exact": int((kind == 0).sum()), "ulp": int((kind == 1).sum()), "runs": runs,
