@@ -7,16 +7,19 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #19 (screen mtx mask): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #18 (frame counter): d000 exact 20.4k / ulp 1.05k in 111 objects, d300 12.9k / 1.2k in 99; 2026-12-12 #16 (clock class): d000 exact 56.9k in 111 objects + 41 clock words, d300 67.0k in 99; 2026-12-12 #15 (det. audio clock): d000 exact 56.9k / ulp 802 in 117 objects, d300 67.0k / 1.1k in 105; #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #20 (no port change, stale stack settled): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #19 (screen mtx mask): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #18 (frame counter): d000 exact 20.4k / ulp 1.05k in 111 objects, d300 12.9k / 1.2k in 99; 2026-12-12 #16 (clock class): d000 exact 56.9k in 111 objects + 41 clock words, d300 67.0k in 99; 2026-12-12 #15 (det. audio clock): d000 exact 56.9k / ulp 802 in 117 objects, d300 67.0k / 1.1k in 105; #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
 | sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #19: calls/watches identical, s000 ulp 821; 2026-12-12 #18: calls/watches identical; 2026-12-12 #15: calls/watches identical, s000 exact 57.1k; #12: 484/484 heap_alloc + car x/z 61/61 identical, s000 ulp 802; 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Render state leftovers** (after #19): `D_001F08DC` 1 word 0x1F0B20 (render state +0x230 slot) PS2 00959520 / native 0
-   (pointer never set natively?); packet buffers `*(D_001F08DC+0x584)` 96 exact / 241 ulp (0x806030 BFCB334F/4B, 4 ulp),
-   `*(D_001F08DC+0x58C)` 28 exact (0x8512E0 001FF1E8/0). Rest of `D_001EF384` object (0x1EF388 0x9A1/0x95B, 0x1EF38C
-   00010001/0, 0x1EF390.. GS DBuffDc env words: likely HAL sceGsSwapDBuffDc state). Camera block 0x01F22FC0 lives on
-   the stack above the 0x1F00000 dump: check it with calldumps (local/tmp/cam19.py pattern), dumps never show it.
+1. **Pad state + render leftovers** (after #20): `D_001EF384` object (88 words) is PAD state, not GS: 0x1EF388 =
+   pad tick counter `D_001EF388` (+5 per pad_poll_all; PS2 0x9A1 = 493 polls vs native 0x95B = 479 at d000, 14 fewer;
+   game-visible: vibration timeouts pad_set_*_motor, pad_poll_port timers). Check where pad_poll_all is called
+   (loading loops per vsync? native loads faster -> fewer polls) with `calls` on it from boot. 0x1EF38C.. = per-port
+   pad structs (PS2 00010001, 01017901 = mode 0x79 DS2, 0x63, 0x404, 7, 7, ffff0100..; native mostly 0): native pad
+   HAL does not fill them -> compare pad_poll_port's sources (scePadRead buffer / scePadInfoMode). Packet buffer
+   `*(D_001F08DC+0x584)` 96 exact / 241 ulp (0x806030 BFCB334F/4B, 4 ulp) still open. Camera block 0x01F22FC0 lives
+   on the stack above the 0x1F00000 dump: check it with calldumps (local/tmp/cam19.py pattern).
 
 2. **Exe-layout-dependent words** (seen #13): rebuilding build-32 with an extra line in car_create added a 1-word diff
    `*(D_FFFFEB70+0x42C)` (PS2 02100C60 vs native 00131E30; +0x434 after another rebuild) and changed native host-ptr
@@ -26,6 +29,11 @@ fixed items move to Settled as one line.
    (seen #15): `*D_001EFB90`+0x12E1C 02101F00/00172A30 at d000 (only word left of the stream pool), D_FFFFEB70+0x42C.
 
 ## Settled
+- Render state +0x230 slot 0x1F0B20 (PS2 00959520/0) + ~45 packet copies (0x590d50.., `*(D_001F08DC+0x58C)` 0x8512E0
+  001FF1E8/0): ACCEPTED stale stack. render_build_draw_constants never writes out_consts+0x00..+0x08 (only +0x0C=2.0,
+  +0x10 if part, +0x20, +0x30); callers pass stack slots (render_obj_draw mat_b sp+400 = final writer of 0x1F0B20,
+  scene_vis_submit_sector stack_mat2 sp+192 = the 0x8512E0 copies, track_render_env_passes sp+0xC0 = 0 on PS2 too).
+  A/B seed in build-32/legacy_src: only those words change (45 -> = PS2), no other game word in 9 dumps (2026-12-12 #20).
 - Render matrix m[3][2] 1 ulp (0x1F0928 = camera base matrix cam+0x178, stack camera 0x01F22FC0): math_build_screen_mtx denom `-f19 + 2048` (f19 ~0.005, huge exponent gap) needs PCSX2 add guard-bit masking; the file is mixed FPU/VU0 so it was unmasked. `ee_fpu_mask.txt` math_build_screen_mtx:28-30; proved by fnoracle camera_build_view_matrix DIFFER that vanishes with PS2TR_MASK_ADD=0. 296/296 rs38 writes identical; d000 objects 111 -> 108, ulp 1054 -> 821 (2026-12-12 #19).
 - Frame counter `D_001EF384` (gp-0x236C) 0 natively + field parity `D_001EF380`: the host gs_swap_buffers override
   (gs_ot_kick.c) dropped the original's `D_001EF384++` and `D_001EF380 = (sceGsSyncV()==0)`, so gfx_begin_frame double-
