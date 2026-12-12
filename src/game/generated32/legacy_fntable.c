@@ -406,6 +406,7 @@ extern void sceMcSetFileInfo(void);
 extern void sceMcRename(void);
 extern void sceMcUnformat(void);
 extern void sceMcGetEntSpace(void);
+extern void libm_copysignf(void);
 extern void libm_fabsf(void);
 extern void _free_r(void);
 extern void _malloc_trim_r(void);
@@ -2451,6 +2452,7 @@ __attribute__((constructor)) static void rr_legacy_fntable_init(void) {
     rr_fn_register_ps2(0x001135D0u, (void *)sceMcRename);
     rr_fn_register_ps2(0x001136D0u, (void *)sceMcUnformat);
     rr_fn_register_ps2(0x00113760u, (void *)sceMcGetEntSpace);
+    rr_fn_register_ps2(0x00115C10u, (void *)libm_copysignf);
     rr_fn_register_ps2(0x00115D28u, (void *)libm_fabsf);
     rr_fn_register_ps2(0x00117E28u, (void *)_free_r);
     rr_fn_register_ps2(0x00118148u, (void *)_malloc_trim_r);

@@ -13,7 +13,12 @@ math_mat3_rotate_vec:6,22-24
 track_raycast_walls:~120
 track_collide_obb_terrain:184-187,292-303
 # --- auto (ee_fpu_mask_gen.py) ---
-# whole file: FPU add-class ops and no COP2 macro ops in the original (184 files)
+# whole file: FPU add-class ops and no COP2 macro ops in the original (195 files)
+__ieee754_rem_pio2f
+__kernel_cosf
+__kernel_rem_pio2f
+__kernel_sinf
+__kernel_tanf
 actor_base_dispatch
 actor_collide_pair
 actor_hazard_dispatch
@@ -32,6 +37,7 @@ ai_update_path_lookahead
 ai_vehicle_step_height
 ai_vehicle_update_path
 ai_vehicle_update_pose
+atanf
 audio_update_car_engines
 audio_update_car_telemetry
 cam_chase_get_offset
@@ -58,12 +64,14 @@ car_stunt_track_rotations
 car_suspension_init_wheels
 car_update_draft_meter
 car_update_wheel_offset_ramp
+cosf
 decal_render_setup
 dyn_shadow_adjust_splitscreen_range
 dyn_shadow_flush_and_draw
 dyn_shadow_render_pass
 dyn_shadow_select_lod
 env_rt_sys_init
+floorf
 frontend_dispatch_screen
 frontend_draw_3d_icon
 frontend_draw_load_progress
@@ -163,13 +171,16 @@ race_update_player_car
 race_update_timing_and_pause
 race_wait_frame_budget
 res_load_actc_emitter
+scalbnf
 scene_set_camera_and_lod
 scene_vis_draw_sectors
 scene_vis_submit_sector
 shadow_setup_gs_state
 shadow_transform_uvs
+sinf
 skidmark_point_in_bounds
 skidmark_update_car
+tanf
 team_marker_update
 text_font_create
 text_gradient_color

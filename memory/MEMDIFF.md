@@ -7,27 +7,19 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
-| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Guard-bit masking in mixed FPU+VU0 functions (curation)** (sandbox_drive/sandbox_heap). #8 added the
-   `stem:~A-B,...` syntax (mask every add/sub of the file except those lines; an inlined helper's add carries the
-   helper's line, so excluding the VU0 helper bodies covers every use) and listed car_update_chassis_physics
-   (~59-229), car_update_drivetrain (~14-121), car_update_physics_tick (~463,486-489 = inline VU0 lanes): car x now
-   equal to PS2 through frame 309 (was 274), car z equal through 334; sandbox_drive d000 exact 88.5k->88.1k, objects
-   174->169, d300 118.0k->117.3k. Car x first differs 1 ulp at frame 310 (writer car_mesh_update_base under the tick).
-   #9 (rate-limited, committed by #10): mask lines for math_mat3_rotate_vec / track_raycast_walls /
-   track_collide_obb_terrain, ee_sub_s in the track_query_ground override, mod literals FENV_ROUND toward zero:
-   d000 exact 88.1k->87.97k, objects 169->167, car x still first 1 ulp at 310.
-   #10: fnoracle was discarding runtime .data (fixed, see Settled); with that, car_update_physics_tick and all 8 big
-   callees agree bit-exact (--tol 0) at frames 3-6 and 308-311 -> the 310 ulp comes from INPUTS. The car struct
-   already differs at frame 304 (54 exact) and at d000/273 (40 exact, first car+0x3C4; blk@00C3D700 matrices too),
-   but is equal to PS2 at tick entry frames 3..8 (tick2 PS2 calldumps vs native captures, `fnoracle inputs`).
-   Next: bisect the first frame where the car differs with PS2 calldumps (`calls 0x00143150` + RR_PS2_CALL_DUMP=N
-   at a later start: `until s32 TICKS >= T` before `calls`) vs `fnoracle capture --frames`, then patch-bisect
-   (local/tmp/pb10.py pattern) the PS2 words that flip the car into the capture. NOT region dumps: see lessons.
+1. **Car struct diverges between d000 (273, equal now) and d030 (304)** (sandbox_drive): `blk@00C3D700` 29 exact
+   (car matrices, ~4e-8 abs) and the car `*D_001F1CA4` 46 exact / `*D_001F1CAC` 17 at d030, while car x/z stay
+   equal to PS2 through 334 (sandbox_heap). History: #7-#10 EE FPU rounding/masking; #11 found via tick-entry
+   calldumps (scratch local/memdiff/scn/bis11c.scn: `calls 0x00143150 1 1` from FE==0, RR_PS2_CALL_DUMP=10; PS2 calls.csv
+   frames all read "3" in dump mode, k order is right) + local/tmp/pb11.py page patch-bisect that the car's 3-word
+   gap at frame 4 grew from the host-libm sin/atan tables -> fixed (Settled). Next: same bisect on frames 274..304
+   (calls from `until s32 TICKS >= 5400`, RR_PS2_CALL_DUMP=30, local/tmp/cross11c.py matrix vs `fnoracle capture`).
+   Note sandbox_drive has no `calls` (build-32), sandbox_heap / fnoracle use build-32-trace: rebuild BOTH.
 2. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
    01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
    so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
@@ -38,11 +30,13 @@ fixed items move to Settled as one line.
 4. **Render/OT state** `g_gs_ot_dmac_handler`, `D_001F08D4`, `D_001F08DC` (+78 words), `D_001F1F10`, `D_001F2090`:
    PS2 floats vs native 505Axxxx patterns (look like host-written packet words). Probably GS/OT HAL (gs_ot_kick
    override) -> verify which fields the game reads back; settle as hal or fix.
-5. **Float tables from host libm**: chunk `*D_001F2044` 8.5k words within 1 ulp + 656 exact (trig/sqrt table built
-   at boot). Exact ones = >16 ulp or sign/zero differences: check the builder against EE math (lessons: EE div/sqrt
-   round to nearest, see rac1-native oracle lessons) before settling.
 
 ## Settled
+- Car physics drift from frame 5 (115 car words) + trig/atan tables `*D_001F2044`.. (8.5k ulp, "host libm"):
+  math_init_trig_tables fills sin/atan LUTs with sinf/atanf and the port used the host libm. Now newlib's float libm
+  from ps2-decomp/src/sdk/libm is in legacy_sources32.txt (sinf cosf tanf atanf floorf + kernels/rem_pio2f/scalbnf/
+  copysignf) and prep renames calls to `ee_*` (`legacy_common._EE_LIBM`), masked as whole files; tables bit-exact,
+  sandbox_drive d000 ulp 14.3k -> 818, objects 167 -> 130, car x/z = PS2 through 334 (2026-12-12 #11).
 - fnoracle "retail far off" on car_update_drivetrain/car_engine_update (rpm reset to 1000): SLUS_201.74 has one
   exec section 0x100000-0x1EEF80 that holds .rodata/.data too, so make_machine overwrote the captured runtime
   .data with ELF initial values and compare skipped .data writes. fnoracle now restores captured pages above

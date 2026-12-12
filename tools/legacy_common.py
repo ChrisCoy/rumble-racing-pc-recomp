@@ -1021,6 +1021,13 @@ def fix_fn_slot_derefs(text):
 # libc heap -> arena-backed allocator (rr_compat): newlib's malloc/free would hand out 64-bit host pointers.
 _MALLOC = re.compile(r"\bmalloc\s*\(")
 _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
+# newlib's float libm (ps2-decomp/src/sdk/libm, listed in legacy_sources32.txt) replaces the host libm for legacy
+# code: the game builds its sin/atan lookup tables at boot (math_init_trig_tables) and host sinf/atanf differ by an
+# ulp from the EE results, which moves the car physics (memdiff #11). ee_ prefix: no clash with the host C runtime.
+_EE_LIBM = re.compile(
+    r"\b(sinf|cosf|tanf|atanf|floorf|scalbnf|__kernel_sinf|__kernel_cosf|__kernel_tanf|__ieee754_rem_pio2f|"
+    r"__kernel_rem_pio2f)(?=\s*\()"
+)
 
 
 _VF8_READ = re.compile(r"    u64 hi;\n    union \{ u32 u; f32 f; \} w;\n    __asm__ volatile\(\"qmfc2.*?return w\.f;", re.S)
@@ -1395,6 +1402,7 @@ def prep(text, mode32=False):
         )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
+        text = _EE_LIBM.sub(lambda m: "ee_" + m.group(1), text)
         text = _GLOBAL_REG.sub(
             lambda m: "static %s %s = (%s)0x001F16F0;" % (m.group(1), m.group(2), m.group(1))
             if (m.group(3) and '"$28"' in m.group(3))

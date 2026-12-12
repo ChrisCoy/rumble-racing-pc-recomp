@@ -1488,3 +1488,15 @@ sdk/libc/_malloc_trim_r.c
 sdk/libc/__malloc_lock.c
 sdk/libc/__malloc_unlock.c
 sdk/libc/_sbrk_r.c
+sdk/libm/sinf.c
+sdk/libm/cosf.c
+sdk/libm/tanf.c
+sdk/libm/atanf.c
+sdk/libm/floorf.c
+sdk/libm/__kernel_sinf.c
+sdk/libm/__kernel_cosf.c
+sdk/libm/__kernel_tanf.c
+sdk/libm/__ieee754_rem_pio2f.c
+sdk/libm/__kernel_rem_pio2f.c
+sdk/libm/scalbnf.c
+sdk/libm/libm_copysignf.c
