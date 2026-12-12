@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 static LARGE_INTEGER g_f, g_t0, g_pause_at;
 static uint64_t g_skip;     /* excluded QPC ticks */
@@ -58,9 +59,28 @@ uint32_t rr_cop0_count(void) { return (uint32_t)game_counts(); }
 
 /* Virtual vsync wait (gs_wait_vsync): jump the game clock to the next 59.94 Hz boundary instead of sleeping, so the
  * sim step is the PS2's vsync-locked 20 ticks (40 if the EE work overran a frame) regardless of host speed. */
+/* Deterministic mode has no audio device (tests/rr_game.cpp): the IOP audio model (music/speech PCM rings, voices)
+ * is consumed here instead, by the 48 kHz frames the game clock advanced. A real-time device drained the music ring
+ * at wall-clock speed while the unpaced game ran faster, so audio_iop_music_ring_free_slots and with it the stream
+ * ring indices / buffer pool (D_001EF780/880/884, *D_001EFB90) fell behind the PS2's SPU2 playback (memdiff #15). */
+extern void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate);
+static uint64_t g_det_audio_frames;
+
+static void det_audio_advance(void) {
+    static float scratch[2 * 1024];
+    uint64_t target = g_det_counts / 6144ull; /* 294.912 MHz / 48 kHz */
+    while (g_det_audio_frames < target) {
+        uint64_t n = target - g_det_audio_frames;
+        if (n > 1024u) n = 1024u;
+        memset(scratch, 0, sizeof(float) * 2u * (size_t)n);
+        rr_audio_mix(scratch, (uint32_t)n, 48000u);
+        g_det_audio_frames += n;
+    }
+}
+
 void rr_clock_vsync(void) {
     const uint64_t P = 4920120ull; /* 294.912 MHz / 59.94 Hz */
-    if (deterministic()) { g_det_counts = (g_det_counts / P + 1) * P; return; }
+    if (deterministic()) { g_det_counts = (g_det_counts / P + 1) * P; det_audio_advance(); return; }
     uint64_t g = game_counts();
     g_adv += (g / P + 1) * P - g;
 }

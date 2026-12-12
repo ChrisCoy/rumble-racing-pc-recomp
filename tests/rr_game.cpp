@@ -916,7 +916,11 @@ int main() {
     rr::platform::Video video;
     rr::platform::Input input;
     rr::platform::Audio audio;
-    if (std::getenv("RR_NO_AUDIO") == nullptr) {
+    // RR_DETERMINISTIC=1: no device; host_clock.c mixes by game-clock time so the IOP audio model (music ring
+    // free slots -> stream state in game RAM) advances like the PS2's SPU2, not at wall-clock speed.
+    const char* det_env = std::getenv("RR_DETERMINISTIC");
+    const bool det_audio = det_env && det_env[0] == '1';
+    if (std::getenv("RR_NO_AUDIO") == nullptr && !det_audio) {
         if (audio.init(48000)) {
             audio.set_mix_callback(rr_audio_mix);
             g_audio = &audio;
