@@ -77,12 +77,19 @@ define internal float @rr_ee_%(op)s_s(float %%a, float %%b) #%(attr)s {
   %%jb = and i32 %%ib, %%mb
   %%fa = bitcast i32 %%ja to float
   %%fb = bitcast i32 %%jb to float
-  %%r = f%(op)s float %%fa, %%fb
+  %%r = %(fop)s
   ret float %%r
 }
 """
+# -frounding-math (CMakeLists: no compile-time folding of inexact float ops, memdiff #12) emits constrained intrinsics
+_CONSTRAINED = ('call float @llvm.experimental.constrained.f%(op)s.f32(float %%fa, float %%fb, '
+                'metadata !"round.dynamic", metadata !"fpexcept.ignore") #%(sattr)s')
+_SATTR_ID = 9998
 _ATTR_ID = 9999
 _FOP_RE = re.compile(r"^(\s*%[-\w.$]+ = )f(add|sub)(?: [a-z]+)* float ([^,]+), ([^,]+?)((?:, !dbg !\d+)?)\s*$")
+_CFOP_RE = re.compile(r"^(\s*%[-\w.$]+ = )(?:tail )?call float @llvm\.experimental\.constrained\.f(add|sub)\.f32\("
+                      r"float ([^,]+), float ([^,]+), metadata !\"round\.dynamic\", metadata !\"fpexcept\.ignore\"\)"
+                      r"((?: #\d+)?)((?:, !dbg !\d+)?)\s*$")
 _DBG_RE = re.compile(r"^!(\d+) = !DILocation\(line: (\d+),")
 
 
@@ -129,16 +136,28 @@ def rewrite_ir(ir, policy):
             m = _DBG_RE.match(ln)
             if m:
                 dbg_line[m.group(1)] = int(m.group(2))
+    strict = any(_CFOP_RE.match(ln) for ln in lines)   # -frounding-math IR: constrained intrinsics, strictfp
     out, n = [], 0
     for ln in lines:
         m = _FOP_RE.match(ln)
         if m and (policy is True or (m.group(5) and dbg_line.get(m.group(5).rsplit("!", 1)[1]) in policy)):
             ln = "%scall float @rr_ee_%s_s(float %s, float %s)%s\n" % m.group(1, 2, 3, 4, 5)
             n += 1
+        m = _CFOP_RE.match(ln)
+        if m and (policy is True or (m.group(6) and dbg_line.get(m.group(6).rsplit("!", 1)[1]) in policy)):
+            ln = "%scall float @rr_ee_%s_s(float %s, float %s)%s%s\n" % m.group(1, 2, 3, 4, 5, 6)
+            n += 1
         out.append(ln)
     if n:
-        out.append(_HELPER % {"op": "add", "attr": _ATTR_ID} + _HELPER % {"op": "sub", "attr": _ATTR_ID})
-        out.append("attributes #%d = { alwaysinline nounwind }\n" % _ATTR_ID)
+        for op in ("add", "sub"):
+            fop = (_CONSTRAINED % {"op": op, "sattr": _SATTR_ID}) if strict else "f%s float %%fa, %%fb" % op
+            out.append(_HELPER % {"op": op, "attr": _ATTR_ID, "fop": fop})
+            decl = "@llvm.experimental.constrained.f%s.f32(" % op
+            if strict and not any(ln.startswith("declare") and decl in ln for ln in lines):
+                out.append("declare float %sfloat, float, metadata, metadata)\n" % decl)
+        out.append("attributes #%d = { alwaysinline nounwind%s }\n" % (_ATTR_ID, " strictfp" if strict else ""))
+        if strict:
+            out.append("attributes #%d = { strictfp }\n" % _SATTR_ID)
     return "".join(out), n
 
 

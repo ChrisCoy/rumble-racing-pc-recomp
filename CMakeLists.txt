@@ -245,8 +245,10 @@ if(RR_BUILD_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps2-decomp/include/ps
         # EE low RAM semantics for strcpy/strcat from/into NULL (src/game/overrides/ps2_low_ram_str.c), every consumer
         target_link_options(rr_game_legacy INTERFACE "-Wl,--wrap=strcpy" "-Wl,--wrap=strcat")
         # int<->pointer conversions are intentional: legacy pointers are 32-bit arena addresses (zero-extend / truncate)
+        # -frounding-math: no compile-time folding of inexact float ops (clang folds round-to-nearest; the EE rounds
+        # them toward zero at run time, e.g. `x * 93.8666f * 0.0008f` with x a branch constant, memdiff #12)
         target_compile_options(rr_game_legacy PRIVATE -w -fno-strict-aliasing -ffp-contract=off -fwrapv -fno-omit-frame-pointer
-            -Wno-error=int-conversion -Wno-error=incompatible-pointer-types)
+            -frounding-math -Wno-error=int-conversion -Wno-error=incompatible-pointer-types)
         if(RR_LEGACY_TRACE)
             target_compile_options(rr_game_legacy PRIVATE -finstrument-functions)
         endif()

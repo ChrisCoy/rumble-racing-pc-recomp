@@ -11,12 +11,16 @@
 //                                the same RAM in the R5900 interpreter and diffs RAM and call trees.
 // Arguments are read from the instrumented function's frame ([ebp+8...], all 4-byte, floats first = the legacy_common
 // canonical order), so NF/NP must match the function (fnoracle.py passes them from ps2tr signatures).
+//   RR_MXCSR_CHECK=1             print every legacy function entry/exit where the SSE MXCSR stops / starts matching
+//                                the EE mode (rr_mxcsr_game, src/game/overrides/ee_fpu.c): finds host code that resets
+//                                the rounding mode under the game (memdiff #12).
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+#include <xmmintrin.h>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -25,6 +29,7 @@
 extern "C" {
 void* rr_fn_resolve(uint32_t v);
 uint32_t rr_fn_ps2_of(void* fn);
+extern unsigned int rr_mxcsr_game;
 }
 
 namespace {
@@ -43,6 +48,7 @@ bool g_init = false, g_any = false;
 uint64_t g_frame = 0;
 unsigned long g_tid = 0;
 int g_depth = 0;
+bool g_mxcsr_check = false, g_mxcsr_bad = false;
 
 // call trace
 uint64_t g_ct_from = 1, g_ct_to = 0;
@@ -78,11 +84,21 @@ __attribute__((no_instrument_function)) uint64_t parse_range(const char* s, uint
     return a;
 }
 
+__attribute__((no_instrument_function)) void mxcsr_check(const char* where, void* fn) {
+    const unsigned int m = _mm_getcsr() & ~0x3Fu;   // ignore the sticky exception flags
+    const bool bad = m != rr_mxcsr_game;
+    if (bad == g_mxcsr_bad) return;
+    g_mxcsr_bad = bad;
+    std::fprintf(stderr, "[mxcsr] frame %llu %s %08X: mxcsr %04X %s (game %04X)\n", (unsigned long long)g_frame,
+                 where, rr_fn_ps2_of(fn), m, bad ? "WRONG" : "ok again", rr_mxcsr_game);
+}
+
 __attribute__((no_instrument_function)) void init() {
     g_init = true;
 #if defined(_WIN32)
     g_tid = GetCurrentThreadId();
 #endif
+    if (const char* s = std::getenv("RR_MXCSR_CHECK"); s && s[0] == '1') g_mxcsr_check = g_any = true;
     if (const char* s = std::getenv("RR_CALLTRACE")) {
         g_ct_from = parse_range(s, &g_ct_to);
         const char* o = std::getenv("RR_CALLTRACE_OUT");
@@ -221,6 +237,7 @@ extern "C" __attribute__((no_instrument_function)) void __cyg_profile_func_enter
     if (GetCurrentThreadId() != g_tid) return;
 #endif
     ++g_depth;
+    if (g_mxcsr_check) mxcsr_check("enter", fn);
     for (const CallLog& c : g_calllogs) {
         if (c.host != fn || !g_calls_csv) continue;
         const uint8_t* fp = reinterpret_cast<const uint8_t*>(__builtin_frame_address(1));
@@ -252,11 +269,12 @@ extern "C" __attribute__((no_instrument_function)) void __cyg_profile_func_enter
     }
 }
 
-extern "C" __attribute__((no_instrument_function)) void __cyg_profile_func_exit(void*, void*) {
+extern "C" __attribute__((no_instrument_function)) void __cyg_profile_func_exit(void* fn, void*) {
     if (!g_any) return;
 #if defined(_WIN32)
     if (GetCurrentThreadId() != g_tid) return;
 #endif
+    if (g_mxcsr_check) mxcsr_check("exit", fn);
     if (g_active >= 0 && g_depth == g_active_depth) end_capture();
     --g_depth;
 }

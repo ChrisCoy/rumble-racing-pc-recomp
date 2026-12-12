@@ -7,19 +7,16 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
-| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #12: 484/484 heap_alloc + car x/z 61/61 identical, s000 ulp 802; 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Car struct diverges between d000 (273, equal now) and d030 (304)** (sandbox_drive): `blk@00C3D700` 29 exact
-   (car matrices, ~4e-8 abs) and the car `*D_001F1CA4` 46 exact / `*D_001F1CAC` 17 at d030, while car x/z stay
-   equal to PS2 through 334 (sandbox_heap). History: #7-#10 EE FPU rounding/masking; #11 found via tick-entry
-   calldumps (scratch local/memdiff/scn/bis11c.scn: `calls 0x00143150 1 1` from FE==0, RR_PS2_CALL_DUMP=10; PS2 calls.csv
-   frames all read "3" in dump mode, k order is right) + local/tmp/pb11.py page patch-bisect that the car's 3-word
-   gap at frame 4 grew from the host-libm sin/atan tables -> fixed (Settled). Next: same bisect on frames 274..304
-   (calls from `until s32 TICKS >= 5400`, RR_PS2_CALL_DUMP=30, local/tmp/cross11c.py matrix vs `fnoracle capture`).
-   Note sandbox_drive has no `calls` (build-32), sandbox_heap / fnoracle use build-32-trace: rebuild BOTH.
+1. **Car collider words uninitialised on native** (sandbox_drive d000): `blk@00C3E880` 3 words (00C3E8C4.. PS2
+   20031EE5/81905818/00581A05 vs native 0) and car+0xBAC (00C3E8EC) = 4 on PS2 at tick 274 vs 0 natively: the one
+   write is a memcpy from phys_collider_base_init (frame 3, car_create <- car_build_body_and_physics). Looks like
+   stale/uninit heap data copied in: check what PS2 memcpy's source holds (watch the source, `calls` memcpy args)
+   and whether native heap memory is zeroed where PS2 has leftovers (scratch local/memdiff/scn/w12.scn).
 2. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
    01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
    so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
@@ -32,6 +29,11 @@ fixed items move to Settled as one line.
    override) -> verify which fields the game reads back; settle as hal or fix.
 
 ## Settled
+- Car struct diverging d000..d030 (car+0x9E4/0x9E8 a few ulp from spawn, then the car matrices): clang
+  constant-folded `car->unk114 * 93.8666f * 0.0008f + 0.056319956f` in actor_player_car_init for the 140/160/180
+  branches in round-to-nearest (EE: RZ at run time). Legacy code now compiles with `-frounding-math` (CMakeLists;
+  ee_fpu_cc.py masks the constrained fadd/fsub intrinsics too); found with watch (writer) + objdump (phi of folded
+  constants); sandbox_drive car struct equal in all 9 dumps, d300 ulp 4.3k -> 1.1k, objects 140 -> 116 (2026-12-12 #12).
 - Car physics drift from frame 5 (115 car words) + trig/atan tables `*D_001F2044`.. (8.5k ulp, "host libm"):
   math_init_trig_tables fills sin/atan LUTs with sinf/atanf and the port used the host libm. Now newlib's float libm
   from ps2-decomp/src/sdk/libm is in legacy_sources32.txt (sinf cosf tanf atanf floorf + kernels/rem_pio2f/scalbnf/
