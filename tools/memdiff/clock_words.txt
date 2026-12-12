@@ -1,0 +1,26 @@
+# Words that hold raw EE COP0 Count readings (294.912 MHz cycle clock) or hardware-timing measurements.
+# memdiff classifies their mismatches as **clock**, not game: the PS2 Count epoch includes the BIOS boot and every
+# instruction's cycles, the native deterministic clock (host_clock.c, RR_DETERMINISTIC) starts at 0 and advances a
+# fixed step per read + jumps to each vsync, so absolute timestamps and sub-frame elapsed counts can never be equal.
+# What the game DERIVES from them stays compared as game state: sim dt D_001F22B4/D_001F22BC (vsync-quantized
+# ticks), the GS load factor D_001F08CC, the PRNG state (scenarios poke it). Proof, consumers and caveats:
+# memory/MEMDIFF.md "Settled" (2026-12-12 #16).
+#
+# format: ADDR WORDS NAME   ADDR = hex static address, or [hex]+0xOFF = word at OFF from the pointer stored at hex
+#                                  (resolved in the PS2 dump; skipped if NULL)
+001F08BC 1  g_gs_ot_dmac_handler   # kernel AddDmacHandler id (PS2 3, native HAL stub 0); only fed back to RemoveDmacHandler
+001F08C0 1  D_001F08C0             # Count at gs_ot_kick (VIF1 DMA start); native override has no DMA
+001F08C4 1  D_001F08C4             # Count in the VIF1 DMAC end handler 0x12BED0 (not run natively)
+001F08C8 1  D_001F08C8             # C4 - C0 = GS DMA cycles; consumer D_001F08CC (load factor) stays compared
+001F08D4 3  D_001F08D4             # race_present_and_profile_frame: elapsed / last Count / frame delta
+001F1F20 4  g_timer_mgr_state      # *g_timer_mgr (gp-0x6AF0 -> 0x1F1F20): base_ticks u64, last_ticks u64 (timer_get_ticks)
+001F1F30 4  timer_slot0            # TimerSlot start_ticks/stop_ticks s64 (timer.h); +0x10 running flag stays compared
+001F1F48 4  timer_slot1
+001F1F60 4  timer_slot2
+001F1F78 4  timer_slot3
+001F1F90 4  timer_slot4
+001F2090 8  D_001F2090             # race_update_timing_and_pause u64 timer_elapsed snapshots 2090/2098/20A0/20A8
+001F4AD0 1  D_001F4AD0             # perf tracker last_count (perf_frame_begin); +0x4 index stays compared
+001F4AD8 17 D_001F4AD0+0x8         # perf tracker samples[16] + total (perf_frame_end elapsed cycles)
+001F4B1C 1  D_001F4B1C             # perf average = EE load % (PS2 ~19..42 in sandbox_drive; consumers act at >= 0x47)
+[001F4D30]+0x4 1 replay_seed       # replay header +4 = mfc0 Count passed to math_rand_sys_init (game_mode_init)

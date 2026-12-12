@@ -86,6 +86,33 @@ def is_float(u: np.ndarray) -> np.ndarray:
     return (e > 0x20) & (e < 0xFF) & (u != 0)     # normal, not tiny garbage, not inf/nan
 
 
+CLOCK_FILE = Path(__file__).resolve().parent / "clock_words.txt"
+
+
+def clock_mask(ps2: np.ndarray, base: int) -> np.ndarray:
+    """True = word holds a raw COP0 Count reading / hardware timing (clock_words.txt): reported as `clock`."""
+    m = np.zeros(len(ps2), dtype=bool)
+    if not CLOCK_FILE.exists():
+        return m
+    for line in CLOCK_FILE.read_text().splitlines():
+        f = line.split("#")[0].split()
+        if len(f) < 2:
+            continue
+        spec, cnt = f[0], int(f[1])
+        if spec.startswith("["):
+            ptr, off = spec[1:].split("]")
+            pi = (int(ptr, 16) - base) >> 2
+            if not 0 <= pi < len(ps2) or ps2[pi] == 0:
+                continue
+            addr = int(ps2[pi]) + int(off.lstrip("+"), 16)
+        else:
+            addr = int(spec, 16)
+        i = (addr - base) >> 2
+        if 0 <= i < len(m):
+            m[i:i + cnt] = True
+    return m
+
+
 def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | None = None, code: bool = False,
               ulp: int = 16, lay: sy.Layout | None = None) -> dict:
     n = min(len(a), len(b))
@@ -94,6 +121,7 @@ def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | No
     mask = fixed_mask(n, base, lay, code)
     if noise is not None and len(noise) >= n:
         mask |= noise[:n]
+    clk = clock_mask(a, base)
     d = np.nonzero((a != b) & ~mask)[0]
     kind = np.zeros(len(d), dtype=np.int8)             # 0 exact, 1 ulp
     if len(d):
@@ -103,7 +131,9 @@ def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | No
         kind[fl & (dist <= ulp)] = 1
     runs = []
     if len(d):
-        brk = np.nonzero(np.diff(d) > RUN_GAP)[0]
+        dc = clk[d]
+        # a run never mixes clock and non-clock words: break where the class changes too
+        brk = np.nonzero((np.diff(d) > RUN_GAP) | (dc[1:] != dc[:-1]))[0]
         starts = np.concatenate(([0], brk + 1))
         ends = np.concatenate((brk + 1, [len(d)]))
         for s, e in zip(starts, ends):
@@ -113,7 +143,8 @@ def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | No
             sample = [(base + (int(i) << 2), int(a[i]), int(b[i])) for i in idx[:6]]
             runs.append({"addr": addr, "words": int(e - s), "span": int(idx[-1] - idx[0] + 1),
                          "exact": int((k == 0).sum()), "ulp": int((k == 1).sum()),
-                         "region": lay.region(addr), "owner": sy.owner(addr, lay.region(addr)),
+                         "region": lay.region(addr),
+                         "owner": "clock" if dc[s] else sy.owner(addr, lay.region(addr)),
                          "name": lay.name(addr), "sample": sample})
     return {"compared_words": int(n - mask.sum()), "masked_words": int(mask.sum()), "diff_words": int(len(d)),
             "exact": int((kind == 0).sum()), "ulp": int((kind == 1).sum()), "runs": runs,
@@ -132,7 +163,7 @@ def obj_key(name: str) -> str:
 def summarize(res: dict) -> "OrderedDict[str, dict]":
     objs: OrderedDict[str, dict] = OrderedDict()
     for r in res["runs"]:
-        k = (r["region"], obj_key(r["name"]))
+        k = (r["region"], obj_key(r["name"]) + (" (clock)" if r.get("owner") == "clock" else ""))
         o = objs.setdefault(k, {"region": r["region"], "owner": r.get("owner", "game"), "object": k[1],
                                 "addr": r["addr"], "words": 0, "exact": 0,
                                 "ulp": 0, "first": r})
@@ -160,14 +191,18 @@ def report_md(pairs: list[tuple[str, dict, dict, dict]], first_seen: dict, out: 
     L = ["# memdiff: PS2 (PCSX2) vs native", "",
          "`exact` = real word mismatches, `ulp` = float words within a few units in the last place.",
          "**game** = memory owned by decomp code the port compiles (or the heap): every exact diff is a bug candidate.",
-         "**hal** = SDK / hardware-layer state the port replaces (sif/pad/mc/GS env, stubbed code): expected to differ.", "",
-         "| dump | frame ps2/native | compared words | game exact | game ulp | game objects | hal exact |",
-         "|---|---|---|---|---|---|---|"]
+         "**hal** = SDK / hardware-layer state the port replaces (sif/pad/mc/GS env, stubbed code): expected to differ.",
+         "**clock** = raw COP0 Count readings / hardware timing listed in tools/memdiff/clock_words.txt (values derived"
+         " from them stay game).", "",
+         "| dump | frame ps2/native | compared words | game exact | game ulp | game objects | hal exact | clock exact |",
+         "|---|---|---|---|---|---|---|---|"]
     for name, mp, mn, res in pairs:
         ge, gu, go = counts(res, "game")
         he, _, _ = counts(res, "hal")
-        L.append(f"| {name} | {mp.get('frame')}/{mn.get('frame')} | {res['compared_words']} | {ge} | {gu} | {go} | {he} |")
-    for owner in ("game", "hal"):
+        ce, cu, _ = counts(res, "clock")
+        L.append(f"| {name} | {mp.get('frame')}/{mn.get('frame')} | {res['compared_words']} | {ge} | {gu} | {go} | {he} |"
+                 f" {ce + cu} |")
+    for owner in ("game", "hal", "clock"):
         L += ["", f"## {owner}: objects in first-divergence order", "",
               "| first dump | region | object | exact | ulp | first words (ps2/native) |", "|---|---|---|---|---|---|"]
         for (reg, obj), (dname, o, _) in sorted(first_seen.items(), key=lambda kv: (kv[1][2], kv[1][1]["addr"])):

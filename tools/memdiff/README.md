@@ -39,6 +39,7 @@ What is factored out, so that what remains is a bug candidate:
 | run-to-run noise of either side | `--noise N` / `--noise-ps2 N` extra runs: words that differ between two runs of the same side are masked (`noise/<dump>.npy`) |
 | EE vs x86 float rounding | float words within `--ulp` (16) units in the last place are counted as `ulp`, not `exact` |
 | SDK / hardware-layer state the port replaces (sif/pad/mc/cdvd/GS env, stubbed code) | classified **hal** (symbol not referenced by any decomp file the port compiles); listed separately |
+| raw COP0 Count timestamps / hardware timing (timer manager + slots, perf tracker, GS DMA times, replay seed) | classified **clock** from `clock_words.txt` (`ADDR WORDS` or `[PTR]+0xOFF`); values derived from them (sim dt, load factor, PRNG) stay game |
 
 Names: static symbols from `legacy_absyms.s`, `data_map.csv` and `extern T name; /* D_XXXXXXXX */` comments; heap
 words as `*OWNER+0xOFF` (game-heap block or newlib chunk, OWNER = the static variable that points at it) or
