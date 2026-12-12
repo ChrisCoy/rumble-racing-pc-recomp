@@ -92,7 +92,18 @@ static void gs_put_dbuff_draw_env(void) {
     }
 }
 extern void rr_clock_vsync(void);
-void gs_swap_buffers(void) { rr_cd_poll(); rr_force_save_tick(); rr_gs_present(); rr_clock_vsync(); gs_put_dbuff_draw_env(); }
+extern int rr_clock_field(void);
+extern int32_t D_001EF384; /* frame counter (gfx_begin_frame parity, track_render_env_passes spin, fx/debris phase) */
+extern int16_t D_001EF380; /* interlace field parity: (sceGsSyncV() == 0) */
+/* The original increments the frame counter and latches the field after its vsync wait; the override skipped both,
+ * so every frame-counter consumer ran with frame 0 natively (env pass matrices all identical, memdiff #18). */
+void gs_swap_buffers(void) {
+    rr_cd_poll(); rr_force_save_tick(); rr_gs_present();
+    D_001EF384++;
+    rr_clock_vsync();
+    D_001EF380 = (int16_t)(rr_clock_field() == 0);
+    gs_put_dbuff_draw_env();
+}
 const RrGsTriVert *rr_gs_get_tri_verts(uint32_t *count) { if (count) *count = rr_gs_ntriv; return rr_gs_tri_verts; }
 const uint64_t *rr_gs_get_tri_tex0(void) { return rr_gs_tri_tex0; }
 const uint64_t *rr_gs_get_tri_scissor(void) { return rr_gs_tri_scissor; }

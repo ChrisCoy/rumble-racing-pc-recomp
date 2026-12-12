@@ -85,6 +85,15 @@ void rr_clock_vsync(void) {
     g_adv += (g / P + 1) * P - g;
 }
 
+/* Field of the current vsync (what sceGsSyncV returns on the PS2: the GS CSR FIELD bit, toggling every vsync). */
+int rr_clock_field(void) {
+    const uint64_t P = 4920120ull;
+    uint64_t c;
+    if (deterministic()) c = g_det_counts;
+    else c = game_counts();
+    return (int)((c / P) & 1u);
+}
+
 /* gs_wait_vsync (cdrom_host.c): on the PS2 it blocks until the next vsync, so code after it runs at a fixed phase
  * of the frame (game_run_race_mode: gs_wait_vsync -> timer_start, which makes the race's 2nd step exactly 20
  * ticks). The deterministic clock jumps to that boundary too; the host-timed clock already waited in real time

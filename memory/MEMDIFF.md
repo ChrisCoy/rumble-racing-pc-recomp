@@ -7,15 +7,18 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #16 (clock class): d000 exact 56.9k in 111 objects + 41 clock words, d300 67.0k in 99; 2026-12-12 #15 (det. audio clock): d000 exact 56.9k / ulp 802 in 117 objects, d300 67.0k / 1.1k in 105; #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
-| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #15: calls/watches identical, s000 exact 57.1k; #12: 484/484 heap_alloc + car x/z 61/61 identical, s000 ulp 802; 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #18 (frame counter): d000 exact 20.4k / ulp 1.05k in 111 objects, d300 12.9k / 1.2k in 99; 2026-12-12 #16 (clock class): d000 exact 56.9k in 111 objects + 41 clock words, d300 67.0k in 99; 2026-12-12 #15 (det. audio clock): d000 exact 56.9k / ulp 802 in 117 objects, d300 67.0k / 1.1k in 105; #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #18: calls/watches identical; 2026-12-12 #15: calls/watches identical, s000 exact 57.1k; #12: 484/484 heap_alloc + car x/z 61/61 identical, s000 ulp 802; 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **`D_001F08DC`-named float words** (seen #16, left after the clock split): `0x001F0928` 82804.7 1 ulp + 1 exact,
-   arena `*(D_001F08DC+0x584)` 3719 exact / `+0x58C` 2155 exact (values ~80414..80454, 1-ulp style, e.g. 479D22FC/FD).
-   Name is a nearest-symbol artifact (0x1F0928 / 0x1F0E60 are other gp vars): find the real owner (data_map, gp
-   xrefs by scanning the PS2 dump code for base=28 imm) and the writer (watch), then fnoracle.
+1. **Render matrix m[3][2] 1 ulp** (`g_render_state` = *0x1E9BA0 -> 0x1F08F0: 4x4 view/proj matrix at +0x00, m[3][2] =
+   0x1F0928 82804.7 47A1BA5E/5F, every dump; +0x570 = packet buffer base 0x801050, the arena blocks `*(D_001F08DC+0x584/
+   0x58C)` are packet buffers holding copies: 96+28 exact / 316 ulp left after #18). Rewritten many times per frame
+   (track_render_env_passes, scene_vis_submit_sector, decal_render_setup, render_obj_draw: watch rs38 in
+   local/memdiff/scn/rs38.scn); native already +1 at the first write of frame 274 -> chase the camera block obj+0x38
+   source (camera_set_model_matrix / view matrix build), fnoracle it. Also open: rest of `D_001EF384` object
+   (0x1EF388 0x9A1/0x95B, 0x1EF38C 00010001/0, 0x1EF390.. GS DBuffDc env words: likely HAL sceGsSwapDBuffDc state).
 
 2. **Exe-layout-dependent words** (seen #13): rebuilding build-32 with an extra line in car_create added a 1-word diff
    `*(D_FFFFEB70+0x42C)` (PS2 02100C60 vs native 00131E30; +0x434 after another rebuild) and changed native host-ptr
@@ -25,6 +28,11 @@ fixed items move to Settled as one line.
    (seen #15): `*D_001EFB90`+0x12E1C 02101F00/00172A30 at d000 (only word left of the stream pool), D_FFFFEB70+0x42C.
 
 ## Settled
+- Frame counter `D_001EF384` (gp-0x236C) 0 natively + field parity `D_001EF380`: the host gs_swap_buffers override
+  (gs_ot_kick.c) dropped the original's `D_001EF384++` and `D_001EF380 = (sceGsSyncV()==0)`, so gfx_begin_frame double-
+  buffer parity, track_render_env_passes spin angle (9 identical pass matrices), fx_tube/debris phases ran at frame 0.
+  Override now increments + latches field from `rr_clock_field()` (vsync index parity; phase = PS2 in all dumps);
+  found from the 0x1F0928 watch (PS2 9 distinct env-pass values, native 1). d000 exact 56.9k -> 20.4k (2026-12-12 #18).
 - Render/OT/timer words (`g_gs_ot_dmac_handler`..`D_001F08DC`, `D_001F1F10`+0x10.., `D_001F2090`.., `D_001F4AD0`,
   `*D_001F4D30`+4; 41 words/dump): all raw COP0 Count readings or hardware timing, not bugs. TimerMgr base/last ticks +
   5 TimerSlot start/stop (0x1F1F20, timer.h), timer_elapsed u64 snapshots, perf tracker samples/total/average (EE load
