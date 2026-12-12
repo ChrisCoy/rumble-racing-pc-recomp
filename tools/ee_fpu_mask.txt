@@ -11,6 +11,7 @@ car_update_chassis_physics:~59-229
 car_update_drivetrain:~14-121
 math_mat3_rotate_vec:6,22-24
 math_build_screen_mtx:28-30
+fx_particle_sim_update:~24-48,154-156
 track_raycast_walls:~120
 track_collide_obb_terrain:184-187,292-303
 # --- auto (ee_fpu_mask_gen.py) ---

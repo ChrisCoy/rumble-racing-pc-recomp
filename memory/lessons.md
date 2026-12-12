@@ -23,6 +23,7 @@ Concrete gotchas only. Full detail (audio op tables, FLM layout, pad bits, parit
 ## EE FPU exactness
 - mul.s/add.s round toward zero (div/sqrt nearest): game MXCSR RZ+FTZ+DAZ (`ee_fpu.c`); `tools/ee_fpu_cc.py` brackets legacy div/sqrt/double ops to nearest (`ldmxcsr`). `(s32)(k*angle)` indices flip -> `ps2_mul_s`/`ps2_cvt_w_s` (prep `fix_ee_trig_index`).
 - PCSX2 add/sub mask smaller operand's low `expdiff-1` bits (ps2tr: `PS2TR_MASK_ADD=0`, `PS2TR_MASK_ONLY=a-b`, `r5900.MASK_HITS`). Native `tools/ee_fpu_mask.txt`: whole files w/o COP2; mixed FPU/VU0 files need line lists / `stem:~A-B` (VU0 lanes/loops unmasked). Delete the .obj after list edits. MASK_HITS pc -> ps2tr.binary.disasm -> C line. +1 ulp gone under `MASK_ADD=0` = missing entry.
+- Mixed FPU/VU0 mask lines: scan the ELF function for COP1 add/sub/adda/madd vs COP2 macro ops (local/fpuops.py pattern: op 0x11 fmt 0x10 funct 0/1/0x18/0x1c; op 0x12 bit25) and map to C lines; `x -= dt` countdowns drift 1 ulp/frame unmasked -> objects die a frame early (fewer draws). PS2 memcheck misses some stores (only spawn write seen) - trust the native writer + a bit-exact Python RZ/mask sim.
 - `-frounding-math` stops clang RN-folding constant float ops (symptom: 1-2 ulp above RN; `movss <rdata>` in .obj).
 - Host libm ulps are NOT benign (trig LUTs -> car drift): legacy uses newlib float libm `ps2-decomp/src/sdk/libm` (`_EE_LIBM`, whole-file masked). Still host: asinf/acosf/logf/fmodf/expf/sqrtf; `libm_fabsf` in `sdk_math_host.c`.
 
