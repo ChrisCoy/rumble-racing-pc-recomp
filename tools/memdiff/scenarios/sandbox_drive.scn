@@ -66,6 +66,14 @@ poke u32 0x1EF640 0x1ED
 poke u32 0x1F22C0 0x152D
 poke u32 0x1ECF90 0x3F48240A
 poke u32 0x1ECF94 0x3F48240A
+# load-screen path D_001F2980: game_mode_init seeds the PRNG with mfc0 Count and, in the same frame,
+# res_build_loadscreen_path draws math_rand_next_a() % 101 (memdiff #27): PS2 picked \DATA\LOCDA\DA1.LSC,
+# native \DATA\FEND\HELPX1.LSC. Clock-seeded like the PRNG and only fed to cdrom_load_file -> PS2 string here
+poke u32 0x1F2984 0x4F4C5C41
+poke u32 0x1F2988 0x5C414443
+poke u32 0x1F298C 0x2E314144
+poke u32 0x1F2990 0x0043534C
+poke u32 0x1F2994 0
 dump d000
 hold cross
 wait 30
