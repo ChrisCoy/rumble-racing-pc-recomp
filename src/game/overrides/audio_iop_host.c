@@ -26,6 +26,61 @@ static void rr_audio_store_iop_status(void) {
     *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FDBu) = 0x40;
 }
 
+/* AUDIO.IRX answer to every command buffer (kind 5) transfer (memdiff #30, PCSX2 in all 9 sandbox_drive dumps):
+ * the IOP DMAs a reply into the EE transfer buffer D_001F405C (s32 count of 0x40-B entries at +0x40, then status
+ * bytes data[4..15]) and sends a SIF packet that audio_iop_sif_handler copies to D_001F3680 (state 3) when the
+ * previous reply was consumed. The IOP reply slot +0x1E cycles 0..7 per reply; its IOP source +0x10 alternates
+ * between two 0x2C0-B buffers. audio_poll_iop_reply consumes it and acks the slot (table D_001F4080). The host
+ * music/speech rings stay authoritative, so its ring entries are informational only. */
+#define AUDIO_REPLY_PKT   ((volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1F90u)) /* D_001F3680 */
+#define AUDIO_REPLY_STATE (*(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FACu))
+#define AUDIO_EE_XFER_BUF (*(volatile uint32_t *)(uintptr_t)0x001F405Cu)
+#define AUDIO_ACK_TABLE   ((volatile uint8_t *)(uintptr_t)(PS2_GP + 0x2990u)) /* D_001F4080, 8 x 0x40 */
+#define AUDIO_TX_TABLE    ((volatile uint8_t *)(uintptr_t)(PS2_GP + 0x3110u)) /* D_001F4800, 8 x 0x40 */
+
+/* PCSX2 is one reply ahead from boot: its first logged acks (frame 3) are slots 2 and 3 where the port acks 1 and 2,
+ * and every later ack matches (scn ack30: 272/272 slots). AUDIO.IRX either sends one packet of its own at start or
+ * numbers replies from 1; both give the same EE state from the first race frame on. */
+static uint32_t g_iop_reply_seq = 1;
+/* music chunks the IOP started since the last reply -> entries opcode 6 (audio_iop_music_ring_dec on the PS2; the
+ * host poll does not dispatch them, the host ring count stays authoritative) */
+static int32_t  g_reply_music_prev = -1;
+static uint32_t g_reply_music_subs;
+int32_t audio_iop_music_ring_count(void);
+static const uint8_t kIopReplyStatus[12] = { 0x00, 0x01, 0x01, 0x4B, 0x3B, 0x38, 0x2A, 0x40, 0x4B, 0x4B, 0x40, 0x40 };
+
+static void rr_audio_iop_reply(void) {
+    uint32_t buf = AUDIO_EE_XFER_BUF;
+    uint8_t slot = (uint8_t)(g_iop_reply_seq & 7u);
+    g_iop_reply_seq++;
+    if (buf != 0) {
+        volatile uint8_t *d = (volatile uint8_t *)(uintptr_t)buf;
+        int32_t now = audio_iop_music_ring_count();
+        int32_t n = (g_reply_music_prev >= 0) ? g_reply_music_prev + (int32_t)g_reply_music_subs - now : 0;
+        if (n < 0) n = 0;
+        if (n > 10) n = 10;
+        g_reply_music_prev = now;
+        g_reply_music_subs = 0;
+        *(volatile int32_t *)d = n;
+        for (int i = 0; i < 12; ++i) d[4 + i] = kIopReplyStatus[i];
+        for (int32_t e = 0; e < n; ++e) {
+            for (int i = 0; i < 0x40; ++i) d[0x40 + e * 0x40 + i] = 0;
+            d[0x40 + e * 0x40] = 6;
+        }
+    }
+    if (AUDIO_REPLY_STATE != 0) return; /* audio_iop_sif_handler drops it */
+    volatile uint32_t *p = (volatile uint32_t *)AUDIO_REPLY_PKT;
+    for (int i = 0; i < 16; ++i) p[i] = 0;
+    p[0] = 0x2C0u << 8;                   /* SifCmdHeader: dsize 0x2C0 */
+    p[1] = buf;                           /* dest */
+    p[4] = 0x924C0u + 0x2C0u * (slot & 1u); /* IOP source buffer */
+    p[5] = 0x2C0u;
+    AUDIO_REPLY_PKT[0x1D] = 5;            /* kind: cmd reply */
+    AUDIO_REPLY_PKT[0x1E] = slot;
+    p[8] = buf;                           /* reply data */
+    AUDIO_REPLY_STATE = 3;
+}
+
 extern void audio_speech_on_iop_done(void);
 
 /* ResNode layout (from ps2-decomp/include/engine/resource/res.h):
@@ -1043,11 +1098,13 @@ static void rr_mix_stream_ring(RrAudioStreamRing *ring, float *out_stereo, uint3
 /* --- IOP boundary overrides --- */
 
 extern uint32_t heap_sys_alloc(int32_t size, int32_t align); /* func_001201F0 (legacy) */
+void audio_iop_queue_reset(void);
 
 int32_t audio_iop_init(int32_t arg0, void *arg1) {
     (void)arg1;
     /* audio_iop_init.c: EE transfer buffer (buf_size + 0x40, 64-aligned) from the game heap. Unused on the host,
      * but the allocation keeps newlib's heap layout = PS2 for every later heap_sys_alloc. */
+    audio_iop_queue_reset();
     uint32_t raw = heap_sys_alloc(arg0 + 0x40, 0x40);
     *(volatile uint32_t *)(uintptr_t)0x001F401Cu = 1;   /* SIF handler registered */
     *(volatile uint32_t *)(uintptr_t)0x001F4020u = raw; /* raw buffer */
@@ -1096,7 +1153,25 @@ int32_t audio_poll_iop_reply(void) {
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
     AUDIO_XFER_DONE = 0;
-    rr_audio_store_iop_status();
+    int processed = 0;
+    if (AUDIO_REPLY_STATE == 3) {
+        if (AUDIO_REPLY_PKT[0x1D] == 5) {
+            const volatile uint8_t *data = (const volatile uint8_t *)(uintptr_t)*(volatile uint32_t *)(AUDIO_REPLY_PKT + 0x20);
+            if (data) {
+                *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD4u) = data[8];
+                AUDIO_MUSIC_ENABLED  = data[10];
+                AUDIO_SPEECH_ENABLED = data[13];
+                *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FDBu) = data[15];
+                *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD0u) = data[4];
+            }
+        }
+        AUDIO_REPLY_STATE = 0;
+        /* audio_iop_send_ack: ACK packet (status 3) from the slot's table entry; sceSifSendCmd sets psize 0x40 */
+        volatile uint8_t *ack = AUDIO_ACK_TABLE + ((uint32_t)AUDIO_REPLY_PKT[0x1E] << 6);
+        ack[0x1C] = 3;
+        *(volatile uint32_t *)ack = 0x40u;
+        processed = 1;
+    }
     int speech_done = 0;
     voice_lock();
     if (g_speech_was_playing && g_speech_ring.count == 0 && !g_speech_ring.hist_primed) {
@@ -1108,7 +1183,7 @@ int32_t audio_poll_iop_reply(void) {
     if (speech_done) {
         audio_speech_on_iop_done();
     }
-    return 1;
+    return processed;
 }
 
 int32_t audio_iop_music_ring_count(void) {
@@ -1131,6 +1206,7 @@ int32_t audio_iop_speech_ring_free_slots(void) {
     return 3 - (int32_t)c;
 }
 void audio_iop_music_ring_reset(void) {
+    g_reply_music_prev = -1;
     voice_lock();
     g_music_ring.read_pos = 0;
     g_music_ring.write_pos = 0;
@@ -1152,7 +1228,14 @@ void audio_iop_speech_ring_reset(void) {
     rr_stream_ring_reset_hist(&g_speech_ring);
     voice_unlock();
 }
-void    audio_iop_queue_reset(void) {}
+void    audio_iop_queue_reset(void) {
+    /* audio_iop_queue_reset.c: 8 outgoing + 8 reply-ACK slots get their slot ids (cursors are unused on the host) */
+    for (uint32_t i = 0; i < 8u; ++i) {
+        AUDIO_TX_TABLE[(i << 6) + 0x1C] = 0;
+        AUDIO_TX_TABLE[(i << 6) + 0x1E] = (uint8_t)i;
+        AUDIO_ACK_TABLE[(i << 6) + 0x1E] = (uint8_t)i;
+    }
+}
 void    audio_iop_reset_stream_ptrs(void) {}
 void    audio_iop_send_ctrl(int32_t a, int32_t b, int32_t c) {
     (void)b; (void)c;
@@ -1170,6 +1253,7 @@ int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size
     }
     if (kind == 3) {
         rr_stream_submit_music((const uint8_t *)(uintptr_t)node_addr, aligned_size);
+        g_reply_music_subs++;
         stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
         return 1;
     }
@@ -1189,6 +1273,7 @@ int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size
          * audio_submit_cmd_buffer left it until the next audio_poll_iop_reply, like on the PS2 at a frame end */
         AUDIO_IOP_READY = 1;
         AUDIO_XFER_DONE = 1;
+        rr_audio_iop_reply();
         return 0;
     }
     return 1;
