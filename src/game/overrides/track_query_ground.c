@@ -20,6 +20,22 @@ extern f32 track_tri_height_normal(void *v0, void *v1, void *v2, f32 *pos, f32 *
 
 #define TRACK_DESC_SLOT 0x001F1EBCu /* D_001F1EBC: holds a pointer to the track descriptor; world = *(desc + 0xC) */
 
+/* EE FPU sub.s as PCSX2 runs it (x86/iFPU.cpp FPU_ADD_SUB): the smaller-exponent operand loses its low expdiff-1
+   mantissa bits first (same as the launcher's rr_ee_sub_s in tools/ee_fpu_cc.py, which only covers legacy_src).
+   Used for the original's four sub.s; the normal's normalize is VU0 code and stays unmasked. */
+static f32 ee_sub_s(f32 a, f32 b) {
+    union { f32 f; u32 u; } x, y;
+    s32 d;
+    x.f = a;
+    y.f = b;
+    d = (s32)((x.u >> 23) & 0xFF) - (s32)((y.u >> 23) & 0xFF);
+    if (d > 24) y.u &= 0x80000000u;
+    else if (d > 0) y.u &= 0xFFFFFFFFu << (d - 1);
+    else if (d < -24) x.u &= 0x80000000u;
+    else if (d < 0) x.u &= 0xFFFFFFFFu << (-d - 1);
+    return x.f - y.f;
+}
+
 static void normalize3(f32 *n) {
     f32 nx = n[0], ny = n[1], nz = n[2];
     f32 lsq = (nx * nx + ny * ny) + nz * nz;
@@ -71,8 +87,8 @@ f32 track_query_ground(u32 last_poly_slot, f32 *pos, f32 *outNormal) {
     /* 2) look the grid cell up */
     width = *(u16 *)(world + 0x10);
     height = *(u16 *)(world + 0x12);
-    gridX = (s32)(pos[0] - *(f32 *)(world + 0x20));
-    gridZ = (s32)(pos[2] - *(f32 *)(world + 0x28));
+    gridX = (s32)ee_sub_s(pos[0], *(f32 *)(world + 0x20));
+    gridZ = (s32)ee_sub_s(pos[2], *(f32 *)(world + 0x28));
     if (gridX >= 0 && gridX < (s32)width && gridZ >= 0 && gridZ < (s32)height) {
         u16 *cell = (u16 *)(uintptr_t) * (u32 *)(world + 0x50 + (((u32)gridX + width * (u32)gridZ) << 2));
         if (cell != NULL) {
@@ -114,7 +130,7 @@ f32 track_query_ground(u32 last_poly_slot, f32 *pos, f32 *outNormal) {
                     dist = minAbove; poly = polyAbove; norm = normAbove;
                 } else if (minAbove == 65536.0f) {
                     dist = maxBelow; poly = polyBelow; norm = normBelow;
-                } else if ((minAbove - maxBelow) < 0.75f || (minAbove - 0.125f) < pos[1]) {
+                } else if (ee_sub_s(minAbove, maxBelow) < 0.75f || ee_sub_s(minAbove, 0.125f) < pos[1]) {
                     dist = minAbove; poly = polyAbove; norm = normAbove;
                 } else {
                     dist = maxBelow; poly = polyBelow; norm = normBelow;

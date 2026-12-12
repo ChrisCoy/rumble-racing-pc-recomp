@@ -20,6 +20,15 @@
  *       Triangle              -> Grant selected Power-Up to HUD Slot (or Save Teleport Spot)
  */
 
+/* The PS2 mod is built with ps2dev GCC (r5900), which converts decimal float literals rounding toward zero
+   (4.9f -> 0x409CCCCC, 0.1f -> 0x3DCCCCCC; seen in the injected mod image). Clang applies FENV_ROUND to literal
+   conversion and constant folding (it warns that runtime FP is not affected: the game thread already runs EE RZ),
+   so the native mod's spawn coordinates / tunables are the same bits as the PS2 mod's (memdiff #9). */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunknown-pragmas"
+#pragma STDC FENV_ROUND FE_TOWARDZERO
+#pragma clang diagnostic pop
+
 typedef unsigned char      u8;
 typedef unsigned short     u16;
 typedef unsigned int       u32;

@@ -9,6 +9,9 @@
 car_update_physics_tick:~463,486-489
 car_update_chassis_physics:~59-229
 car_update_drivetrain:~14-121
+math_mat3_rotate_vec:6,22-24
+track_raycast_walls:~120
+track_collide_obb_terrain:184-187,292-303
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (184 files)
 actor_base_dispatch

@@ -147,9 +147,33 @@ def instrumented_set() -> set[int]:
 
 
 # ---------------------------------------------------------------------------------------------------- check
+def text_end() -> int:
+    """End of the retail .text. SLUS_201.74 has ONE exec PROGBITS section 0x00100000-0x001EEF80 that also holds
+    .rodata/.data, so ol.make_machine's ELF load overwrote the captured runtime .data (mutated globals) with the ELF's
+    initial values and ol.compare skipped every .data write (memdiff #10: car_engine_update 'retail' reset the
+    engine to its initial rpm table)."""
+    global _TEXT_END
+    if _TEXT_END is None:
+        from ps2tr import binary
+        _TEXT_END = (max(f.end for f in binary.functions().values()) + 0xF) & ~0xF
+    return _TEXT_END
+
+
+_TEXT_END: int | None = None
+
+
 def interp_run(hdr, before: bytes, elf: bytes, keep: set[int]):
     import oracle_lockstep as ol
     m, ram, sp = ol.make_machine(hdr, before, elf)
+    # put the captured .data back (the native arena holds host data over .text, so only above text_end; pages the
+    # sparse capture left out were all zero natively -> keep the ELF bytes there)
+    lo, hi = text_end(), max(a + len(d) for a, d in ol.exec_sections(elf))
+    for pa in range(lo & ~(PAGE - 1), hi, PAGE):
+        o = pa - BASE
+        if any(before[o:o + PAGE]):
+            s = max(pa, lo)
+            e = min(pa + PAGE, hi)
+            ram[s:e] = before[s - BASE:e - BASE]
     calls: list[tuple[int, int]] = []
     stack: list[int] = []
 
@@ -198,7 +222,8 @@ def check(paths: list[Path], show: int, tol: float) -> int:
             print(f"== {p.name}: interpreter failed: {e}")
             worst = max(worst, 2)
             continue
-        bad = ol.compare(hdr, before, ref, after, elf, tol, show, sp, ref_name="retail", got_name="native")
+        bad = ol.compare(hdr, before, ref, after, elf, tol, show, sp, ref_name="retail", got_name="native",
+                         skip=(0x00100000, text_end()))
         cd = compare_calls(calls, native_calls(p), keep)
         print(f"   calls: {len([c for c in calls if c[1] in keep])} retail / {len(native_calls(p))} native"
               + (f" -> DIFFER: {cd}" if cd else " -> same sequence"))

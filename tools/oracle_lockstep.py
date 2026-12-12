@@ -115,8 +115,8 @@ def make_machine(hdr, before: bytes, elf: bytes):
 
 
 def compare(hdr, before: bytes, ref: bytes, got: bytes, elf: bytes, tol: float, show: int, sp: int | None,
-            ref_name="oracle", got_name="native") -> int:
-    lo, hi = code_range(elf)
+            ref_name="oracle", got_name="native", skip: tuple[int, int] | None = None) -> int:
+    lo, hi = skip if skip is not None else code_range(elf)
     words = []
     for c in range(0, SIZE, 0x1000):
         if before[c:c + 0x1000] != got[c:c + 0x1000] or got[c:c + 0x1000] != ref[c:c + 0x1000]:

@@ -18,10 +18,16 @@ fixed items move to Settled as one line.
    (~59-229), car_update_drivetrain (~14-121), car_update_physics_tick (~463,486-489 = inline VU0 lanes): car x now
    equal to PS2 through frame 309 (was 274), car z equal through 334; sandbox_drive d000 exact 88.5k->88.1k, objects
    174->169, d300 118.0k->117.3k. Car x first differs 1 ulp at frame 310 (writer car_mesh_update_base under the tick).
-   fnoracle at 309:310 is useless (capture inputs incomplete, retail far off). Next: curate the other mixed files the
-   same way (track_raycast_walls/track_query_ground have VU0 ops inline in the body -> list FPU lines, not ~ranges;
-   track_collide_obb_terrain has C microprograms: skip), start with the car/track ones in the tick's call tree; or
-   find the pc hit at 310 with ps2tr MASK_HITS on a car-tick LCR (mask_hits.py) and map it to a C line.
+   #9 (rate-limited, committed by #10): mask lines for math_mat3_rotate_vec / track_raycast_walls /
+   track_collide_obb_terrain, ee_sub_s in the track_query_ground override, mod literals FENV_ROUND toward zero:
+   d000 exact 88.1k->87.97k, objects 169->167, car x still first 1 ulp at 310.
+   #10: fnoracle was discarding runtime .data (fixed, see Settled); with that, car_update_physics_tick and all 8 big
+   callees agree bit-exact (--tol 0) at frames 3-6 and 308-311 -> the 310 ulp comes from INPUTS. The car struct
+   already differs at frame 304 (54 exact) and at d000/273 (40 exact, first car+0x3C4; blk@00C3D700 matrices too),
+   but is equal to PS2 at tick entry frames 3..8 (tick2 PS2 calldumps vs native captures, `fnoracle inputs`).
+   Next: bisect the first frame where the car differs with PS2 calldumps (`calls 0x00143150` + RR_PS2_CALL_DUMP=N
+   at a later start: `until s32 TICKS >= T` before `calls`) vs `fnoracle capture --frames`, then patch-bisect
+   (local/tmp/pb10.py pattern) the PS2 words that flip the car into the capture. NOT region dumps: see lessons.
 2. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
    01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
    so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
@@ -37,6 +43,10 @@ fixed items move to Settled as one line.
    round to nearest, see rac1-native oracle lessons) before settling.
 
 ## Settled
+- fnoracle "retail far off" on car_update_drivetrain/car_engine_update (rpm reset to 1000): SLUS_201.74 has one
+  exec section 0x100000-0x1EEF80 that holds .rodata/.data too, so make_machine overwrote the captured runtime
+  .data with ELF initial values and compare skipped .data writes. fnoracle now restores captured pages above
+  text_end and compares them (`fnoracle.text_end`, `ol.compare(skip=)`); both functions agree at --tol 0 (2026-12-12 #10).
 - Car x 1 ulp at frame 4 (carspawn2): PCSX2 masks the smaller add operand's low expdiff-1 bits (iFPU.cpp
   FPU_ADD_SUB, also ACC/madd forms); ps2tr `pcsx2_addsub_mask`, native `tools/ee_fpu_cc.py` IR rewrite of listed
   files/lines (`tools/ee_fpu_mask.txt`, `ee_fpu_mask_gen.py`); carspawn2 c006 0 game words, sandbox_drive d000
