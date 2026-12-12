@@ -7,29 +7,30 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
 | sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #12: 484/484 heap_alloc + car x/z 61/61 identical, s000 ulp 802; 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **PS2 makes one extra 0x48A0-byte newlib allocation before the first frame**: `g_heap_sys_bytes_used`
-   01CDF4F4 vs 01CDAC54, top chunk `D_001DC370` 01F2A588 vs 01F25CD8. Happens before the first `gs_swap_buffers`,
-   so `calls` cannot see it: break on `malloc` (0x00118A28) in PCSX2 from boot (MCP), log size/ra, compare with a
-   native fprintf in `ps2_heap_host.c` sbrk. Likely SDK/stdio (then classify hal), maybe a skipped game init.
-2. **`*D_001EFB90` block, 20k words from 0x009B1000** (both d000 and later): pointers 0196E000 vs 0193E000 and
+1. **`*D_001EFB90` block, 20k words from 0x009B1000** (both d000 and later): pointers 0196E000 vs 0193E000 and
    byte data -> looks like a CD/stream buffer filled at different progress (native CD reads are synchronous).
    Confirm what the buffer is (writer via `watch`), then either fix the stream timing or list it as settled HAL.
-3. **Render/OT state** `g_gs_ot_dmac_handler`, `D_001F08D4`, `D_001F08DC` (+78 words), `D_001F1F10`, `D_001F2090`:
+2. **Render/OT state** `g_gs_ot_dmac_handler`, `D_001F08D4`, `D_001F08DC` (+78 words), `D_001F1F10`, `D_001F2090`:
    PS2 floats vs native 505Axxxx patterns (look like host-written packet words). Probably GS/OT HAL (gs_ot_kick
    override) -> verify which fields the game reads back; settle as hal or fix.
 
-4. **Exe-layout-dependent words** (seen #13): rebuilding build-32 with an extra line in car_create added a 1-word diff
+3. **Exe-layout-dependent words** (seen #13): rebuilding build-32 with an extra line in car_create added a 1-word diff
    `*(D_FFFFEB70+0x42C)` (PS2 02100C60 vs native 00131E30; +0x434 after another rebuild) and changed native host-ptr
    values in `*(D_001F1BE0+0x4/+0x18)` (0225EDC0 -> 0225EE00). Native stores host pointers in game RAM and
    `normalize_host_ptrs` maps them via the trace-build nm, which is stale when only build-32 is rebuilt: rebuild
    build-32-trace with any legacy change, then check whether D_001F1BE0+0x4 (PS2 0015A5F0) maps right.
 
 ## Settled
+- Extra PS2 0x48A0 heap bytes before frame 1 (`g_heap_sys_bytes_used`, top chunk `D_001DC370`): the host overrides
+  cdrom_init (cdrom_host.c) and audio_iop_init (audio_iop_host.c) skipped the game's heap_sys_alloc(0x2000,0x10)
+  (sceCdInitEeCB buffer, D_001EEFA8) and heap_sys_alloc(buf_size+0x40,0x40) (IOP transfer buffer, D_001F4020/405C).
+  Found by PCSX2 bps on _malloc_r/malloc from boot + get_backtrace (local/memdiff/scratch/boot_malloc.py). Overrides
+  now allocate; heap words gone, sandbox_drive -2 objects per dump, sandbox_heap calls/watches identical (2026-12-12 #14).
 - Collider `blk@00C3E880`+0x44..0x4C (3 words, d000..): ACCEPTED stale stack, not a port bug. car_create builds the box
   record at sp+0x40 and never writes sp+132..140 (4th lane of the half extents + 2 words); phys_collider_base_init
   memcpys src+0x10..0x70, so PS2 copies earlier callers' stack garbage, native copies the zeroed host `rr_frame_`.

@@ -10,6 +10,7 @@
 #include <string.h>
 
 extern void *rr_fn_resolve(u32 value);
+extern u32 heap_sys_alloc(s32 size, s32 align); /* func_001201F0 (legacy) */
 
 extern s32 D_001EEFA4;   /* read-in-progress flag */
 extern u8 D_001EEFB0[];  /* 4 x 0x24 slots */
@@ -31,6 +32,9 @@ s32 cdrom_init(void) {
     D_001EF044 = 0;
     g_pending = 0;
     for (int i = 0; i < 4; i++) D_001EEFB0[i * 0x24 + 0x20] = 0;
+    /* cdrom_init.c: 0x2000-byte sceCdInitEeCB buffer from the game heap (unused on the host, but the allocation
+     * keeps newlib's heap layout = PS2: every later heap_sys_alloc block lands at the same address). */
+    *(volatile u32 *)(uintptr_t)0x001EEFA8u = heap_sys_alloc(0x2000, 0x10); /* D_001EEFA8 */
     return 0;
 }
 

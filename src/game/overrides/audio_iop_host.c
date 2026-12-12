@@ -1031,9 +1031,17 @@ static void rr_mix_stream_ring(RrAudioStreamRing *ring, float *out_stereo, uint3
 
 /* --- IOP boundary overrides --- */
 
+extern uint32_t heap_sys_alloc(int32_t size, int32_t align); /* func_001201F0 (legacy) */
+
 int32_t audio_iop_init(int32_t arg0, void *arg1) {
-    (void)arg0;
     (void)arg1;
+    /* audio_iop_init.c: EE transfer buffer (buf_size + 0x40, 64-aligned) from the game heap. Unused on the host,
+     * but the allocation keeps newlib's heap layout = PS2 for every later heap_sys_alloc. */
+    uint32_t raw = heap_sys_alloc(arg0 + 0x40, 0x40);
+    *(volatile uint32_t *)(uintptr_t)0x001F401Cu = 1;   /* SIF handler registered */
+    *(volatile uint32_t *)(uintptr_t)0x001F4020u = raw; /* raw buffer */
+    if (raw != 0)
+        *(volatile uint32_t *)(uintptr_t)0x001F405Cu = (raw + 0x3Fu) & ~0x3Fu; /* aligned buffer */
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
     AUDIO_XFER_DONE = 1;
