@@ -59,6 +59,13 @@ until s32 TICKS >= 5400 timeout 3000
 # (native RR_DET_FIELD_PHASE). Poked at the existing d000 stop (no extra EE stop on the PS2 side).
 poke u32 0x1EF388 0x9A1
 poke u32 0x1EF640 0x1ED
+# race tick accumulator D_001F22C0 (+= dt every step since boot): the first race dt is the Count time from
+# timer_start to the end of race_wait_frame_budget's busy-wait (20.02 units = one NTSC field), which ends at the
+# next VSync interrupt, so PCSX2 rounds it to 20 or 21 by cycle phase (memdiff #24); PS2 value of this frame, with
+# the HUD pulse floats hud_render_player_overlay derived from it this frame
+poke u32 0x1F22C0 0x152D
+poke u32 0x1ECF90 0x3F48240A
+poke u32 0x1ECF94 0x3F48240A
 dump d000
 hold cross
 wait 30
