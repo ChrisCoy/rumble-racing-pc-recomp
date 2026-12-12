@@ -359,7 +359,7 @@ if(RR_BUILD_TESTS)
         set(RR_MOD_WRAPS
             frontend_run_screen frontend_screen_main_menu race_sim_update_frame race_render_frame
             race_spawn_starting_grid scene_vis_draw_sectors actor_pickup_on_collect   # debug_sandbox (HOOK 0..6)
-            actor_create_id                                                    # debug_sandbox HOOK 7 (Zone F)
+            actor_create_id scene_update_actor_sounds                          # debug_sandbox HOOK 7-8 (Zone F)
             ai_update_car_throttle_steer car_actor_init)                               # ai_driver
         set_source_files_properties(${RR_MOD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv;-Wno-int-conversion;-Wno-pointer-to-int-cast;-Wno-int-to-pointer-cast")
         add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp tests/rr_scenario.cpp tests/rr_watch.cpp tests/rr_trace.cpp tests/rr_ctl_server.cpp

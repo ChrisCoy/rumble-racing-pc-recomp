@@ -163,8 +163,39 @@ static int   g_batch_count = 0;
 /* ============================================================================
  * 1. Native GrIn / GrVx / GrPi / GrFi Collision Mesh Builder
  * ============================================================================ */
+/* Gallery tracks (is_custom 2): a launched prop can fly over the south wall (z -116) past the grid edge (-120).
+   track_collide_obb_terrain walks the grid cells under a body's AABB without bounds checks, so such a prop read
+   memory past the cell table (native: float 25.0 used as a cell pointer -> access violation; PS2: garbage). The
+   gallery arena gets GRID_PAD empty (NULL) cells on every side: inside the arena nothing changes, outside the
+   game's own "c == NULL -> skip" applies. Built at ARENA_W stride, then moved in place (last row first). */
+#define GRID_PAD 16
+static void gallery_pad_grid(u8 *grin, u32 grin_sz) {
+    u32 *cells = (u32 *)(grin + 0x50);
+    const int W2 = ARENA_W + 2 * GRID_PAD, H2 = ARENA_H + 2 * GRID_PAD;
+    for (int iz = ARENA_H - 1; iz >= 0; iz--) {
+        u32 *src = cells + iz * ARENA_W;
+        u32 *dst = cells + (iz + GRID_PAD) * W2 + GRID_PAD;
+        for (int ix = ARENA_W - 1; ix >= 0; ix--) dst[ix] = src[ix];
+    }
+    for (int iz = 0; iz < H2; iz++) {
+        for (int ix = 0; ix < W2; ix++) {
+            if (iz < GRID_PAD || iz >= GRID_PAD + ARENA_H || ix < GRID_PAD || ix >= GRID_PAD + ARENA_W)
+                cells[ix + iz * W2] = 0;
+        }
+    }
+    *(u32 *)(grin + 0x04) = grin_sz;
+    *(u16 *)(grin + 0x10) = (u16)W2;
+    *(u16 *)(grin + 0x12) = (u16)H2;
+    *(float *)(grin + 0x20) = (float)(ARENA_MIN_X - GRID_PAD);
+    *(float *)(grin + 0x28) = (float)(ARENA_MIN_Z - GRID_PAD);
+    *(float *)(grin + 0x30) = (float)(ARENA_MAX_X + GRID_PAD);
+    *(float *)(grin + 0x38) = (float)(ARENA_MAX_Z + GRID_PAD);
+}
+
+static u32 g_arena_floor_poly = 0;   /* GrPi quad 0 (the flat plain) of the current arena collision mesh */
 static void build_custom_collision_mesh(void) {
     u32 trck = *(volatile u32 *)0x001F1EBC;
+    g_arena_floor_poly = 0;
     if (trck == 0) return;
 
     /* Total quads: 1 base flat floor quad (idx 0) + NUM_RAMPS ramp quads (idx 1..NUM_RAMPS) */
@@ -174,7 +205,8 @@ static void build_custom_collision_mesh(void) {
     const int num_walls = 4;
 
     /* Allocate from game race arena (auto-freed on race exit/reload!) */
-    u32 grin_sz = 0x50u + (u32)(ARENA_W * ARENA_H) * 4u;
+    const int pad = (g_custom_map_active == 2) ? GRID_PAD : 0;   /* gallery tracks: empty margin (see above) */
+    u32 grin_sz = 0x50u + (u32)((ARENA_W + 2 * pad) * (ARENA_H + 2 * pad)) * 4u;
     u8 *grin    = (u8 *)game_arena_alloc(grin_sz, 2, 0x10);
     float *grvx = (float *)game_arena_alloc((u32)num_verts * 16u, 2, 0x10);
     u16 *grpi   = (u16 *)game_arena_alloc((u32)num_quads * 16u, 2, 0x10);
@@ -188,6 +220,7 @@ static void build_custom_collision_mesh(void) {
      */
     u8 *cell_pool = (u8 *)game_arena_alloc(512u, 2, 0x10);
     if (!grin || !grvx || !grpi || !grfi || !cell_pool) return;
+    g_arena_floor_poly = (u32)grpi;
 
     /* Zero GrIn header */
     for (u32 i = 0; i < 0x50u; i++) grin[i] = 0;
@@ -364,6 +397,8 @@ static void build_custom_collision_mesh(void) {
             }
         }
     }
+
+    if (pad) gallery_pad_grid(grin, grin_sz);
 
     /* Install custom GrIn into Trck->grin (+0x0C) and globals 0x001F1F10 / 0x001F1F00 */
     *(volatile u32 *)(trck + 0x0C) = (u32)grin;
@@ -787,6 +822,18 @@ static void populate_gallery(void) {
         g_gallery_count++;
     }
     g_gallery_armed = 1;   /* a reload re-captures (resource nodes change) */
+}
+
+/* Actors the loaded retail track keeps spawning or driving outside the arena grid (traffic paths, DA2's cluster
+   props) get last-ground-poly (+0xB4) = 0 from track_query_ground. Retail never has such an actor:
+   scene_update_actor_sounds reads poly+8 / poly+0xA unchecked (PS2: kernel RAM garbage, native: access violation).
+   HOOK 8 runs this right before that pass: such actors get the arena floor quad (vis zone 0) like any actor on it. */
+static void gallery_fix_null_ground_polys(void) {
+    if (g_custom_map_active != 2 || g_arena_floor_poly == 0) return;
+    for (u32 a = *(volatile u32 *)0x001F25F8; a != 0; a = *(volatile u32 *)(a + 0xA0)) {
+        if (*(volatile s32 *)(a + 0xB0) > 0 && *(volatile u32 *)(a + 0xB4) == 0)
+            *(volatile u32 *)(a + 0xB4) = g_arena_floor_poly;
+    }
 }
 
 static void gallery_update(void) {

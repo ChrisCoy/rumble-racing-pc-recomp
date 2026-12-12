@@ -152,6 +152,18 @@ static const TrackEntry kTracks[] = {
     { "DA3.TRK", "Wild Kingdom (Stadium - DA3)",          7, 0, 0 },
     /* is_custom 2: arena terrain on another retail track + Zone F gallery of that track's breakable props */
     { "SE1.TRK", "SANDBOX ARENA + SE1 PROPS (Zone F)",    5, 0, 2 },
+    /* (no gallery for JT1: no breakable props; DA1 / DA3: their only one is a 0x480 record, never spawned) */
+    { "DA2.TRK", "SANDBOX ARENA + DA2 PROPS (Zone F)",    0, 1, 2 },
+    { "MA1.TRK", "SANDBOX ARENA + MA1 PROPS (Zone F)",    1, 0, 2 },
+    { "MA2.TRK", "SANDBOX ARENA + MA2 PROPS (Zone F)",    1, 1, 2 },
+    { "MP1.TRK", "SANDBOX ARENA + MP1 PROPS (Zone F)",    2, 0, 2 },
+    { "MP2.TRK", "SANDBOX ARENA + MP2 PROPS (Zone F)",    2, 1, 2 },
+    { "BB1.TRK", "SANDBOX ARENA + BB1 PROPS (Zone F)",    3, 0, 2 },
+    { "BB2.TRK", "SANDBOX ARENA + BB2 PROPS (Zone F)",    3, 1, 2 },
+    { "BL1.TRK", "SANDBOX ARENA + BL1 PROPS (Zone F)",    4, 0, 2 },
+    { "BL2.TRK", "SANDBOX ARENA + BL2 PROPS (Zone F)",    4, 1, 2 },
+    { "SE2.TRK", "SANDBOX ARENA + SE2 PROPS (Zone F)",    5, 1, 2 },
+    { "JT2.TRK", "SANDBOX ARENA + JT2 PROPS (Zone F)",    6, 1, 2 },
 };
 #define NUM_TRACKS ((int)(sizeof(kTracks) / sizeof(kTracks[0])))
 #define NUM_CARS   36
@@ -1056,6 +1068,7 @@ extern void __real_race_spawn_starting_grid(void);
 extern void __real_scene_vis_draw_sectors(u32 a0, u32 a1, u32 a2);
 extern s32  __real_actor_pickup_on_collect(u32 actor, u32 car);
 extern s32  __real_actor_create_id(void *init_args);
+extern void __real_scene_update_actor_sounds(s32 list_head);
 
 static int g_boot_hooked = 0;
 
@@ -1109,6 +1122,12 @@ s32 __wrap_actor_pickup_on_collect(u32 actor, u32 car) {
 s32 __wrap_actor_create_id(void *init_args) {
     if (rr_mod_enabled(RR_MOD_SANDBOX)) gallery_capture((const u32 *)init_args);
     return __real_actor_create_id(init_args);
+}
+
+/* HOOK 8: race_sim_update_frame's scene_update_actor_sounds call (PS2 jal 0x00166408): NULL ground poly fix-up */
+void __wrap_scene_update_actor_sounds(s32 list_head) {
+    if (rr_mod_enabled(RR_MOD_SANDBOX)) gallery_fix_null_ground_polys();
+    __real_scene_update_actor_sounds(list_head);
 }
 
 /* Mod variables the A/B harness reads/writes by name (tests/sandbox: s.sym("g_menu_open") ...). The PS2 harness
