@@ -53,6 +53,7 @@ Concrete gotchas only. Full detail (audio op tables, FLM layout, pad bits, parit
 - DSL: verify pokes in ps2-decomp/src; `gp+-0x7f88`; `gp+0xAF4 5` -> Race Selection; results need real finish. PRNG pokes before final track-preview cross (sandbox: `until u8 FE == 0`). `log u32 [0x1F1CA0]+off`. MXCSR doesn't explain race settle offset.
 
 ## Memdiff (`tools/memdiff/`)
+- Load/CD timing (vsync counters, field latch, load-loop length) is PCSX2 CDVD seek/readahead timing: align with scenario pokes of the PS2 values at an existing dump stop + `#! field-phase 1` (memdiff run.py header -> RR_DET_FIELD_PHASE); scn/cdread.scn pairs reads/completions per vsync.
 - `RR_DETERMINISTIC`: vsync waits jump virtual Count to the boundary (else Count-based dt diverges; check `log u32 0x1F22B4`). Raw Count words -> `clock_words.txt`; SDK words in game bss -> `sdk_words.txt` (hal).
 - Trust full dumps + `RR_PS2_CALL_DUMP` calldumps. Recorder region dumps after `until; wait 1` lag 2-3 frames; sqc2 non-lane-0 / memcpy `watch` rows unreliable; runs before 2026-12-10 one write behind.
 - fnoracle `--tol 0`; ~1e-4 = index flip. Never load retail ELF (0x100000-0x1EEF80) over RAM above `text_end()`. Stack 10th float arg: test caller. Agrees but PS2 differs: calldump + `fnoracle.py inputs`, patch-bisect PS2 words (`local/memdiff/inputs_bisect.py`, `patch_bisect.py`). First diverging frame: multi `calls/wait/uncalls` + `capture --frames`, k x frame matrix (`local/tmp/cross11c.py`, `pb11.py`).

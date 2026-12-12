@@ -89,8 +89,16 @@ void rr_clock_vsync(void) {
 int rr_clock_field(void) {
     const uint64_t P = 4920120ull;
     uint64_t c;
-    if (deterministic()) c = g_det_counts;
-    else c = game_counts();
+    static int phase = -1;
+    if (deterministic()) {
+        /* The PS2 interlace field at a game frame depends on the disc's seek/read timing during loads (PCSX2 CDVD
+         * model, memdiff #23), which the deterministic clock cannot reproduce: RR_DET_FIELD_PHASE=1 flips the
+         * vsync-parity phase, the field counterpart of the scenarios' PRNG pokes (memdiff `#! field-phase 1`). */
+        if (phase < 0) { const char *e = getenv("RR_DET_FIELD_PHASE"); phase = (e && e[0] == '1') ? 1 : 0; }
+        c = g_det_counts;
+        return (int)(((c / P) + (uint64_t)phase) & 1u);
+    }
+    c = game_counts();
     return (int)((c / P) & 1u);
 }
 

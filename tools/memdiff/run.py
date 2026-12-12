@@ -10,7 +10,8 @@ run-to-run noise of each side, and diff every dump pair word for word (tools/mem
   python tools/memdiff/run.py SCN --compare-only
 
 Scenario header `#! mod sandbox` boots the Debug Sandbox Arena on both sides (PS2: ps2-decomp/work/SLUS_201.74.modded,
-native: RR_MOD=sandbox); `#! memcard DIR` as in tools/parity. Output: local/memdiff/runs/<scn>/
+native: RR_MOD=sandbox); `#! memcard DIR` as in tools/parity; `#! field-phase 1` flips the native deterministic
+interlace field phase (RR_DET_FIELD_PHASE; PS2 phase depends on CD timing during loads). Output: local/memdiff/runs/<scn>/
 {ps2,native}/dumps/*.bin, noise/*.npy, memdiff.md / memdiff.json. Exit 0 = no game-side exact mismatch.
 Only one PCSX2-driving tool at a time.
 """
@@ -49,6 +50,8 @@ def native(scn: Path, out: Path, h: dict, timeout: float) -> int:
         env["RR_NATIVE_EXE"] = str(REPO / "build-32-trace" / "rr_game.exe")   # `calls` needs the instrumented build
     if "mod" in h:
         env["RR_MOD"] = ",".join(h["mod"])
+    if "field-phase" in h:   # interlace field phase seeded by PCSX2's CD timing during loads (MEMDIFF.md #23)
+        env["RR_DET_FIELD_PHASE"] = (h["field-phase"] or ["1"])[0]
     memcard = h.get("memcard", [None])[0]
     sys.path.insert(0, str(REPO / "tools" / "parity"))
     import native_run

@@ -7,21 +7,16 @@ fixed items move to Settled as one line.
 ## Scenarios
 | scenario | what | last result (date) |
 |---|---|---|
-| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #21 (decomp pad layer + libpad host, reset vsyncs): d000 exact 20.34k / ulp 821 in 110 objects (pad 85 words gone; field latch + ~11 derived words new, see Queue 1), d300 12.8k / 1.0k in 98; 2026-12-12 #20 (no port change, stale stack settled): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #19 (screen mtx mask): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #18 (frame counter): d000 exact 20.4k / ulp 1.05k in 111 objects, d300 12.9k / 1.2k in 99; 2026-12-12 #16 (clock class): d000 exact 56.9k in 111 objects + 41 clock words, d300 67.0k in 99; 2026-12-12 #15 (det. audio clock): d000 exact 56.9k / ulp 802 in 117 objects, d300 67.0k / 1.1k in 105; #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
+| sandbox_drive | Debug Sandbox arena, PRNG pokes, 9 dumps d000..d300 while driving | 2026-12-12 #23 (fresh PS2 ref; field-phase + pad counter pokes): d000 exact 20.35k / ulp 821 in 110 objects (pad tick/frame/field gone; new D_001F22C0 +1, Queue 1), d300 12.84k / 1.0k in 97; 2026-12-12 #21 (decomp pad layer + libpad host, reset vsyncs): d000 exact 20.34k / ulp 821 in 110 objects (pad 85 words gone; field latch + ~11 derived words new, see Queue 1), d300 12.8k / 1.0k in 98; 2026-12-12 #20 (no port change, stale stack settled): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #19 (screen mtx mask): d000 exact 20.4k / ulp 821 in 108 objects, d300 12.9k / 1.0k in 96; 2026-12-12 #18 (frame counter): d000 exact 20.4k / ulp 1.05k in 111 objects, d300 12.9k / 1.2k in 99; 2026-12-12 #16 (clock class): d000 exact 56.9k in 111 objects + 41 clock words, d300 67.0k in 99; 2026-12-12 #15 (det. audio clock): d000 exact 56.9k / ulp 802 in 117 objects, d300 67.0k / 1.1k in 105; #14 (boot heap allocs): d000 exact 87.55k / ulp 802 in 126 objects, d300 116.0k / 1.1k in 114; 2026-12-12 #12 (-frounding-math): car struct no longer diverges in any dump; d000 exact 87.6k / ulp 802 in 128 objects, d300 116.0k / 1.1k in 116; 2026-12-12 #11 (EE newlib sinf/atanf): d000 exact 87.6k / ulp 818 in 130 objects (car struct no longer at d000, first at d030), d300 116.6k / 4.3k in 140; 2026-12-10 #8 (mixed-file ~ranges): d000 exact 88.1k / ulp 14.3k in 169 objects, d300 117.3k / 18.1k; #7 (add masking): d000 exact 88.5k / ulp 14.7k in 174 objects, d300 118.0k / 18.4k; #6 (EE FPU mode): d000 exact 89.3k / ulp 15.2k in 189 objects, d300 123.0k / 17.4k; #5 (pokes at FE==0): d000 exact 90.9k / ulp 24.0k in 223 objects, d300 128.0k; 2026-12-09 #3: d000 exact 100.7k / ulp 21.9k (d120 120.3k, d300 135.2k); #2: d000 100.9k in 237 objects, dumps now same frame (273/273); hal 287 words; noise 0 (native deterministic clock), PS2 noise 0 |
 | sandbox_heap | sandbox load with `calls heap_alloc`, then `watch` car x/z | 2026-12-12 #21: calls/watches identical; 2026-12-12 #19: calls/watches identical, s000 ulp 821; 2026-12-12 #18: calls/watches identical; 2026-12-12 #15: calls/watches identical, s000 exact 57.1k; #12: 484/484 heap_alloc + car x/z 61/61 identical, s000 ulp 802; 2026-12-12 #11: car x AND z identical (61/61 writes, frames 274..334), s000 ulp 14.3k -> 818; 2026-12-10 #8: car x equal through frame 309 (first 1 ulp at 310), car z equal 274..334; #6 re-recorded (pokes at FE==0): 484/484 heap_alloc identical, car x/z 1-3 ulp at frame 274; 2026-12-09: 484/484 heap_alloc calls identical (size/mode/align/caller/frame); car x first differs at the first watched write (frame 274) |
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **Load-wait length + render leftovers** (after #21): `game_wait_load_and_enter_race` loops 190 vsyncs on PS2 vs
-   176 natively (loop exits on STATE 0x1F21E4 == 4 + audio_iop_is_idle) => pad tick `D_001EF388` / frame `D_001EF640`
-   14 polls short and, since #21 added the 3 missing gs_reset_display_* vsyncs, the field latch `D_001EF380` parity is
-   off (+~11 derived words). Find which condition ends the PS2 loop later (watch STATE / calls audio_iop_is_idle,
-   res_dispatch_chunks, stream_get_load_progress per iteration; scratch local/memdiff/scn/padpoll.scn has the
-   pad_poll_all/gs_wait_vsync/stream_slot_is_ready calls): host CD/IOP model completing reads too early (fixable:
-   model the latency in game time) vs PCSX2 DVD seek timing (then accept as clock and record). Tick/frame values are
-   only used relatively (vibration deadline tick+0x4B, port parity frame&1), so they matter less than the field.
-   Also open: packet buffer `*(D_001F08DC+0x584)` 96 exact / 241 ulp (0x806030 BFCB334F/4B, 4 ulp); camera block
-   0x01F22FC0 on the stack above the 0x1F00000 dump (check with calldumps, local/tmp/cam19.py pattern).
+1. **Race tick accumulator `D_001F22C0` PS2 +1** (new at #23, d000 0x152D/0x152C, + hud `D_001ECF90` derived from it):
+   all 3 fresh PS2 runs of #23 have first race step dt 21 vs native (and #21 ref) 20; later dts identical (scratch
+   tick23.scn watches 0x1F22C0/BC from frame 5; PS2 values show 1 frame late). Watch dt from STATE==4 / calls
+   timer_start: PCSX2 Count jitter at gs_wait_vsync -> timer_start => clock, else a cause. Also open: packet buffer
+   `*(D_001F08DC+0x584)` 96 exact / 241 ulp (0x806030 BFCB334F/4B, 4 ulp); camera block 0x01F22FC0 on the stack.
 
 2. **Exe-layout-dependent words** (seen #13): rebuilding build-32 with an extra line in car_create added a 1-word diff
    `*(D_FFFFEB70+0x42C)` (PS2 02100C60 vs native 00131E30; +0x434 after another rebuild) and changed native host-ptr
@@ -31,6 +26,11 @@ fixed items move to Settled as one line.
    (seen #15): `*D_001EFB90`+0x12E1C 02101F00/00172A30 at d000 (only word left of the stream pool), D_FFFFEB70+0x42C.
 
 ## Settled
+- Load-wait length (`game_wait_load_and_enter_race` 190 vs 176 vsyncs) -> pad tick `D_001EF388`, pad frame `D_001EF640`,
+  field latch `D_001EF380` (+ 0x7900/0x7908 packet offsets): PCSX2 CDVD timing. scn/cdread.scn (calls cdrom_read_async,
+  callback 0x1237B0, gs_wait_vsync): same 174 0x6000 reads; PS2 7 vsyncs after each of 3 seeks + 7 same-frame reads
+  (CDVD.cpp CAV/rotational latency/readahead), native 1 vsync each: 11 + 4 dispatch gaps. Aligned like the PRNG:
+  sandbox_drive pokes both counters to PS2 values at d000 + `#! field-phase 1` (RR_DET_FIELD_PHASE) (2026-12-12 #23).
 - Pad state `D_001EF390` PadState[2] + read bufs `D_001EF600` + `D_001EF38C..E` (85 words): the host pad override
   replaced pad_init/pad_poll_all/pad_poll_port with a fake that never ran the mode state machine (mode 99, type 4/4,
   IDs 7/7, actuator map, has_act, unk1 0x79, pressure bytes) and vibration was stubbed. The whole decomp pad layer
@@ -104,8 +104,7 @@ fixed items move to Settled as one line.
   STATE==4, but the sandbox load already runs the first car_update_physics_tick, which draws g_rand_b_table
   (proved: fnoracle `inputs` + interpreter bisect, only g_rand_b_table flips car x to PS2's). Pokes moved to FE==0
   in sandbox_drive/sandbox_heap; d000 exact 100.7k -> 90.9k, PRNG equal (2026-12-10 #5).
-- watchcmp PS2 values one write behind: PCSX2 memchecks stop before the store; `Watcher._stored_bytes` logs the
-  source register (2026-12-10 #5).
+- watchcmp PS2 values one write behind: memchecks stop before the store; `_stored_bytes` logs the source (12-10 #5).
 - Sin/cos table index off by one (math_euler_to_matrix, fx_tube_sys_init, car_fx_spawn_attach_pair,
   car_mesh_update_anim, hud_dial_build_geometry): `(s32)(16384/(2pi) * angle)` - EE mul.s rounds toward zero, SSE
   to nearest, so pi/4 -> 2047.99997 became 2048.0 natively. Host shim `ps2_mul_s`/`ps2_cvt_w_s` (gen_host_shim.py)
@@ -115,7 +114,6 @@ fixed items move to Settled as one line.
 - Race step dt (D_001F22B4) 18 vs 20 on the 2nd race frame -> timers/ticks/dump frames off by one frame: native
   `gs_wait_vsync` did not move the deterministic clock to the vsync (PS2 blocks there; game_run_race_mode does
   gs_wait_vsync -> timer_start). `rr_clock_wait_vsync()` in host_clock.c, deterministic mode only (2026-12-09).
-- Heap layout: native newlib malloc + PS2 sbrk/EndOfHeap (`ps2_heap_host.c`) -> arena base/size, range table and
-  every heap_alloc identical (2026-12-09).
-- Native run-to-run noise (22-35k words per dump): host clock -> `RR_DETERMINISTIC=1` fixed-step COP0 Count (0 words).
+- Heap layout identical via newlib malloc + PS2 sbrk/EndOfHeap (`ps2_heap_host.c`) (2026-12-09); native run-to-run
+  noise 22-35k words -> `RR_DETERMINISTIC=1` fixed-step COP0 Count (0 words).
 - PCSX2 memcheck stops on unrelated stores (`scePadRead`): dropped by store decoding in `ps2_run.py` Watcher.
