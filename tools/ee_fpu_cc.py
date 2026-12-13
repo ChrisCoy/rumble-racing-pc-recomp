@@ -15,7 +15,7 @@ their scalar `fadd/fsub float` replaced by an always-inline masked helper (C -> 
 -> asm). RR_EE_FPU_MASK=0 disables it (A/B).
 
 Usage (CMake C_COMPILER_LAUNCHER): python ee_fpu_cc.py <cc> <args...> -o <obj> -c <src>
-Files outside legacy_src/ are compiled unchanged.
+Files outside legacy_src/ and src/mods/<mod>/ are compiled unchanged.
 """
 import os
 import re
@@ -88,7 +88,7 @@ _SATTR_ID = 9998
 _ATTR_ID = 9999
 _FOP_RE = re.compile(r"^(\s*%[-\w.$]+ = )f(add|sub)(?: [a-z]+)* float ([^,]+), ([^,]+?)((?:, !dbg !\d+)?)\s*$")
 _CFOP_RE = re.compile(r"^(\s*%[-\w.$]+ = )(?:tail )?call float @llvm\.experimental\.constrained\.f(add|sub)\.f32\("
-                      r"float ([^,]+), float ([^,]+), metadata !\"round\.dynamic\", metadata !\"fpexcept\.ignore\"\)"
+                      r"float ([^,]+), float ([^,]+), metadata !\"round\.(?:dynamic|towardzero)\", metadata !\"fpexcept\.ignore\"\)"
                       r"((?: #\d+)?)((?:, !dbg !\d+)?)\s*$")
 _DBG_RE = re.compile(r"^!(\d+) = !DILocation\(line: (\d+),")
 
@@ -169,7 +169,9 @@ def main(argv):
     except (ValueError, IndexError):
         return subprocess.call([cc] + args)
     norm = src.replace("\\", "/")
-    if "/legacy_src/" not in norm or not norm.endswith(".c"):
+    # EE code = the generated decomp C, plus the debug mods (src/mods/<mod>/*.c), which the PS2 side runs as
+    # ee-gcc -msingle-float FPU code (memdiff #42); src/mods/rr_mods.c is native-only glue
+    if not norm.endswith(".c") or ("/legacy_src/" not in norm and not re.search(r"/src/mods/[^/]+/", norm)):
         return subprocess.call([cc] + args)
     asm_path = obj + ".s"
     s_args = list(args)

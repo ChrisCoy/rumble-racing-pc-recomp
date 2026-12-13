@@ -363,11 +363,16 @@ if(RR_BUILD_TESTS)
             race_spawn_starting_grid scene_vis_draw_sectors actor_pickup_on_collect   # debug_sandbox (HOOK 0..6)
             actor_create_id scene_update_actor_sounds                          # debug_sandbox HOOK 7-8 (Zone F)
             ai_update_car_throttle_steer car_actor_init)                               # ai_driver
-        set_source_files_properties(${RR_MOD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv;-Wno-int-conversion;-Wno-pointer-to-int-cast;-Wno-int-to-pointer-cast")
+        # The PS2 side runs the mods as EE FPU code: same float flags + EE FPU launcher as the legacy C (memdiff #42,
+        # sandbox clipper x/w truncated to 1679 vs 1680); the launcher leaves src/mods/rr_mods.c and C++ unchanged
+        set_source_files_properties(${RR_MOD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv;-ffp-contract=off;-Wno-int-conversion;-Wno-pointer-to-int-cast;-Wno-int-to-pointer-cast"
+            OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_mask.txt;${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_cc.py")
         add_executable(rr_game ${RR_ARENA_OBJECTS} tests/rr_game.cpp tests/rr_scenario.cpp tests/rr_watch.cpp tests/rr_trace.cpp tests/rr_ctl_server.cpp
             ${RR_MOD_SOURCES} $<TARGET_OBJECTS:rr_legacy_support>)
         # rr_trace.cpp reads the instrumented function's arguments through __builtin_frame_address(1)
         set_source_files_properties(tests/rr_trace.cpp PROPERTIES COMPILE_OPTIONS "-fno-omit-frame-pointer")
+        set_target_properties(rr_game PROPERTIES
+            C_COMPILER_LAUNCHER "${Python3_EXECUTABLE};${CMAKE_CURRENT_SOURCE_DIR}/tools/ee_fpu_cc.py")
         target_link_libraries(rr_game PRIVATE rr_game_legacy rr_compat rr_platform)
         target_link_options(rr_game PRIVATE ${RR_LEGACY_LINK_OPTIONS})
         foreach(w ${RR_MOD_WRAPS})
