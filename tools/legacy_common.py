@@ -1258,19 +1258,19 @@ def fix_float_arg_order(text):
 _VU_QW_ASM = re.compile(r'__asm__\s+volatile\s*\(\s*(?:"[^"]*"\s*)+(?::[^;]*)?\)\s*;')
 
 
-_VU_QW_LINE = re.compile(r"([ls])qc2\s+\$vf(\d+)\s*,\s*(-?\d+)\(%0\)")
+_VU_QW_LINE = re.compile(r"([ls])qc2\s+\$vf(\d+)\s*,\s*(-?(?:0x[0-9A-Fa-f]+|\d+))\(%0\)")
 _VU_QW_OPERAND = re.compile(r'"r"\s*\(')
 
 
 def _vu_qw_contact_regs(t):
     """Hidden VU0 register contract vf20..vf27 (track_collide_obb_terrain -> phys_solve_wall_contacts: the 8 box
     corners). Emulated with a host register file, else the wall solver reads 8 never-written contact points and
-    the car bounces off every wall. Returns C code, or None if the block is not a pure vf20..vf27 hand-off."""
+    the car bounces off every wall. Also math_euler_to_matrix (rows left in vf25..vf27) -> dyn_shadow_collect_quads,
+    whose sqc2 vf24..vf27 stores those stale .y/.w lanes into the shadow quad buffer (memdiff #32; was a no-op that
+    left uninitialized host stack there). Returns C code, or None if the block is not a pure vf20..vf27 hand-off."""
     ops = _VU_QW_LINE.findall(t)
     if not ops or any(not (20 <= int(r) <= 27) for _, r, _ in ops):
         return None
-    if any(k == "s" for k, _, _ in ops) and not any(k == "s" and r == "20" for k, r, _ in ops):
-        return None   # sqc2 of vf24..vf27 alone (shadow quads' stale lanes): stays a no-op
     m = _VU_QW_OPERAND.search(t)
     if not m:
         return None
