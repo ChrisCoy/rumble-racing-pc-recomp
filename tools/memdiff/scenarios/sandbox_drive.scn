@@ -1,5 +1,6 @@
 #! mod sandbox
 #! field-phase 1
+#! music-lag 8.15
 # memdiff: Debug Sandbox Arena (direct boot, 1 car), PRNG fixed on both sides, then full throttle + steering with
 # RAM dumps every 30 frames. Game state u8 0x1F21E4 (4 = running), frontend u8 0x1F21BE, race ticks s32 0x1F22B8.
 define STATE 0x1F21E4

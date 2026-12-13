@@ -1153,7 +1153,9 @@ int32_t audio_iop_shutdown(void) {
     return 0;
 }
 
+void rr_audio_iop_frame_end(void);
 int32_t audio_poll_iop_reply(void) {
+    rr_audio_iop_frame_end(); /* deferred stream chunk releases (see rr_aiq_defer_release) */
     /* audio_poll_iop_reply.c: clears both transfer flags, then applies the reply status bytes */
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
@@ -1273,6 +1275,22 @@ void    audio_iop_sync_ctrl(void) { audio_iop_send_ctrl(0, 0, 0); }
 
 extern void stream_chunk_release_enqueue(void *chunk);
 
+/* Stream chunk jobs (kind 3/4/7) are released by audio_iop_sif_handler when AUDIO.IRX reports the transfer done
+ * (status 3), an interrupt that lands after the frame's last stream_chunk_release_drain and before the vsync: the
+ * PS2 dump of the music-chunk frame shows the chunk in the released ring (D_001EF890[w], D_001EF990 +1) with the
+ * drain index D_001EF994 not yet past it (memdiff #36). The host transfer completes at once, so the release waits
+ * for the frame end (gs_swap_buffers) or the next reply poll, whichever comes first. */
+static uint32_t g_rel_pending[16];
+static uint32_t g_rel_npending;
+static void rr_aiq_defer_release(uint32_t chunk) {
+    if (g_rel_npending < 16u) g_rel_pending[g_rel_npending++] = chunk;
+    else stream_chunk_release_enqueue((void *)(uintptr_t)chunk);
+}
+void rr_audio_iop_frame_end(void) {
+    for (uint32_t i = 0; i < g_rel_npending; ++i) stream_chunk_release_enqueue((void *)(uintptr_t)g_rel_pending[i]);
+    g_rel_npending = 0;
+}
+
 /* EE-side AUDIO.IRX transfer queue bookkeeping (audio_iop_enqueue.c / audio_iop_pump_queue.c /
  * audio_iop_release_slot.c / audio_iop_alloc_stream_rings.c): the host consumes every transfer at once, but the
  * queue cursors, the 8 tx records (SifCmdHeader + job), the IOP heap/ring words and the ring cursors stay = PS2.
@@ -1387,17 +1405,17 @@ int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size
     if (kind == 3) {
         rr_stream_submit_music((const uint8_t *)(uintptr_t)node_addr, aligned_size);
         g_reply_music_subs++;
-        stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
+        rr_aiq_defer_release(node_addr);
         return 1;
     }
     if (kind == 4) {
         rr_stream_submit_speech((const uint8_t *)(uintptr_t)node_addr, aligned_size, 1);
-        stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
+        rr_aiq_defer_release(node_addr);
         return 1;
     }
     if (kind == 7) {
         rr_stream_submit_speech((const uint8_t *)(uintptr_t)node_addr, aligned_size, 0);
-        stream_chunk_release_enqueue((void *)(uintptr_t)node_addr);
+        rr_aiq_defer_release(node_addr);
         return 1;
     }
     if (kind == 5) {
@@ -1528,7 +1546,24 @@ void rr_audio_mix(float *out_stereo, uint32_t frame_count, uint32_t sample_rate)
                 vo->pos += step;
             }
         }
-        rr_mix_stream_ring(&g_music_ring, out_stereo, frame_count, sample_rate, g_ch_vol[2]);
+        {
+            /* RR_DET_MUSIC_LAG=N (memdiff `#! music-lag N`, deterministic runs only): the first music stream starts
+             * playing N vsyncs late. PCSX2 starts the boot music stream at frame 11 (native 5: IOP module loads take
+             * vsyncs there) and AUDIO.IRX's SPU2 start adds ~2 more, so its ring frees a slot 8 frames later at every
+             * race chunk (memdiff #36); a load-timing phase like the field phase, seeded like it. */
+            static int64_t music_hold = -1;
+            uint32_t skip = 0;
+            if (music_hold < 0) {
+                const char *e = getenv("RR_DET_MUSIC_LAG");
+                music_hold = (e && e[0]) ? (int64_t)(atof(e) * 48000.0 * 1001.0 / 60000.0 + 0.5) : 0;
+            }
+            if (music_hold > 0 && g_music_ring.active && g_music_ring.count > 0) {
+                skip = (music_hold < (int64_t)frame_count) ? (uint32_t)music_hold : frame_count;
+                music_hold -= skip;
+            }
+            if (skip < frame_count)
+                rr_mix_stream_ring(&g_music_ring, out_stereo + skip * 2u, frame_count - skip, sample_rate, g_ch_vol[2]);
+        }
         rr_mix_stream_ring(&g_speech_ring, out_stereo, frame_count, sample_rate, g_ch_vol[4]);
     }
     rr_mix_stream_ring(&g_flm_ring, out_stereo, frame_count, sample_rate, g_ch_vol[3]);

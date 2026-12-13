@@ -97,7 +97,9 @@ extern int32_t D_001EF384; /* frame counter (gfx_begin_frame parity, track_rende
 extern int16_t D_001EF380; /* interlace field parity: (sceGsSyncV() == 0) */
 /* The original increments the frame counter and latches the field after its vsync wait; the override skipped both,
  * so every frame-counter consumer ran with frame 0 natively (env pass matrices all identical, memdiff #18). */
+extern void rr_audio_iop_frame_end(void);
 void gs_swap_buffers(void) {
+    rr_audio_iop_frame_end(); /* AUDIO.IRX transfer-done interrupts of this frame (memdiff #36) */
     rr_cd_poll(); rr_force_save_tick(); rr_gs_present();
     D_001EF384++;
     rr_clock_vsync();

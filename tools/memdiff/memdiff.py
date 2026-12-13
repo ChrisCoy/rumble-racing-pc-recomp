@@ -50,15 +50,20 @@ def native_exe_of(native_dir: Path) -> str | None:
     return f.read_text().strip() if f.exists() else None
 
 
-def normalize_native(w: np.ndarray) -> np.ndarray:
+def normalize_native(w: np.ndarray, ps2: np.ndarray | None = None) -> np.ndarray:
     """Native words that are host function addresses -> the PS2 address of the same function (nm of the exe that
-    produced the dumps: the trace build has a different layout, so build-32's nm leaves its pointers unmapped)."""
+    produced the dumps: the trace build has a different layout, so build-32's nm leaves its pointers unmapped).
+    With `ps2` (the PS2 words of the same dump), words already equal to the PS2 word stay as they are: audio sample
+    data that happens to look like a host function address was mapped away from an identical PS2 word (memdiff #36)."""
     m = sy.host_to_ps2(NATIVE_EXE)
     if not m:
         return w
     keys = np.array(sorted(m), dtype=np.uint32)
     vals = np.array([m[int(k)] for k in keys], dtype=np.uint32)
-    cand = np.nonzero((w >= keys[0]) & (w <= keys[-1]))[0]
+    inr = (w >= keys[0]) & (w <= keys[-1])
+    if ps2 is not None:
+        inr &= w != ps2[:len(w)]
+    cand = np.nonzero(inr)[0]
     if len(cand):
         v = w[cand]
         pos = np.clip(np.searchsorted(keys, v), 0, len(keys) - 1)
@@ -127,7 +132,7 @@ def clock_mask(ps2: np.ndarray, base: int, path: Path = CLOCK_FILE) -> np.ndarra
 def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | None = None, code: bool = False,
               ulp: int = 16, lay: sy.Layout | None = None) -> dict:
     n = min(len(a), len(b))
-    a, b = a[:n], normalize_native(b[:n])
+    a, b = a[:n], normalize_native(b[:n], a[:n])
     lay = lay or sy.Layout(a, base)
     mask = fixed_mask(n, base, lay, code)
     if noise is not None and len(noise) >= n:

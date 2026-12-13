@@ -52,6 +52,8 @@ def native(scn: Path, out: Path, h: dict, timeout: float) -> int:
         env["RR_MOD"] = ",".join(h["mod"])
     if "field-phase" in h:   # interlace field phase seeded by PCSX2's CD timing during loads (MEMDIFF.md #23)
         env["RR_DET_FIELD_PHASE"] = (h["field-phase"] or ["1"])[0]
+    if "music-lag" in h:     # boot music stream start phase in vsyncs (PCSX2 IOP boot + SPU2 start, MEMDIFF.md #36)
+        env["RR_DET_MUSIC_LAG"] = (h["music-lag"] or ["0"])[0]
     memcard = h.get("memcard", [None])[0]
     sys.path.insert(0, str(REPO / "tools" / "parity"))
     import native_run
