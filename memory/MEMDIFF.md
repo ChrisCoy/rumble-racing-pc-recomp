@@ -12,9 +12,10 @@ fixed items move to Settled as one line.
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **`*0x001D7FCC`/`blk@01F1C6E0`/`*0x001D82DC`** (0x1F1C6B0.. PS2 text-like words 0x0CC2500B.., native 0x00023333/0): next in sandbox_drive report order, not looked at yet. Also open (report order): sysheap `*(D_001EEFA4+0x4)` 54 w (0x1F278C4 0x01000001/0), sandbox_heap `*(D_001F1BE0+0x4)` 0 vs -1.0f. (`*D_001F4D30`+0x14 is clock class, not game.)
+1. **sysheap `*(D_001EEFA4+0x4)`** 54 w (0x1F278C4 0x01000001/0): next in sandbox_drive report order, not looked at yet. Also open (report order): sandbox_heap `*(D_001F1BE0+0x4)` 0 vs -1.0f. (`*D_001F4D30`+0x14 is clock class, not game.)
 
 ## Settled
+- #54 `*0x001D7FCC`/`blk@01F1C6E0`/`*0x001D82DC` (0x1F1C6B0 10 w, 0x1F1FBE0 6 w, 0x1F1FC34 3 w): slack words no owner writes (0x28 B after an Rdat payload ending at 0x1F1C6B0, tail of zero block 0x1F1C6E0, res_node_alloc_from_stream pad before FNTS 0x1F1FC40) = stale data of earlier stream nodes. Same stream chunks both sides (calls lz/util_mem_copy) but from chunk 69 nodes land elsewhere (PS2 0x1E94F00, native 0x1F19BC0): retail audio_iop_enqueue returns 0 for banks (kind 0/1/2) and audio_iop_sif_handler heap_frees them when AUDIO.IRX answers (in bursts, 8-job queue full wait), host audio_iop_submit returns 1 -> RR_HandleAudioBank frees at once. Heap layout re-converges (last 3 lz dsts equal); PS2 values also vary run to run (watch run) -> settled stale heap of IOP timing, no port change
 - #53 HUD sprite pool nodes `*0x0024A1B4` (node 0xD73590) / `*0x0024AED4` (node 0xDB2540), 4-5 w each: hud_sprite_pool_spawn copies hud_player_init_widgets' 0x50-byte stack template (orig sp+48); hud_sprite_bind_tex writes only kind (u8 store at +0: PS2 0xD01 = stale upper bytes) and +4..+0xC, so template +0x10/+0x20/+0x30/+0x40 = PS2 0x12 / 0x1D61E0 (ra in hud_anim_mgr_init) / player HUD obj (saved s-reg) / 0x1D2860 (ra in hud_player_init) = stale frames of hud_player_init's earlier callees -> ACCEPTED stale stack, no port change (kind-1 sprite union fields are +4..+0xC; readers of +0x10.. not audited; d51 PS2 run had 0 at +0x10: varies run to run).
 - #51 HUD tween NaNs (`*0x0024A1B4`/`*0x0024AED4` +0xF8.. 7 w each, native 0xFFC00000 vs 0): hud_sprite_enqueue_tween inv = 1/duration with duration 0 (hud_tach_trigger_tween): EE div.s -> +MAX, 0*MAX = 0; host inf, 0*inf = NaN -> host shim `ps2_div_s` (gen_host_shim.py) + prep `legacy_common.fix_ee_div_zero` site list; d000 exact 399 -> 385, sandbox_heap 444 -> 430. Also #51 car shadow mesh grid `blk@00D00BC0`+0x30 (0x95C0F0/0): grid params matrix_row3 (+0x40 = car_create sp+0x660) never written by car_create -> ACCEPTED stale stack (same as #49 row 3); a fresh PS2 run (d51) has 0 there: PS2 run-to-run varies.
 - #40 `D_00243840`+0x1A90 (0x2452D0.., 40 w): sun-flare slot-1 8x5 PSMZ32 z patch read back by sceGsExecStoreImage (stub natively) -> stale VRAM, A/B poke (sun40.scn) moves only those words: ACCEPTED (GS z-readback gap); line re-added #51 after being dropped.
@@ -107,10 +108,8 @@ fixed items move to Settled as one line.
   (`rr_ee_fpu_enter`, src/game/overrides/ee_fpu.c; `RR_EE_FPU=0` = old mode for A/B) and launcher
   tools/ee_fpu_cc.py brackets legacy_src divss/sqrtss/*sd ops with `ldmxcsr rr_mxcsr_div/game`; tick bit-exact vs
   ps2tr, sandbox_drive ulp 24k->15k, objects 223->189 (2026-12-10 #6).
-- Car first-tick drift (2400 ulp at frame 4) and PRNG indices/tables differing at d000: scenario poked the PRNG at
-  STATE==4, but the sandbox load already runs the first car_update_physics_tick, which draws g_rand_b_table
-  (proved: fnoracle `inputs` + interpreter bisect, only g_rand_b_table flips car x to PS2's). Pokes moved to FE==0
-  in sandbox_drive/sandbox_heap; d000 exact 100.7k -> 90.9k, PRNG equal (2026-12-10 #5).
+- Car first-tick drift (2400 ulp frame 4) + PRNG diffs at d000: sandbox load runs the first car_update_physics_tick (draws g_rand_b_table)
+  before STATE==4 -> PRNG pokes moved to FE==0 (fnoracle inputs + interp bisect); d000 exact 100.7k -> 90.9k (2026-12-10 #5).
 - Sin/cos table index off by one (math_euler_to_matrix, fx_tube_sys_init, car_fx_spawn_attach_pair,
   car_mesh_update_anim, hud_dial_build_geometry): `(s32)(16384/(2pi) * angle)` - EE mul.s rounds toward zero, SSE
   to nearest, so pi/4 -> 2047.99997 became 2048.0 natively. Host shim `ps2_mul_s`/`ps2_cvt_w_s` (gen_host_shim.py)
