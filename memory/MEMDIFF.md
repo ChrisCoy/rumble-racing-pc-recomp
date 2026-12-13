@@ -12,9 +12,7 @@ fixed items move to Settled as one line.
 | boot_menu | retail boot to main menu, 6 dumps | not run through run.py yet (heap_probe scratch run: heap layout identical) |
 
 ## Queue (open divergences, highest priority first)
-1. **6-word 0x01F23190/0x01F219D0 heads of the 0x2240-stride emitter blocks 0xBCE980.. (+ `*(D_001DC798+0x9BC)`)**: not investigated yet.
-   Also open: `*D_001F0F1C` 0xA89D70 1 w (PS2 0x001BE3BC, stale ra? check like #49's grid row 3), blk@00C3E880 +0x6C 4 vs 0,
-   sandbox_heap `*(D_001F1BE0+0x4)` 0 vs -1.0f, D_00243840 40 w, `*(D_001F08DC+0x58C)` 40 w.
+1. **`D_00243840`+0x1A90 (0x2452D0.., 40 w, PS2 0x2FB27719/0x22BBB7E1.. vs 0, constant d000..d300)**: not investigated; users frontend_dispatch_screen.c, race_render_frame.c. Also open (unsettled, report order): `*D_001F4D30`+0x14 0x24B394 1b4d49a9/c00, blk@00D00BC0+0x30 0x95C0F0/0, `*0x0024A1B4` 11 w (0xD735A8), `*0x0024AED4` 12 w, `*0x001D7FCC`/blk@01F1C6E0/`*0x001D82DC` (0x1F1C6B0.. text-like), sysheap `*(D_001EEFA4+0x4)` 54 w, sandbox_heap `*(D_001F1BE0+0x4)` 0 vs -1.0f.
 
 ## Settled
 - Mesh-grid vertex/VIF blocks of `*D_001F0F18`/`*D_001F0F1C` (~3.9k w, PS2 floats vs 0): vertex callback 0x001C0440 (no decomp
@@ -117,3 +115,4 @@ fixed items move to Settled as one line.
   + prep rule `legacy_common.fix_ee_trig_index`; sandbox_drive exact words -0.2k..-7k per dump (2026-12-09 #3).
 - Race step dt (D_001F22B4) 18 vs 20 on race frame 2: native gs_wait_vsync did not move the deterministic clock -> `rr_clock_wait_vsync()` (host_clock.c) (2026-12-09).
 - Tool fixes: watchcmp PS2 values one write behind (`_stored_bytes`, 12-10 #5); fnoracle host fn pointers -> `normalize_host_ptrs` (12-09 #3); PCSX2 memcheck stops on unrelated stores dropped (`ps2_run.py` Watcher); heap layout identical via newlib malloc + PS2 sbrk (`ps2_heap_host.c`), run noise -> `RR_DETERMINISTIC=1` (12-09). oracle_lockstep a0..a3 sign-extended (#47: bgez of -1).
+2026-12-13 | memdiff #50 | emitter blocks 0xBCE980.. (0x2240/0x12C0 stride, 6 w each, 168 w constant d000..d300, only obj+0x10..0x8F): ACCEPTED stale stack, no port change. watch (local scn em50): fx_obj_create_particles util_mem_copy(obj+0x10, init+0x90, 0x80) with init = res_load_actc_emitter's sp+0x40; retail stores only sp+0x48/0xA0..0xAC + init_burst (out..+0x80) -> sp+0xD0..0x14F stale (PS2 0x01F23190 = saved sp, 0x12F6B8 = res_load_tact_emitter ra); native frame padding = 0. `*D_001F0F1C`+0x30 (PS2 0x1BE3BC) = grid row 3 of #49 (same stale pad). C3E880+0x6C / D_001F08DC+0x58C were already settled (#34 / packet copies)
