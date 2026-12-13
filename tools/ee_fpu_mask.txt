@@ -15,6 +15,8 @@ fx_particle_sim_update:~24-48,154-156,271-274
 track_raycast_walls:~120
 track_collide_obb_terrain:184-187,292-303
 cam_hover_update:~41-151
+# FPU sub.s 0x168618/684/6B8 (fade, 1-fade, 0.75-x) + add.s 0x168BE4 (z + bias); centre/z dot products are VU0 (#47)
+render_obj_draw:59,64,69,204
 # debug sandbox mod (src/mods/debug_sandbox/debug_mod.c + sandbox_map.h): PS2 = ee-gcc -msingle-float, no COP2 (#42)
 debug_mod
 # --- auto (ee_fpu_mask_gen.py) ---

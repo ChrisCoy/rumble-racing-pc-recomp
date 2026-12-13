@@ -110,7 +110,7 @@ def make_machine(hdr, before: bytes, elf: bytes):
     m.w(29, sp)
     for i in range(4):
         m.fpr[12 + i] = hdr[2 + i]
-        m.w(4 + i, hdr[6 + i])
+        m.w32(4 + i, hdr[6 + i])   # EE ABI: 32-bit ints live sign-extended in the 64-bit GPRs (bgez a1 of -1, #47)
     return m, ram, sp
 
 
