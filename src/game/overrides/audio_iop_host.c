@@ -49,24 +49,29 @@ static uint32_t g_reply_music_subs;
 int32_t audio_iop_music_ring_count(void);
 static const uint8_t kIopReplyStatus[12] = { 0x00, 0x01, 0x01, 0x4B, 0x3B, 0x38, 0x2A, 0x40, 0x4B, 0x4B, 0x40, 0x40 };
 
+/* entry count + opcode-6 entries for the music chunks the host ring consumed since the last count */
+static void rr_audio_iop_reply_music(volatile uint8_t *d) {
+    int32_t now = audio_iop_music_ring_count();
+    int32_t n = (g_reply_music_prev >= 0) ? g_reply_music_prev + (int32_t)g_reply_music_subs - now : 0;
+    if (n < 0) n = 0;
+    if (n > 10) n = 10;
+    g_reply_music_prev = now;
+    g_reply_music_subs = 0;
+    *(volatile int32_t *)d = n;
+    for (int32_t e = 0; e < n; ++e) {
+        for (int i = 0; i < 0x40; ++i) d[0x40 + e * 0x40 + i] = 0;
+        d[0x40 + e * 0x40] = 6;
+    }
+}
+
 static void rr_audio_iop_reply(void) {
     uint32_t buf = AUDIO_EE_XFER_BUF;
     uint8_t slot = (uint8_t)(g_iop_reply_seq & 7u);
     g_iop_reply_seq++;
     if (buf != 0) {
         volatile uint8_t *d = (volatile uint8_t *)(uintptr_t)buf;
-        int32_t now = audio_iop_music_ring_count();
-        int32_t n = (g_reply_music_prev >= 0) ? g_reply_music_prev + (int32_t)g_reply_music_subs - now : 0;
-        if (n < 0) n = 0;
-        if (n > 10) n = 10;
-        g_reply_music_prev = now;
-        g_reply_music_subs = 0;
-        *(volatile int32_t *)d = n;
+        rr_audio_iop_reply_music(d);
         for (int i = 0; i < 12; ++i) d[4 + i] = kIopReplyStatus[i];
-        for (int32_t e = 0; e < n; ++e) {
-            for (int i = 0; i < 0x40; ++i) d[0x40 + e * 0x40 + i] = 0;
-            d[0x40 + e * 0x40] = 6;
-        }
     }
     if (AUDIO_REPLY_STATE != 0) return; /* audio_iop_sif_handler drops it */
     volatile uint32_t *p = (volatile uint32_t *)AUDIO_REPLY_PKT;
@@ -1165,6 +1170,10 @@ int32_t audio_poll_iop_reply(void) {
         if (AUDIO_REPLY_PKT[0x1D] == 5) {
             const volatile uint8_t *data = (const volatile uint8_t *)(uintptr_t)*(volatile uint32_t *)(AUDIO_REPLY_PKT + 0x20);
             if (data) {
+                /* the chunks the SPU2 started during the frame's playback (host: drained at the vsync) ride the
+                 * reply the EE reads here, before the frame's refill, so its own kind-5 reply has none (PS2 frame
+                 * 304: audio_iop_music_ring_dec from this poll, then the kind-3 refill; reply count 0; memdiff #37) */
+                rr_audio_iop_reply_music((volatile uint8_t *)data);
                 *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD4u) = data[8];
                 AUDIO_MUSIC_ENABLED  = data[10];
                 AUDIO_SPEECH_ENABLED = data[13];
