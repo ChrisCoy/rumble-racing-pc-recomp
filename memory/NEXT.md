@@ -1,10 +1,10 @@
 # NEXT (keep < ~80 lines: overwrite State / Last Step each iter; history in memory/journal.md and memory/archive/)
 
-**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-12-iter022.md` (older: `-2026-12-09-iter001`, `-iter015`, `-2026-12-08-iter002`, `-2026-12-06-n1-n3-history`).
+**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-13-iter045.md` (older: `-2026-12-12-iter022`, `-2026-12-09-iter001`, `-iter015`, `-2026-12-08-iter002`, `-2026-12-06-n1-n3-history`).
 **Mode:** UNATTENDED via `tools/agent_loop/run.py` / `run_gemini.py`: one "Next" item per iteration, re-run `rr_game.exe`, update State / Last Step + Next. Memdiff queue: `memory/MEMDIFF.md`; parity queue: `memory/PARITY.md`.
 
 ## Direction (2026-12-05)
-Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in `build-32` on the `rr_compat` identity arena, rendering via the GS backend (`gs_ot_kick.c`, `vu1_exec.c`, `gs_load_image.c`, `ipu_decode_image.c` -> `src/platform/`). Progress = how far the real game gets and what it draws/plays. Do NOT extend frozen scaffolding (`rr_legacy_exp --race/--view`, CSV replay, auto-steer, viewer feeds).
+Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in `build-32` on the `rr_compat` identity arena, rendering via the GS backend (`gs_ot_kick.c`, `vu1_exec.c`, `gs_load_image.c`, `ipu_decode_image.c` -> `src/platform/`). Do NOT extend frozen scaffolding (`rr_legacy_exp --race/--view`, CSV replay, auto-steer, viewer feeds).
 
 ## Current State
 - **Build (`build-32`, i686 llvm-mingw, `RelWithDebInfo -O2`, `-fwrapv -frounding-math` on `rr_game_legacy`, `-O3 -msse2 -mfpmath=sse` on 4 hot overrides):** 1,481 legacy sources, **463 stubs**, **13/13 ctest**. After changing `legacy_sources32.txt`/`legacy_exclude.txt`: `RR_NM=<CMAKE_NM> RR_SYM_PREFIX=_ python tools/gen_link_support.py build-32/librr_game_legacy.a src/game/generated32`.
@@ -14,9 +14,9 @@ Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in
   - **2P SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Fault addrs: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (`llvm-nm` on PATH).
 
-## Last Step (2026-12-10..12; committed up to 6d4af66)
-- Memdiff #10–#21 (`memory/MEMDIFF.md`, journal): fnoracle keeps runtime .data; EE newlib float libm; `-frounding-math`; HAL overrides keep heap allocs / frame counter + field latch; deterministic audio by game clock; clock/hal word classes; math_build_screen_mtx add masking; stale-stack items settled; decomp pad layer native over host libpad (`libpad_host.c`). Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait.
-- Earlier (12-08/09): mods (`RR_MOD=sandbox,ai_driver`, `RR_CTL_PORT`), A/B `run_ab.py` (full1 46/6/3/1; audio 39 ok/16 mismatch), power-up/shadow/PRNG/GS fixes, map-prop galleries.
+## Last Step (2026-12-10..13)
+- Memdiff #10–#44 (`memory/MEMDIFF.md`, journal): newlib libm, `-frounding-math`, HAL side effects, deterministic audio, add masking (incl. native mods), stale-stack/DMA-chain/sun-flare settled, first-race-dt anim-prop poke. Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait.
+- Earlier (12-08/09): mods (`RR_MOD=sandbox,ai_driver`, `RR_CTL_PORT`), A/B `run_ab.py` (full1 46/6/3/1), power-up/shadow/PRNG/GS fixes.
 
 ## Next
 -1. **PS2-reference checks for power-up/shadow fixes (native-only verified):** record PS2 refs (retail `tools/parity/run.py` and/or `SLUS_201.74.modded` via `tools/sandbox/run_ab.py`) and compare:
