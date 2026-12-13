@@ -14,6 +14,7 @@ math_build_screen_mtx:28-30
 fx_particle_sim_update:~24-48,154-156
 track_raycast_walls:~120
 track_collide_obb_terrain:184-187,292-303
+cam_hover_update:~41-151
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (195 files)
 __ieee754_rem_pio2f
