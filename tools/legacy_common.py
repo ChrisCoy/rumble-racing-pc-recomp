@@ -1321,6 +1321,19 @@ def fix_ee_trig_index(text):
     return text
 
 
+_EE_DIV_ZERO = (
+    # hud_sprite_enqueue_tween: a tween of duration 0 (src+0x9c, e.g. hud_tach_trigger_tween at HUD init) makes the
+    # EE inv_scale = 1/0 = +MAX and every (end - start) * inv_scale = 0 * MAX = 0; natively inf and NaN (memdiff #51)
+    ("inv_scale = 1.0f / *(f32 *)(src + 0x9c);", "inv_scale = ps2_div_s(1.0f, *(f32 *)(src + 0x9c));"),
+)
+
+
+def fix_ee_div_zero(text):
+    for old, new in _EE_DIV_ZERO:
+        text = text.replace(old, new)
+    return text
+
+
 def fix_div_by_zero(text):
     """R5900 divu/div by zero does not trap (LO=-1, HI=dividend); x86 raises #DE. Known decomp sites whose divisor can
     legitimately be 0 on a fresh save are rewritten to the PS2 result (HI = dividend)."""
@@ -1388,6 +1401,7 @@ def prep(text, mode32=False):
         text = fix_stack_address(text)
         text = fix_div_by_zero(text)
         text = fix_ee_trig_index(text)
+        text = fix_ee_div_zero(text)
         text = fix_null_low_reads(text)
         text = fix_uncached_payload(text)
         text = text.replace(

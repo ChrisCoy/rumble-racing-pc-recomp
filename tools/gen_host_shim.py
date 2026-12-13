@@ -63,6 +63,15 @@ static inline f32 ps2_mul_s(f32 a, f32 b) {
     if ((v.u & 0x7F800000U) == 0U) v.u &= 0x80000000U;                    /* denormal -> signed zero */
     return v.f;
 }
+/* EE div.s by zero (or a denormal, read as zero) does not produce inf/NaN: the result is +-FLT_MAX with the xor of
+ * both signs (also for 0/0). Natively 1/0 = inf and a later 0 * inf = NaN where the EE gets 0 * MAX = 0
+ * (legacy_common.fix_ee_div_zero sites). Finite overflows already saturate to MAX under the game's RZ MXCSR. */
+static inline f32 ps2_div_s(f32 a, f32 b) {
+    union { f32 f; u32 u; } x, y;
+    x.f = a; y.f = b;
+    if ((y.u & 0x7F800000U) == 0U) { x.u = ((x.u ^ y.u) & 0x80000000U) | 0x7F7FFFFFU; return x.f; }
+    return a / b;
+}
 static inline s32 ps2_cvt_w_s(f32 x) {
     if (x >= 2147483648.0f) return 0x7FFFFFFF;
     if (x <= -2147483648.0f) return (s32)0x80000000U;
