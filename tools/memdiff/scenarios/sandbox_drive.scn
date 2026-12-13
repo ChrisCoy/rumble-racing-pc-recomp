@@ -67,6 +67,19 @@ poke u32 0x1EF640 0x1ED
 poke u32 0x1F22C0 0x152D
 poke u32 0x1ECF90 0x3F48240A
 poke u32 0x1ECF94 0x3F48240A
+# the same first race dt (gp+0xBCC = 61 PS2 / 60 native at frame 5) is consumed by track_anim_props_update:
+# anim_time (+0x16C) += step * dt of every animated prop of the list gp+0x1FF0 (memdiff #44) -> 1 step ahead on
+# PS2 forever after, which later picks another frame model of the animated props (d180+ DMA REF tags) -> PS2 values
+poke u32 0x9A3DEC 0x40FDFF38
+poke u32 0x9A3F7C 0x40FDFF38
+poke u32 0x9A442C 0x3FCB32AE
+poke u32 0x9A45BC 0x3FCB32AE
+poke u32 0x9A474C 0x3FCB32AE
+poke u32 0x9A48DC 0x3FCB32AE
+poke u32 0x9A4A6C 0x3FCB32AE
+poke u32 0x9A4BFC 0x3FCB32AE
+poke u32 0x9A4D8C 0x3FCB32AE
+poke u32 0x9A4F1C 0x3FCB32AE
 # load-screen path D_001F2980: game_mode_init seeds the PRNG with mfc0 Count and, in the same frame,
 # res_build_loadscreen_path draws math_rand_next_a() % 101 (memdiff #27): PS2 picked \DATA\LOCDA\DA1.LSC,
 # native \DATA\FEND\HELPX1.LSC. Clock-seeded like the PRNG and only fed to cdrom_load_file -> PS2 string here
