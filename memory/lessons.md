@@ -22,7 +22,7 @@ Concrete gotchas only. Full detail (audio op tables, FLM layout, pad bits, parit
 
 ## EE FPU exactness
 - mul/add RZ, div/sqrt RN: MXCSR RZ+FTZ+DAZ (`ee_fpu.c`); `ee_fpu_cc.py` brackets div/sqrt/double to RN. `(s32)(k*angle)` index flips -> `ps2_mul_s`/`ps2_cvt_w_s`.
-- PCSX2 add/sub masks smaller operand's low `expdiff-1` bits. `tools/ee_fpu_mask.txt`: whole files w/o COP2; mixed FPU/VU0 = line lists / `stem:~A-B` (COP1 op 0x11 fmt 0x10 funct 0/1/0x18/0x1c vs COP2 op 0x12; `local/fpuops.py`). Delete .obj after edits. ps2tr `PS2TR_MASK_ADD=0`/`MASK_ONLY`/`MASK_HITS`; C++ fast path is UNMASKED -> `PS2TR_PY_ONLY=1`. `x -= dt` unmasked drifts 1 ulp/frame.
+- PCSX2 add/sub masks smaller operand's low `expdiff-1` bits. `tools/ee_fpu_mask.txt`: whole files w/o COP2; mixed FPU/VU0 = line lists / `stem:~A-B` (COP1 op 0x11 fmt 0x10 funct 0/1/0x18/0x1c vs COP2 op 0x12; `local/fpuops.py`). Delete .obj after edits. ps2tr `PS2TR_MASK_ADD=0`/`MASK_ONLY`/`MASK_HITS`; C++ fast path is UNMASKED -> `PS2TR_PY_ONLY=1`. `x -= dt` unmasked drifts 1 ulp/frame. Inline C helpers are not the only VU0 code: plain `a.x += b.x` statements can be VU0 `vadd` too (#46 fx_particle_sim_update drag 271-274) -> check every masked line's pc with local/dis46.py; PS2 watch values of sqc2 stores are unreliable (wrong lane).
 - Native mods are EE code (ee_fpu_cc + `debug_mod` mask; launcher matches ABSOLUTE `/src/mods/<x>/`, `/legacy_src/`).
 - `-frounding-math` stops clang RN constant folding. Host libm ulps NOT benign: newlib float libm `src/sdk/libm` (`_EE_LIBM`); still host: asinf/acosf/logf/fmodf/expf/sqrtf.
 
