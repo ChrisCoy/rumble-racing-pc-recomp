@@ -998,7 +998,9 @@ static void rr_stream_submit_music(const uint8_t *chunk, uint32_t size) {
     }
 }
 
+static int g_speech_ring_vagb; /* last speech-ring chunk was VAGB (kind 4) rather than VAGM-A (kind 7) */
 static void rr_stream_submit_speech(const uint8_t *chunk, uint32_t size, int is_vagb) {
+    g_speech_ring_vagb = is_vagb;
     if (!chunk || size <= 0x40u) return;
     if (!is_vagb && chunk[0x10] == 'M' && chunk[0x11] == 'G' && chunk[0x12] == 'A' && chunk[0x13] == 'V') {
         g_speech_ring.src_rate = 22050.0;
@@ -1110,6 +1112,9 @@ int32_t audio_iop_init(int32_t arg0, void *arg1) {
     *(volatile uint32_t *)(uintptr_t)0x001F4020u = raw; /* raw buffer */
     if (raw != 0)
         *(volatile uint32_t *)(uintptr_t)0x001F405Cu = (raw + 0x3Fu) & ~0x3Fu; /* aligned buffer */
+    *(volatile uint32_t *)(uintptr_t)0x001F4058u = 0x00100000u; /* IOP audio heap size (cmd 0x1F answer) */
+    *(volatile uint32_t *)(uintptr_t)0x001F4054u = 0x00096E00u; /* IOP audio heap base (cmd 0x1E answer) */
+    *(volatile uint32_t *)(uintptr_t)0x001F4024u = 1;           /* bridge ready */
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
     AUDIO_XFER_DONE = 1;
@@ -1163,6 +1168,17 @@ int32_t audio_poll_iop_reply(void) {
                 AUDIO_SPEECH_ENABLED = data[13];
                 *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FDBu) = data[15];
                 *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD0u) = data[4];
+                /* entries 6 / 8 / 12 = audio_iop_{music,vagb,speech}_ring_dec on the PS2 in-flight words that
+                   rr_aiq_job counts up: the IOP's started chunks are the host rings' consumption, so the words
+                   follow the host counts (audio_iop_music_ring_count / speech ring) down, never up */
+                int32_t mc = audio_iop_music_ring_count();
+                volatile int32_t *w = (volatile int32_t *)(uintptr_t)0x001F4028u;
+                if (*w > mc) *w = mc;
+                voice_lock();
+                int32_t sc = (int32_t)((g_speech_ring.count + RR_STREAM_CHUNK_FRM - 1u) / RR_STREAM_CHUNK_FRM);
+                voice_unlock();
+                w = (volatile int32_t *)(uintptr_t)(g_speech_ring_vagb ? 0x001F4034u : 0x001F4040u);
+                if (*w > sc) *w = sc;
             }
         }
         AUDIO_REPLY_STATE = 0;
@@ -1206,6 +1222,8 @@ int32_t audio_iop_speech_ring_free_slots(void) {
     return 3 - (int32_t)c;
 }
 void audio_iop_music_ring_reset(void) {
+    *(volatile int32_t *)(uintptr_t)0x001F4028u = 0; /* PS2 ring count + write cursor (rr_aiq_job) */
+    *(volatile int32_t *)(uintptr_t)0x001F402Cu = 0;
     g_reply_music_prev = -1;
     voice_lock();
     g_music_ring.read_pos = 0;
@@ -1218,6 +1236,8 @@ void audio_iop_music_ring_reset(void) {
     voice_unlock();
 }
 void audio_iop_speech_ring_reset(void) {
+    *(volatile int32_t *)(uintptr_t)0x001F4040u = 0;
+    *(volatile int32_t *)(uintptr_t)0x001F4044u = 0;
     voice_lock();
     g_speech_ring.read_pos = 0;
     g_speech_ring.write_pos = 0;
@@ -1229,24 +1249,137 @@ void audio_iop_speech_ring_reset(void) {
     voice_unlock();
 }
 void    audio_iop_queue_reset(void) {
-    /* audio_iop_queue_reset.c: 8 outgoing + 8 reply-ACK slots get their slot ids (cursors are unused on the host) */
+    /* audio_iop_queue_reset.c: 8 outgoing + 8 reply-ACK slots get their slot ids, cursors zeroed */
     for (uint32_t i = 0; i < 8u; ++i) {
         AUDIO_TX_TABLE[(i << 6) + 0x1C] = 0;
         AUDIO_TX_TABLE[(i << 6) + 0x1E] = (uint8_t)i;
         AUDIO_ACK_TABLE[(i << 6) + 0x1E] = (uint8_t)i;
     }
+    *(volatile uint32_t *)(uintptr_t)0x001F4010u = 0; /* job count, ring cursors, heap front/top use */
+    *(volatile uint32_t *)(uintptr_t)0x001F4018u = 0;
+    *(volatile uint32_t *)(uintptr_t)0x001F4014u = 0;
+    *(volatile uint32_t *)(uintptr_t)0x001F4050u = 0;
+    *(volatile uint32_t *)(uintptr_t)0x001F404Cu = 0;
 }
-void    audio_iop_reset_stream_ptrs(void) {}
+void rr_aiq_reset_stream_ptrs(void);
+void    audio_iop_reset_stream_ptrs(void) { rr_aiq_reset_stream_ptrs(); }
+static void rr_aiq_job(uint8_t kind, uint32_t src, uint32_t size, uint8_t sub_arg);
 void    audio_iop_send_ctrl(int32_t a, int32_t b, int32_t c) {
     (void)b; (void)c;
+    rr_aiq_job(6, 0, 0, (uint8_t)a);
     if (a == 2) audio_iop_music_ring_reset();
 }
-void    audio_iop_sync_ctrl(void) {}
+void    audio_iop_sync_ctrl(void) { audio_iop_send_ctrl(0, 0, 0); }
 
 extern void stream_chunk_release_enqueue(void *chunk);
 
+/* EE-side AUDIO.IRX transfer queue bookkeeping (audio_iop_enqueue.c / audio_iop_pump_queue.c /
+ * audio_iop_release_slot.c / audio_iop_alloc_stream_rings.c): the host consumes every transfer at once, but the
+ * queue cursors, the 8 tx records (SifCmdHeader + job), the IOP heap/ring words and the ring cursors stay = PS2.
+ * The IOP answers each job synchronously (status 3 reply -> audio_iop_sif_handler -> release_slot). */
+#define AIQ_W(a) (*(volatile uint32_t *)(uintptr_t)(a))
+#define AIQ_COUNT      AIQ_W(0x001F4010u)
+#define AIQ_WCUR       AIQ_W(0x001F4014u)
+#define AIQ_RCUR       AIQ_W(0x001F4018u)
+#define AIQ_READY      AIQ_W(0x001F4024u)
+#define AIQ_FRONT_USED AIQ_W(0x001F404Cu)
+#define AIQ_TOP_USED   AIQ_W(0x001F4050u)
+#define AIQ_HEAP_BASE  AIQ_W(0x001F4054u)
+#define AIQ_HEAP_SIZE  AIQ_W(0x001F4058u)
+#define AIQ_IOP_HEAP_BASE 0x00096E00u /* AUDIO.IRX answer to init cmd 0x1E (every PS2 dump) */
+#define AIQ_IOP_HEAP_SIZE 0x00100000u /* answer to cmd 0x1F */
+
+static void rr_aiq_alloc_stream_rings(void) {
+    uint32_t heap_size = AIQ_HEAP_SIZE, top = AIQ_TOP_USED, front = AIQ_FRONT_USED;
+    if ((heap_size - top) - front >= 0x6D800u) {
+        uint32_t end = AIQ_HEAP_BASE + heap_size;
+        AIQ_W(0x001F4028u) = 0;
+        AIQ_W(0x001F402Cu) = 0;
+        AIQ_TOP_USED = top + 0x66000u;
+        AIQ_W(0x001F4030u) = (end - top) - 0x3C000u;
+        AIQ_W(0x001F403Cu) = (end - (top + 0x3C000u)) - 0x18000u;
+        AIQ_W(0x001F4034u) = 0;
+        AIQ_W(0x001F4038u) = 0;
+        AIQ_W(0x001F4040u) = 0;
+        AIQ_W(0x001F4048u) = (end - (top + 0x54000u)) - 0x12000u;
+        AIQ_W(0x001F4044u) = 0;
+    }
+}
+
+static void rr_aiq_job(uint8_t kind, uint32_t src, uint32_t size, uint8_t sub_arg) {
+    static const uint8_t kType[8] = { 1, 0, 1, 2, 3, 0, 0, 4 }; /* D_001ED110 */
+    if (AIQ_READY == 0 || AIQ_COUNT == 8u) return;
+    /* audio_iop_enqueue */
+    volatile uint8_t *job = AUDIO_TX_TABLE + (AIQ_WCUR << 6);
+    int i;
+    for (i = 0; i < 8; ++i) {
+        if (++AIQ_WCUR == 8u) AIQ_WCUR = 0;
+        if (job[0x1C] == 0) break;
+        job = (AIQ_WCUR == 0) ? AUDIO_TX_TABLE : job + 0x40;
+    }
+    if (i == 8) return;
+    *(volatile uint32_t *)(job + 0x10) = src;
+    *(volatile uint32_t *)(job + 0x14) = size;
+    *(volatile uint32_t *)(job + 0x18) = 0;
+    job[0x1D] = kind;
+    job[0x1F] = sub_arg;
+    job[0x1C] = 1;
+    if (++AIQ_COUNT != 1u) return;
+    /* audio_iop_pump_queue */
+    volatile uint8_t *e = AUDIO_TX_TABLE + (AIQ_RCUR << 6);
+    for (i = 0; i < 8; ++i) {
+        if (++AIQ_RCUR == 8u) AIQ_RCUR = 0;
+        if (e[0x1C] == 1) break;
+        e = (AIQ_RCUR == 0) ? AUDIO_TX_TABLE : e + 0x40;
+    }
+    if (i == 8) return;
+    uint32_t sz = *(volatile uint32_t *)(e + 0x14), used = AIQ_FRONT_USED, addr = 0;
+    if (sz != 0) {
+        if (sz & 0xFu) sz += 0x10u - (sz & 0xFu);
+        uint32_t al = (sz & 0x3Fu) ? sz + (0x40u - (sz & 0x3Fu)) : sz;
+        uint8_t type = kType[e[0x1D] & 7u];
+        if (type >= 2) {
+            static const uint32_t kBase[3] = { 0x001F4030u, 0x001F403Cu, 0x001F4048u };
+            static const uint32_t kLen[3] = { 10u, 4u, 3u };
+            uint32_t b = kBase[type - 2];
+            if (AIQ_W(b) == 0) rr_aiq_alloc_stream_rings();
+            addr = AIQ_W(b) + AIQ_W(b - 4u) * 0x6000u;
+            if (++AIQ_W(b - 4u) == kLen[type - 2]) AIQ_W(b - 4u) = 0;
+            AIQ_W(b - 8u)++;
+            used = AIQ_FRONT_USED;
+        } else if (type == 0) {
+            used = al;
+            addr = AIQ_HEAP_BASE;
+        } else {
+            AIQ_TOP_USED += al;
+            addr = (AIQ_HEAP_BASE + AIQ_HEAP_SIZE) - AIQ_TOP_USED;
+            used = AIQ_FRONT_USED;
+        }
+    }
+    AIQ_FRONT_USED = used;
+    e[0x1C] = 2;
+    *(volatile uint32_t *)(e + 0x20) = addr;
+    /* iop_sif_send_cmd_sync(0, e, 0x40, src, addr, sz): sceSifSendCmd fills the SifCmdHeader */
+    *(volatile uint32_t *)(e + 0x00) = 0x40u | (sz << 8);
+    *(volatile uint32_t *)(e + 0x04) = addr;
+    *(volatile uint32_t *)(e + 0x08) = 0;
+    *(volatile uint32_t *)(e + 0x0C) = 0;
+    /* IOP done (status 3) -> audio_iop_sif_handler -> audio_iop_release_slot; pump finds nothing else */
+    if (*(volatile uint32_t *)(e + 0x20) == AIQ_HEAP_BASE) AIQ_FRONT_USED = 0;
+    e[0x1C] = 0;
+    AIQ_COUNT--;
+}
+
+void rr_aiq_reset_stream_ptrs(void) { /* audio_iop_reset_stream_ptrs.c */
+    AIQ_TOP_USED = 0;
+    AIQ_W(0x001F4030u) = 0;
+    AIQ_W(0x001F403Cu) = 0;
+    AIQ_W(0x001F4048u) = 0;
+}
+
 int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size, int32_t a3) {
     (void)a3;
+    rr_aiq_job(kind, node_addr, aligned_size, 0);
     if (kind == 0 || kind == 1 || kind == 2) {
         rr_audio_store_bank(kind, (const RrResNodeView *)(uintptr_t)node_addr);
         return 1; /* should_free = 1: EE can free the ResNode */
