@@ -37,23 +37,36 @@ def census(src_dir):
                 return struct.unpack_from("<I", elf, off + a - va)[0]
         return None
 
-    fmap = {r["original"]: r for r in csv.DictReader(open(MAP, encoding="utf-8"))}
+    rows = list(csv.DictReader(open(MAP, encoding="utf-8")))
+    fmap = {r["original"]: r for r in rows}
+    # files without an `@orig` header (231 in build-32, e.g. camera_depth_of_point.c, memdiff #48) are found through
+    # function_map's `path` column (src/<rel> == legacy_src/<rel>)
+    bypath = {}
+    for r in rows:
+        rel = r["path"].replace("\\", "/")
+        if rel.startswith("src/"):
+            bypath.setdefault(rel[4:], []).append(r)
+    src_dir = Path(src_dir)
     res = {}
-    for p in sorted(Path(src_dir).rglob("*.c")):
+    for p in sorted(src_dir.rglob("*.c")):
         m = re.search(r"@orig (func_[0-9A-F]{8})", p.read_text(errors="ignore")[:300])
-        if not m or m.group(1) not in fmap:
+        if m and m.group(1) in fmap:
+            funcs = [fmap[m.group(1)]]
+        else:
+            funcs = bypath.get(p.relative_to(src_dir).as_posix(), [])
+        if not funcs:
             continue
-        r = fmap[m.group(1)]
-        a, size = int(r["address"], 16), int(r["size"])
         fadd = cop2 = 0
-        for k in range(0, size, 4):
-            w = word(a + k)
-            if w is None:
-                break
-            if w >> 26 == 0x11 and (w >> 21) & 31 == 16 and (w & 63) in FPU_ADD_FNS:
-                fadd += 1
-            elif w >> 26 == 0x12 and (w >> 25) & 1:
-                cop2 += 1
+        for r in funcs:
+            a, size = int(r["address"], 16), int(r["size"])
+            for k in range(0, size, 4):
+                w = word(a + k)
+                if w is None:
+                    break
+                if w >> 26 == 0x11 and (w >> 21) & 31 == 16 and (w & 63) in FPU_ADD_FNS:
+                    fadd += 1
+                elif w >> 26 == 0x12 and (w >> 25) & 1:
+                    cop2 += 1
         res[p.stem] = (fadd, cop2)
     return res
 

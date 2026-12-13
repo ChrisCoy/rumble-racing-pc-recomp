@@ -17,10 +17,12 @@ track_collide_obb_terrain:184-187,292-303
 cam_hover_update:~41-151
 # FPU sub.s 0x168618/684/6B8 (fade, 1-fade, 0.75-x) + add.s 0x168BE4 (z + bias); centre/z dot products are VU0 (#47)
 render_obj_draw:59,64,69,204
+# vsub/vmul are VU0 (0x155B38/3C), the two adds FPU add.s 0x155B50/5C (#48; file had no @orig, census missed it)
+camera_depth_of_point:22
 # debug sandbox mod (src/mods/debug_sandbox/debug_mod.c + sandbox_map.h): PS2 = ee-gcc -msingle-float, no COP2 (#42)
 debug_mod
 # --- auto (ee_fpu_mask_gen.py) ---
-# whole file: FPU add-class ops and no COP2 macro ops in the original (195 files)
+# whole file: FPU add-class ops and no COP2 macro ops in the original (210 files)
 __ieee754_rem_pio2f
 __kernel_cosf
 __kernel_rem_pio2f
@@ -52,6 +54,7 @@ cam_chase_rig_create
 cam_director_render_screen_fx
 cam_director_update_fx
 cam_update_ceiling_clamp
+cam_zone_contains_point
 camera_begin_viewport_scissor
 camera_rebuild
 camera_set_viewport
@@ -113,6 +116,7 @@ fx_sun_calc_visibility
 fx_tube_sys_init
 fx_wave_alloc
 fx_wave_queue_render
+fx_wave_update
 fx_weather_randomize_alpha
 fx_weather_render
 game_run_race_mode
@@ -122,12 +126,14 @@ gfx_render_screen_feedback_quad
 gfx_render_viewport_fade_quad
 gfx_screen_fx_render
 gs_ot_select_bin
+hud_anim_mgr_update
 hud_anim_mgr_update_pulse_colors
 hud_begin_player_pass
 hud_boost_popup_spawn
 hud_dial_build_geometry
 hud_dial_draw_segments
 hud_dial_set_inner_pos
+hud_dial_spawn_segment_fx
 hud_dial_update_anim
 hud_draw_banner_text
 hud_draw_button_prompts
@@ -135,6 +141,7 @@ hud_draw_dialog_frame
 hud_draw_element
 hud_draw_pause_menu
 hud_draw_race_status_overlay
+hud_draw_shadowed_text
 hud_draw_start_countdown
 hud_draw_timers
 hud_pause_draw_options
@@ -152,24 +159,34 @@ hud_powerup_b_anim_merge
 hud_powerup_b_remove_and_shift
 hud_render_player_overlay
 hud_sprite_sub_advance_gauge
+hud_sprite_sub_draw_count
+hud_sprite_sub_start_blink
 hud_tach_draw_bg
 hud_tach_draw_needle
 hud_tach_draw_rpm_arc
 hud_tach_draw_speed_digits
 hud_update_player_telemetry
 hud_update_score_popup
+math_angle_diff
 math_atanf
 math_build_perspective_mtx
+math_init_trig_tables
 math_matrix_to_euler
 minimap_build_rect_quads
 minimap_draw_car_markers
 minimap_emit_marker_quad
+particle_build_ring_mesh
 particle_build_star_mesh
+phys_body_init_box
+phys_body_init_cylinder
+phys_body_init_sphere
 phys_body_init_surface_state
 phys_box_sample_ground
 phys_collider_base_init
 phys_update_surface_height
 prim_update_matrices
+prop_decode_angle
+prop_decode_scale
 race_calc_gap_dist_time
 race_check_car_respawn
 race_present_and_profile_frame
@@ -216,29 +233,30 @@ ui_draw_wave_background
 ui_text_draw
 ui_text_draw_clipped_scroll
 ui_text_draw_wrapped
-# mixed FPU + VU0 (139 files): only the source lines listed in the manual section are masked
+# mixed FPU + VU0 (145 files): only the source lines listed in the manual section are masked
 #   actor_align_to_ground actor_get_property actor_hazard_update actor_pickup_init actor_projectile_aim_target actor_projectile_dispatch
 #   actor_projectile_init actor_prop_apply_launch_impulse actor_prop_init actor_prop_on_destroy actor_prop_trigger_explosion actor_test_obb_axes
 #   actor_test_sphere_aabb actor_traffic_update ai_car_init_state ai_cnet_calc_node_yaw ai_path_init_segment ai_update_car_steering
 #   ai_vehicle_follow_path ai_vehicle_integrate_angles cam_chase_eval_matrix cam_chase_update cam_collide_sphere_obb cam_hover_reset_pose
 #   cam_hover_update cam_orbit_update cam_resolve_world_collision cam_rig_bind_target cam_rig_update_free cam_rig_update_lookat
-#   cam_target_find_nearest_car cam_target_rig_update camera_build_view_matrix camera_project_points car_apply_boost_impulse car_collide_apply_impact_fx
-#   car_collide_apply_impulse car_collide_resolve car_create car_mesh_anim_update car_mesh_update_anim car_mesh_update_base
-#   car_powerup_find_target car_powerup_launch_object car_respawn_at_node car_sample_wheel_ground car_update_chassis_physics car_update_drivetrain
-#   car_update_fx car_update_physics_tick car_update_surface_fx_and_rumble debris_init_pieces debris_update dyn_shadow_collect_quads
-#   env_rt_render_overlay frontend_cam_update frontend_render_3d_preview fx_burst_spawn_ground_ring fx_burst_update fx_emit_collision_sparks
-#   fx_emitter_init_color_ramp fx_emitter_render_billboards fx_emitter_spawn_particles fx_emitters_cull_visible fx_env_particles_render fx_mesh_grid_create
-#   fx_obj_emit_particle fx_particle_sample_dir_vel fx_particle_sample_sphere_vel fx_particle_sim_update fx_particle_spawn_item fx_particle_step_pos_clamp
-#   fx_particle_update_system fx_render_scene_pass fx_render_view fx_ribbon_push_point fx_ring_update fx_spark_emitter_render
-#   fx_tube_render fx_vortex_update fx_weather_init_particles hud_dial_draw_needle hud_draw_player_alerts hud_sprite_enqueue_tween
-#   hud_sprite_step_tween hud_text_node_update hud_text_pool_spawn math_build_screen_mtx math_calc_heading_diff math_mat3_rotate_vec
-#   minimap_build_track_geometry particle_sys_render phys_apply_contact_impulse phys_body_integrate phys_body_integrate_forces phys_body_reset_pose
-#   phys_body_step_box phys_body_step_cylinder phys_body_step_velocity phys_body_update_buoyancy phys_box_resolve_contacts phys_box_test_walls
-#   phys_collide_box_box phys_collide_box_sphere phys_collide_sphere_sphere phys_collider_step phys_cyl_test_ground phys_cyl_test_walls
-#   phys_obj_create phys_obj_update phys_prop_spawn_cluster phys_ray_intersect_box phys_resolve_body_pair_impulse phys_solve_wall_contacts
-#   phys_sphere_calc_contact_point phys_sphere_record_contact phys_sphere_test_ground prop_spawn race_spawn_starting_grid race_update_cars
-#   render_build_draw_constants render_draw_o3d_mesh render_obj_draw scene_update_actor_sounds scene_vis_cull_sectors shadow_collect_terrain_quads
-#   shadow_cull_sphere skidmark_commit_strip_segment skidmark_extrude_vertex skidmark_update_wheel team_marker_draw_one track_anim_props_update
-#   track_anim_props_update_audio track_collide_obb_terrain track_grid_raycast_walls track_light_grid_sample track_raycast_walls track_render_env_passes
+#   cam_target_find_nearest_car cam_target_rig_update camera_build_lookat_basis camera_build_view_matrix camera_depth_of_point camera_project_points
+#   car_apply_boost_impulse car_collide_apply_impact_fx car_collide_apply_impulse car_collide_resolve car_create car_mesh_anim_update
+#   car_mesh_update_anim car_mesh_update_base car_powerup_find_target car_powerup_launch_object car_respawn_at_node car_sample_wheel_ground
+#   car_update_chassis_physics car_update_drivetrain car_update_fx car_update_physics_tick car_update_surface_fx_and_rumble debris_init_pieces
+#   debris_update dyn_shadow_collect_quads env_rt_render_overlay frontend_cam_update frontend_render_3d_preview fx_burst_spawn_ground_ring
+#   fx_burst_update fx_emit_collision_sparks fx_emitter_init_color_ramp fx_emitter_render_billboards fx_emitter_spawn_particles fx_emitters_cull_visible
+#   fx_env_particles_render fx_mesh_grid_create fx_obj_emit_particle fx_particle_sample_dir_vel fx_particle_sample_sphere_vel fx_particle_sim_update
+#   fx_particle_spawn_item fx_particle_step_pos_clamp fx_particle_update_system fx_render_scene_pass fx_render_view fx_ribbon_push_point
+#   fx_ring_update fx_spark_emitter_render fx_tube_render fx_vortex_update fx_weather_init_particles hud_dial_draw_needle
+#   hud_draw_player_alerts hud_sprite_enqueue_tween hud_sprite_step_tween hud_text_node_update hud_text_pool_spawn math_build_screen_mtx
+#   math_calc_heading_diff math_mat3_rotate_vec minimap_build_track_geometry particle_sys_render phys_apply_contact_impulse phys_body_add_align_torque
+#   phys_body_integrate phys_body_integrate_forces phys_body_reset_pose phys_body_step_box phys_body_step_cylinder phys_body_step_sphere
+#   phys_body_step_velocity phys_body_update_buoyancy phys_box_resolve_contacts phys_box_test_walls phys_broadphase_check_body phys_collide_box_box
+#   phys_collide_box_sphere phys_collide_sphere_sphere phys_collider_step phys_cyl_test_ground phys_cyl_test_walls phys_obj_create
+#   phys_obj_update phys_prop_spawn_cluster phys_ray_intersect_box phys_resolve_body_pair_impulse phys_solve_wall_contacts phys_sphere_calc_contact_point
+#   phys_sphere_record_contact phys_sphere_test_ground prop_spawn race_spawn_starting_grid race_update_cars render_build_draw_constants
+#   render_draw_o3d_mesh render_obj_draw scene_update_actor_sounds scene_vis_cull_sectors shadow_collect_terrain_quads shadow_cull_sphere
+#   skidmark_commit_strip_segment skidmark_extrude_vertex skidmark_update_wheel team_marker_draw_one track_anim_props_update track_anim_props_update_audio
+#   track_collide_obb_terrain track_find_nearest_sector track_grid_raycast_walls track_light_grid_sample track_raycast_walls track_render_env_passes
 #   track_render_world
 # --- end auto ---
