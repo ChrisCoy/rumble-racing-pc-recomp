@@ -34,6 +34,7 @@ typedef int32_t s32;
 
 extern void __real_ai_update_car_throttle_steer(u32 dt); /* func_001760B0 */
 extern void __real_car_actor_init(u8 *obj, u32 param_2); /* func_00175790 */
+extern void __real_car_powerup_reset_all(void *car);      /* func_0017F310 */
 extern void ai_car_init_state(u8 *car, u32 param_2);     /* func_00179E50 */
 extern void ai_update_path_lookahead(void *car);         /* func_00178140 */
 extern void ai_update_car_steering(void *car, u32 dt);   /* func_00178C90 */
@@ -46,6 +47,23 @@ static u32 ai_drv_runs = 0;       /* +0x10 frames driven */
 static u32 ai_drv_inits = 0;      /* +0x1C AI structs built */
 
 static int g_suppress_car_init = 0;
+static u32 g_swap_human_info = 0; /* PS2 AI_DATA+0x20: human car+0x158 while the swap window is open, else 0 */
+
+/* PS2: car_respawn_at_node's jal 0x17F310 -> AI_RESET_STUB. A respawn inside the swap window
+ * (ai_update_path_lookahead -> race_check_car_respawn -> car_respawn_at_node) would read the private AI struct's
+ * byte 0 (low byte of a float) as the HUD player index (native FAULT, memdiff #58): put the human player_info back
+ * around the call. */
+void __wrap_car_powerup_reset_all(void *car) {
+    const u32 c = (u32)(uintptr_t)car;
+    if (g_swap_human_info == 0 || c != ai_drv_car) {
+        __real_car_powerup_reset_all(car);
+        return;
+    }
+    const u32 ai = W32(c + 0x158);
+    W32(c + 0x158) = g_swap_human_info;
+    __real_car_powerup_reset_all(car);
+    W32(c + 0x158) = ai;
+}
 
 /* ai_car_init_state's `jal car_actor_init` is NOPed in the PS2 stub's copy */
 void __wrap_car_actor_init(u8 *obj, u32 param_2) {
@@ -84,6 +102,7 @@ static void drive_human_car(u32 dt) {
 
     const u32 human_in = W32(car + 0x158);
     W32(car + 0x158) = ai_drv_struct;
+    g_swap_human_info = human_in;
     const u32 saved_head = GPW(0x1178);
     const u32 saved_link = W32(car + 0x15C);
     W32(car + 0x15C) = 0;
@@ -119,6 +138,7 @@ static void drive_human_car(u32 dt) {
     GPW(0x1178) = saved_head;
     W32(car + 0x15C) = saved_link;
     W32(car + 0x158) = human_in;
+    g_swap_human_info = 0;
 }
 
 void __wrap_ai_update_car_throttle_steer(u32 dt) {

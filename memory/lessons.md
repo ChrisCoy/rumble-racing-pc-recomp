@@ -40,7 +40,7 @@ Concrete gotchas only. Full detail (audio op tables, FLM layout, pad bits, parit
 - Memcard: buffers 64-B aligned; `RR_MC_DIR=local/memcard_empty`. Pad: `libpad_host.c` (GetState 6, InfoMode ID 7, Read 0x00 0x79 + active-low + sticks + 12 pressure); `D_001EF600[port]+2` active-high byte-swapped (Cross 0x0040, Start 0x0800, Left 0x8000); headless boot needs `cross` at memcard.
 
 ## Mods, Sandbox, Parity
-- Mods: JAL hooks -> `-Wl,--wrap` + `rr_mod_flags`/`__real_`; data fn addrs need `rr_fn`. `run_ab.py`: AI diverges in seconds; strip PS2 reload silence.
+- Mods: JAL hooks -> `-Wl,--wrap` + `rr_mod_flags`/`__real_`; data fn addrs need `rr_fn`. `run_ab.py`: AI diverges in seconds; strip PS2 reload silence. ai_driver swaps car+0x158 (player_info -> AI struct) around the AI routines: any callee reading `*(car+0x158)` as player_info (car_powerup_reset_all via respawn) needs the human pointer back (wrap + PS2 AI_RESET_STUB, #58); a stub change does NOT invalidate cached PS2 refs (key = scn text) -> `--refresh-ps2`.
 - 14-car award overflow: `cfg[8]=0x3FFF` overflows `ctx+0xAC4` -> fault in `ui_exit_to_main_menu_and_reenter`. Still CPU car: unlink `gp+0x1178`, car+0xEC=1, control byte car+0xEC+0x34.
 - Parity: frame = one `gs_swap_buffers`; Win10 <20348 `rr_loopback --system`; all-zero WAV / `frame 25` exit = broken env; ssim ±0.03 -> `--native-only`; `gp+0xAF4 5` -> Race Selection; PRNG pokes before final track-preview cross. MXCSR doesn't explain race settle offset.
 
