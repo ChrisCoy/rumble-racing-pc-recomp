@@ -1334,6 +1334,25 @@ def fix_ee_div_zero(text):
     return text
 
 
+_MISSING_STORES = (
+    # cam_director_init_players, mount-rig desc s2 (cam_rig_mount_create, 2 mounts): retail stores sw $zero,0xC4($sp)
+    # = s2+0x54 = mount 1's rz Euler angle; the decomp folded it into pad54[] -> host read stale stack (memdiff #56).
+    # s2+0x58/+0x5C -> rig+0x130/+0x134 = per-mount int index into the target's mount-point list (read by the update
+    # callback 0x15A5F0 when target+0x1C & 0x1000000): retail never stores them (stale sp+0xC8/0xCC) but they were 0 in
+    # all 244 cached PS2 dumps; the host's stale stack gave 0 (build-32) or 0xBF800000 (build-32-trace) -> seed 0.
+    ("s2.f50 = 0;\n", "s2.f50 = 0;\n            s2.pad54[0] = 0;\n"
+                      "            s2.pad54[1] = 0; s2.pad54[2] = 0; /* retail: stale stack, observed 0 */\n"),
+)
+
+
+def fix_missing_stores(text):
+    """Stores the original makes that the decomp C dropped (struct padding that is in fact a field)."""
+    for old, new in _MISSING_STORES:
+        if old in text and "void cam_director_init_players(void)" in text:
+            text = text.replace(old, new, 1)
+    return text
+
+
 def fix_div_by_zero(text):
     """R5900 divu/div by zero does not trap (LO=-1, HI=dividend); x86 raises #DE. Known decomp sites whose divisor can
     legitimately be 0 on a fresh save are rewritten to the PS2 result (HI = dividend)."""
@@ -1402,6 +1421,7 @@ def prep(text, mode32=False):
         text = fix_div_by_zero(text)
         text = fix_ee_trig_index(text)
         text = fix_ee_div_zero(text)
+        text = fix_missing_stores(text)
         text = fix_null_low_reads(text)
         text = fix_uncached_payload(text)
         text = text.replace(

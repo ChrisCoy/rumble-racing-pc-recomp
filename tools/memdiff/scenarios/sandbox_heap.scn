@@ -1,4 +1,6 @@
 #! mod sandbox
+#! field-phase 1
+#! music-lag 8.15
 # memdiff steps 2+3: sandbox arena load with every game-heap allocation logged on both sides (heap_alloc
 # 0x00120E60 size/mode/align, heap_sys_alloc 0x001201F0 size/align), then the player car's position word watched
 # while driving. Compare with tools/memdiff/watchcmp.py local/memdiff/runs/sandbox_heap.
@@ -55,6 +57,79 @@ poke u32 gp+-0x14a4 0x5c5581d4
 poke u32 gp+-0x1504 0x19f28ede
 until u8 STATE == 4 timeout 3000
 until s32 TICKS >= 5400 timeout 3000
+# vsync counters seeded by the load wait, whose length is PCSX2 CD seek/read timing (memdiff #23): pad tick
+# D_001EF388 (+5/poll, vibration deadlines) and pad frame D_001EF640 (+1/poll, port parity) set to the PS2 values of
+# this frame (PS2 unchanged) like the PRNG; the interlace field phase (same cause) is the `#! field-phase 1` header
+# (native RR_DET_FIELD_PHASE). Poked at the existing d000 stop (no extra EE stop on the PS2 side).
+poke u32 0x1EF388 0x9A1
+poke u32 0x1EF640 0x1ED
+# race tick accumulator D_001F22C0 (+= dt every step since boot): the first race dt is the Count time from
+# timer_start to the end of race_wait_frame_budget's busy-wait (20.02 units = one NTSC field), which ends at the
+# next VSync interrupt, so PCSX2 rounds it to 20 or 21 by cycle phase (memdiff #24); PS2 value of this frame, with
+# the HUD pulse floats hud_render_player_overlay derived from it this frame
+poke u32 0x1F22C0 0x152D
+poke u32 0x1ECF90 0x3F48240A
+poke u32 0x1ECF94 0x3F48240A
+# the same first race dt (gp+0xBCC = 61 PS2 / 60 native at frame 5) is consumed by track_anim_props_update:
+# anim_time (+0x16C) += step * dt of every animated prop of the list gp+0x1FF0 (memdiff #44) -> 1 step ahead on
+# PS2 forever after, which later picks another frame model of the animated props (d180+ DMA REF tags) -> PS2 values
+poke u32 0x9A3DEC 0x40FDFF38
+poke u32 0x9A3F7C 0x40FDFF38
+poke u32 0x9A442C 0x3FCB32AE
+poke u32 0x9A45BC 0x3FCB32AE
+poke u32 0x9A474C 0x3FCB32AE
+poke u32 0x9A48DC 0x3FCB32AE
+poke u32 0x9A4A6C 0x3FCB32AE
+poke u32 0x9A4BFC 0x3FCB32AE
+poke u32 0x9A4D8C 0x3FCB32AE
+poke u32 0x9A4F1C 0x3FCB32AE
+# load-screen path D_001F2980: game_mode_init seeds the PRNG with mfc0 Count and, in the same frame,
+# res_build_loadscreen_path draws math_rand_next_a() % 101 (memdiff #27): PS2 picked \DATA\LOCDA\DA1.LSC,
+# native \DATA\FEND\HELPX1.LSC. Clock-seeded like the PRNG and only fed to cdrom_load_file -> PS2 string here
+poke u32 0x1F2984 0x4F4C5C41
+poke u32 0x1F2988 0x5C414443
+poke u32 0x1F298C 0x2E314144
+poke u32 0x1F2990 0x0043534C
+poke u32 0x1F2994 0
+# script VM seeds: script_vm_init (game_mode_init, right after the Count-seeded math_rand_sys_init, same call)
+# draws math_rand_next_b() % 1000 for SCRIPT_VARS[4..7] (*D_001F21C0+0x10) and the 32 SCRIPT_RAND words
+# (*D_001F21C4, read by script_eval op 11) (memdiff #38): clock-seeded like #27 -> PS2 values here
+poke u32 0x24B040 0x2BD
+poke u32 0x24B044 0xFFFFFF2A
+poke u32 0x24B048 0xFFFFFFD9
+poke u32 0x24B04C 0x3B1
+poke u32 0x24B2F0 0x339
+poke u32 0x24B2F4 0x19F
+poke u32 0x24B2F8 0xFFFFFF4C
+poke u32 0x24B2FC 0x3C9
+poke u32 0x24B300 0xFFFFFDC4
+poke u32 0x24B304 0x34B
+poke u32 0x24B308 0xFFFFFE42
+poke u32 0x24B30C 0xFFFFFEDB
+poke u32 0x24B310 0x1A6
+poke u32 0x24B314 0x5A
+poke u32 0x24B318 0x3A9
+poke u32 0x24B31C 0x184
+poke u32 0x24B320 0x2BF
+poke u32 0x24B324 0x356
+poke u32 0x24B328 0xFFFFFD53
+poke u32 0x24B32C 0x17E
+poke u32 0x24B330 0xFFFFFD1B
+poke u32 0x24B334 0xFFFFFC7D
+poke u32 0x24B338 0x157
+poke u32 0x24B33C 0xCC
+poke u32 0x24B340 0xFFFFFFB6
+poke u32 0x24B344 0xFFFFFDE6
+poke u32 0x24B348 0x18
+poke u32 0x24B34C 0x37F
+poke u32 0x24B350 0xBA
+poke u32 0x24B354 0x363
+poke u32 0x24B358 0xFFFFFDD9
+poke u32 0x24B35C 0x37D
+poke u32 0x24B360 0x121
+poke u32 0x24B364 0xFFFFFE33
+poke u32 0x24B368 0xFFFFFE2E
+poke u32 0x24B36C 0xFFFFFD95
 uncalls
 dump s000
 watch carx [0x1F22A0]+0x40
