@@ -1379,6 +1379,17 @@ game/hud/minimap/minimap_set_rect.c
 game/hud/minimap/minimap_sys_init.c
 game/hud/minimap/minimap_sys_shutdown.c
 engine/video/ipu_image_free.c
+engine/video/fmv_dma_add_block_hdr.c
+engine/video/fmv_dma_add_ref.c
+engine/video/fmv_dma_add_texflush.c
+engine/video/fmv_dma_add_trxdir_end.c
+engine/video/fmv_dma_alloc.c
+engine/video/fmv_dma_build_frame.c
+engine/video/fmv_dma_free.c
+engine/video/fmv_dma_init.c
+engine/video/fmv_dma_reset.c
+engine/video/ipu_img_alloc_buffers.c
+engine/video/ipu_img_free_buffers.c
 engine/audio/RR_HandleAudioBank.c
 engine/audio/audio_3d_channel_start.c
 engine/audio/audio_3d_channel_stop.c

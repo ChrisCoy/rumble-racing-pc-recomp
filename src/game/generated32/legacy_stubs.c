@@ -195,16 +195,7 @@ rr_u64 cd_callback(void) { rr_stub_hit("cd_callback"); return 0; }
 rr_u64 cdvd_exit(void) { rr_stub_hit("cdvd_exit"); return 0; }
 rr_u64 cmd_sem_init(void) { rr_stub_hit("cmd_sem_init"); return 0; }
 rr_u64 deci2Putchar(void) { rr_stub_hit("deci2Putchar"); return 0; }
-rr_u64 fmv_dma_add_block_hdr(void) { rr_stub_hit("fmv_dma_add_block_hdr"); return 0; }
-rr_u64 fmv_dma_add_ref(void) { rr_stub_hit("fmv_dma_add_ref"); return 0; }
-rr_u64 fmv_dma_add_texflush(void) { rr_stub_hit("fmv_dma_add_texflush"); return 0; }
-rr_u64 fmv_dma_add_trxdir_end(void) { rr_stub_hit("fmv_dma_add_trxdir_end"); return 0; }
-rr_u64 fmv_dma_alloc(void) { rr_stub_hit("fmv_dma_alloc"); return 0; }
-rr_u64 fmv_dma_build_frame(void) { rr_stub_hit("fmv_dma_build_frame"); return 0; }
-rr_u64 fmv_dma_free(void) { rr_stub_hit("fmv_dma_free"); return 0; }
-rr_u64 fmv_dma_init(void) { rr_stub_hit("fmv_dma_init"); return 0; }
 rr_u64 fmv_dma_kick(void) { rr_stub_hit("fmv_dma_kick"); return 0; }
-rr_u64 fmv_dma_reset(void) { rr_stub_hit("fmv_dma_reset"); return 0; }
 rr_u64 fmv_dma_wait(void) { rr_stub_hit("fmv_dma_wait"); return 0; }
 rr_u64 fs_read_intr(void) { rr_stub_hit("fs_read_intr"); return 0; }
 rr_u64 ftoi(void) { rr_stub_hit("ftoi"); return 0; }
@@ -229,8 +220,6 @@ rr_u64 iop_sif_send_init_cmd(void) { rr_stub_hit("iop_sif_send_init_cmd"); retur
 rr_u64 ipu_build_src_chain(void) { rr_stub_hit("ipu_build_src_chain"); return 0; }
 rr_u64 ipu_dma_from_ipu_start(void) { rr_stub_hit("ipu_dma_from_ipu_start"); return 0; }
 rr_u64 ipu_dma_to_ipu_start(void) { rr_stub_hit("ipu_dma_to_ipu_start"); return 0; }
-rr_u64 ipu_img_alloc_buffers(void) { rr_stub_hit("ipu_img_alloc_buffers"); return 0; }
-rr_u64 ipu_img_free_buffers(void) { rr_stub_hit("ipu_img_free_buffers"); return 0; }
 rr_u64 ipu_read_byte(void) { rr_stub_hit("ipu_read_byte"); return 0; }
 rr_u64 isceSifDmaStat(void) { rr_stub_hit("isceSifDmaStat"); return 0; }
 rr_u64 isceSifSendCmd(void) { rr_stub_hit("isceSifSendCmd"); return 0; }
