@@ -13,3 +13,6 @@
   + prep rule `legacy_common.fix_ee_trig_index`; sandbox_drive exact words -0.2k..-7k per dump (2026-12-09 #3).
 - Race step dt (D_001F22B4) 18 vs 20 on race frame 2: native gs_wait_vsync did not move the deterministic clock -> `rr_clock_wait_vsync()` (host_clock.c) (2026-12-09).
 - Tool fixes: watchcmp PS2 values one write behind (`_stored_bytes`, 12-10 #5); fnoracle host fn pointers -> `normalize_host_ptrs` (12-09 #3); PCSX2 memcheck stops on unrelated stores dropped (`ps2_run.py` Watcher); heap layout identical via newlib malloc + PS2 sbrk (`ps2_heap_host.c`), run noise -> `RR_DETERMINISTIC=1` (12-09). oracle_lockstep a0..a3 sign-extended (#47: bgez of -1).
+- Car x 1 ulp at frame 4 (carspawn2): PCSX2 masks the smaller add operand's low expdiff-1 bits (iFPU.cpp
+  FPU_ADD_SUB, also ACC/madd forms); ps2tr `pcsx2_addsub_mask`, native `tools/ee_fpu_cc.py` IR rewrite of listed
+  files/lines (`tools/ee_fpu_mask.txt`, `ee_fpu_mask_gen.py`); carspawn2 c006 0 game words, sandbox_drive d000 objects 189->174, d300 exact 123.0k->118.0k (2026-12-10 #7).
