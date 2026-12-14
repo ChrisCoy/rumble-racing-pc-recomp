@@ -136,6 +136,8 @@ watch carx [0x1F22A0]+0x40
 watch carz [0x1F22A0]+0x48
 hold cross
 wait 60
-dump s060
+# no dump after the watch (memdiff #57): with a recorder store watch armed, the patched PCSX2 drops the watched store
+# itself (car_copy sq t1,0x30(s1) @0x13DD60: [0x1F22A0]+0x40 stays at its s000 value while watch.csv logs the new
+# values every frame), so the PS2 game state behind the watch (camera, prop LODs) diverges; sandbox_drive covers it
 release
 end
