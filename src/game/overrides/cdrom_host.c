@@ -131,4 +131,13 @@ static void rr_pace_60hz(void) {}
 #endif
 
 extern void rr_clock_wait_vsync(void);
-void gs_wait_vsync(void) { rr_pace_60hz(); rr_clock_wait_vsync(); rr_cd_poll(); }
+extern int rr_clock_field(void);
+extern s16 D_001EF380; /* interlace field parity ($gp-0x2370) */
+/* Retail gs_wait_vsync is `D_001EF380 = (sceGsSyncV() == 0)` (pc 0x122828): every wait re-latches the field, not
+ * only gs_swap_buffers. The override skipped the store, so load-loop waits never updated it (memdiff #61). */
+void gs_wait_vsync(void) {
+    rr_pace_60hz();
+    rr_clock_wait_vsync();
+    D_001EF380 = (s16)(rr_clock_field() == 0);
+    rr_cd_poll();
+}
