@@ -3,8 +3,10 @@
 Each extracted directory (and card00 itself) also gets a `.mcdir` manifest: its entries in card order with the
 MCFS mode and create/modify sceMcStDateTime bytes, so the host sceMcGetDir (src/game/overrides/mc_host.c) lists
 them like the card does (order, dates, attributes; memdiff #62).
+card00/.mcinfo (and card10/.mcinfo with --image1, e.g. PCSX2's Mcd002.ps2) holds what sceMcGetInfo reports:
+"formatted <free KB>" or "unformatted" (memdiff #63).
 
-  python tools/parity/mcd_extract.py %USERPROFILE%/Documents/PCSX2/memcards/Mcd001.ps2 local/parity/memcard --only BASLUS-20174RUMRAC
+  python tools/parity/mcd_extract.py %USERPROFILE%/Documents/PCSX2/memcards/Mcd001.ps2 local/parity/memcard --only BASLUS-20174RUMRAC       --image1 %USERPROFILE%/Documents/PCSX2/memcards/Mcd002.ps2
 """
 from __future__ import annotations
 
@@ -73,11 +75,25 @@ def manifest(path: Path, ents) -> None:
                     encoding="ascii", newline="\n")
 
 
+def mcinfo(data: bytes) -> str:
+    """sceMcGetInfo's view of a card image. Free KB as PCSX2's mcman reports it: free FAT entries among the first
+    clusters_per_card * 1000 / 1024 + 1 (8001 on an 8 MB card: a fresh card reports 8000 KB, its root dir uses
+    one cluster); checked against PCSX2 (7708 KB with 293 used clusters, memdiff #63)."""
+    if not data.startswith(b"Sony PS2 Memory Card Format "):
+        return "unformatted\n"
+    card = Card(data)
+    cpc, = struct.unpack_from("<I", data, 0x30)
+    n = cpc * 1000 // 1024 + 1
+    free = sum(1 for i in range(n) if card.fat(i) == 0x7FFFFFFF)
+    return f"formatted {free * card.csize // 1024}\n"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("image")
     ap.add_argument("out")
     ap.add_argument("--only", action="append", help="top-level directory to extract (repeatable)")
+    ap.add_argument("--image1", help="port 2 card image (only its .mcinfo is written)")
     a = ap.parse_args()
     card = Card(Path(a.image).read_bytes())
     root = list(card.entries(card.root, struct.unpack_from("<I", card.read(card.root, 512), 4)[0], dots=True))
@@ -106,6 +122,9 @@ def main() -> int:
                 print(f"{name}/{fn} {fl}")
         manifest(d / ".mcdir", sub)
     manifest(out / "card00" / ".mcdir", kept)
+    (out / "card00" / ".mcinfo").write_text(mcinfo(card.raw), encoding="ascii", newline="\n")
+    if a.image1:
+        (out / "card10" / ".mcinfo").write_text(mcinfo(Path(a.image1).read_bytes()), encoding="ascii", newline="\n")
     return 0
 
 

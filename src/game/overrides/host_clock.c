@@ -78,8 +78,11 @@ static void det_audio_advance(void) {
     }
 }
 
+static long long g_swaps;   /* rr_clock_vsync calls = presented frames (gs_swap_buffers), not gs_wait_vsync */
+
 void rr_clock_vsync(void) {
     const uint64_t P = 4920120ull; /* 294.912 MHz / 59.94 Hz */
+    ++g_swaps;
     if (deterministic()) { g_det_counts = (g_det_counts / P + 1) * P; det_audio_advance(); return; }
     uint64_t g = game_counts();
     g_adv += (g / P + 1) * P - g;
@@ -102,10 +105,17 @@ int rr_clock_field(void) {
     return (int)((c / P) & 1u);
 }
 
+/* Presented frames so far under the deterministic clock, -1 when it is host-timed. mc_host.c times IOP-side
+ * latencies with it: on PCSX2 they are frame (vsync) time, not game-loop iterations, and counting
+ * g_det_counts / P instead ran one frame early (boot gs_wait_vsync calls advance the clock without a frame). */
+long long rr_clock_det_frame(void) {
+    return deterministic() ? g_swaps : -1;
+}
+
 /* gs_wait_vsync (cdrom_host.c): on the PS2 it blocks until the next vsync, so code after it runs at a fixed phase
  * of the frame (game_run_race_mode: gs_wait_vsync -> timer_start, which makes the race's 2nd step exactly 20
  * ticks). The deterministic clock jumps to that boundary too; the host-timed clock already waited in real time
  * (or runs unpaced) and is left alone so movie/fade loops keep their real-time speed. */
 void rr_clock_wait_vsync(void) {
-    if (deterministic()) rr_clock_vsync();
+    if (deterministic()) { rr_clock_vsync(); --g_swaps; }
 }

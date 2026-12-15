@@ -1,5 +1,5 @@
 /* Host memory-card SDK boundary: sceMc* backed by a directory (RR_MC_DIR, default local/memcard0/<slot>).
- * Calls complete immediately; sceMcSync reports the stored result. Pointers are identity-mapped u32. */
+ * Calls run synchronously; sceMcSync reports the stored result (GetInfo: modelled latency, see below). Pointers are identity-mapped u32. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,11 @@ static FILE *g_fd[MC_MAXFD];
 static int g_last_cmd = 0, g_last_res = 0, g_pending = 0;
 static char g_cwd[256] = "/";
 
-static int done(int cmd, int res) { g_last_cmd = cmd; g_last_res = res; g_pending = 1; if (getenv("RR_MC_TRACE")) fprintf(stderr, "[mc] cmd=%d res=%d\n", cmd, res); return 0; }
+static int g_wait = 0;                  /* sceMcSync(1) polls still answering "running" */
+static long long g_due = -1;            /* deterministic clock: frame at which the pending GetInfo completes */
+static int *g_out[3]; static int g_outv[3]; /* GetInfo outputs, written at completion */
+static int g_other = 0;                 /* a non-GetInfo command ran since the last formatted GetInfo */
+static int done(int cmd, int res) { if (cmd != 1) g_other = 1; g_wait = 0; g_due = -1; g_out[0] = g_out[1] = g_out[2] = 0; g_last_cmd = cmd; g_last_res = res; g_pending = 1; if (getenv("RR_MC_TRACE")) fprintf(stderr, "[mc] cmd=%d res=%d\n", cmd, res); return 0; }
 static void host_path(int port, int slot, const char *name, char *out, size_t n) {
     const char *base = getenv("RR_MC_DIR");
     char rel[512];
@@ -49,21 +53,57 @@ static int match(const char *pat, const char *s) {
 
 int sceMcInit(void) { return 0; }
 
+/* Card model per port (memdiff #63), from `<RR_MC_DIR>/cardP0/.mcinfo` written by tools/parity/mcd_extract.py:
+ * "formatted <free_kb>" or "unformatted" (no file: formatted, 7000 KB). Like mcman/libmc as seen on PCSX2:
+ * GetInfo answers -1 the first time it sees a formatted card, then 0; an unformatted card answers -2 with
+ * type 2, free 0, format 0; the outputs are written when the call completes (sceMcSync), not at the call.
+ * Latency in vsyncs (PCSX2 boot watch: issue 1 -> 12, 12 -> 14, then 4 / 1; memcard_poll ran twice in frame 16
+ * and the call still ended at 18, so it is IOP time, not polls): formatted first 11 then 4, unformatted first 2
+ * then 1, 6 for a formatted card's first GetInfo after another command (PCSX2: the port-0 GetInfo after the
+ * boot GetDir); other commands complete at the next poll; sceMcSync(0) never waits. Host-timed runs count polls. */
+extern long long rr_clock_det_frame(void);
+static struct { int loaded, formatted, free_kb, seen; } g_card[2];
+static void card_load(int port) {
+    if (g_card[port].loaded) return;
+    g_card[port].loaded = 1; g_card[port].formatted = 1; g_card[port].free_kb = 7000;
+    char p[512]; host_path(port, 0, "/.mcinfo", p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return;
+    char kind[32] = ""; int kb = 0;
+    if (fscanf(f, "%31s %d", kind, &kb) >= 1) {
+        g_card[port].formatted = strcmp(kind, "unformatted") != 0;
+        if (g_card[port].formatted && kb > 0) g_card[port].free_kb = kb;
+    }
+    fclose(f);
+}
+
 int sceMcGetInfo(int port, int slot, int *type, int *free_kb, int *format) {
-    (void)slot;
     if (port != 0 && port != 1) return done(1, -1);
-    if (type) *type = 2;
-    if (free_kb) *free_kb = 7000;
-    if (format) *format = 1;
-    ensure_root(port, slot);
-    return done(1, 0);
+    card_load(port);
+    int first = !g_card[port].seen, fmt = g_card[port].formatted;
+    g_card[port].seen = 1;
+    if (fmt) ensure_root(port, slot);
+    done(1, fmt ? (first ? -1 : 0) : -2);
+    g_out[0] = type; g_out[1] = free_kb; g_out[2] = format;
+    g_outv[0] = 2; g_outv[1] = fmt ? g_card[port].free_kb : 0; g_outv[2] = fmt;
+    int lat = fmt ? (first ? 11 : g_other ? 6 : 4) : (first ? 2 : 1);
+    if (fmt) g_other = 0;
+    long long v = rr_clock_det_frame();
+    if (v >= 0) g_due = v + lat; else g_wait = lat - 1;
+    return 0;
 }
 
 int sceMcSync(int mode, int *cmd, int *result) {
     if (!g_pending && !g_last_cmd) return -1;
+    if (mode == 1 && g_pending) {
+        if (g_due >= 0 && rr_clock_det_frame() < g_due) return 0;
+        if (g_wait > 0) { --g_wait; return 0; }
+    }
+    g_wait = 0; g_due = -1;
+    if (g_pending)
+        for (int i = 0; i < 3; ++i) if (g_out[i]) { *g_out[i] = g_outv[i]; g_out[i] = 0; }
     if (cmd) *cmd = g_last_cmd;
     if (result) *result = g_last_res;
-    (void)mode;
     g_pending = 0;
     return 1;
 }

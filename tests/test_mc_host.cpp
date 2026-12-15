@@ -19,7 +19,10 @@ static int res() { int c = 0, r = 0; sceMcSync(0, &c, &r); return r; }
 int main() {
     _putenv("RR_MC_DIR=build-32/mc_test_dir");
     int t = 0, f = 0, fmt = 0;
-    CHECK(sceMcGetInfo(0, 0, &t, &f, &fmt) == 0 && res() == 0 && fmt == 1);
+    // new formatted card: -1 first, 0 after; outputs land at completion; sceMcSync(1) polls the latency
+    CHECK(sceMcGetInfo(0, 0, &t, &f, &fmt) == 0 && fmt == 0 && res() == -1 && fmt == 1 && f == 7000);
+    { int c = 0, r = 1, polls = 1; CHECK(sceMcGetInfo(0, 0, &t, &f, &fmt) == 0);
+      while (sceMcSync(1, &c, &r) == 0) ++polls; CHECK(polls == 4 && r == 0 && c == 1); }
     char dir[] = "BASCUS-97168RR";
     sceMcMkdir(0, 0, dir); int r = res(); CHECK(r == 0 || r == -4);
     sceMcChdir(0, 0, dir, 0); CHECK(res() == 0);
