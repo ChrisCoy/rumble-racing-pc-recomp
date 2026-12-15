@@ -23,8 +23,9 @@ static char g_cwd[256] = "/";
 static int g_wait = 0;                  /* sceMcSync(1) polls still answering "running" */
 static long long g_due = -1;            /* deterministic clock: frame at which the pending GetInfo completes */
 static int *g_out[3]; static int g_outv[3]; /* GetInfo outputs, written at completion */
-static int g_other = 0;                 /* a non-GetInfo command ran since the last formatted GetInfo */
-static int done(int cmd, int res) { if (cmd != 1) g_other = 1; g_wait = 0; g_due = -1; g_out[0] = g_out[1] = g_out[2] = 0; g_last_cmd = cmd; g_last_res = res; g_pending = 1; if (getenv("RR_MC_TRACE")) fprintf(stderr, "[mc] cmd=%d res=%d\n", cmd, res); return 0; }
+extern long long rr_clock_det_frame(void);
+static int g_other = 0;                 /* a card-I/O command (not GetInfo/Close) ran since the last formatted GetInfo */
+static int done(int cmd, int res) { if (cmd != 1 && cmd != 3) g_other = 1; g_wait = 0; g_due = -1; g_out[0] = g_out[1] = g_out[2] = 0; g_last_cmd = cmd; g_last_res = res; g_pending = 1; if (getenv("RR_MC_TRACE")) fprintf(stderr, "[mc] f%lld cmd=%d res=%d\n", rr_clock_det_frame(), cmd, res); return 0; }
 static void host_path(int port, int slot, const char *name, char *out, size_t n) {
     const char *base = getenv("RR_MC_DIR");
     char rel[512];
@@ -60,8 +61,8 @@ int sceMcInit(void) { return 0; }
  * Latency in vsyncs (PCSX2 boot watch: issue 1 -> 12, 12 -> 14, then 4 / 1; memcard_poll ran twice in frame 16
  * and the call still ended at 18, so it is IOP time, not polls): formatted first 11 then 4, unformatted first 2
  * then 1, 6 for a formatted card's first GetInfo after another command (PCSX2: the port-0 GetInfo after the
- * boot GetDir); other commands complete at the next poll; sceMcSync(0) never waits. Host-timed runs count polls. */
-extern long long rr_clock_det_frame(void);
+ * boot GetDir and after Open+Read; not after a Close: memdiff #65, the boot rescan GetInfo after the save-header
+ * Close takes 4 on PCSX2); other commands complete at the next poll; sceMcSync(0) never waits. Host-timed runs count polls. */
 static struct { int loaded, formatted, free_kb, seen; } g_card[2];
 static void card_load(int port) {
     if (g_card[port].loaded) return;
