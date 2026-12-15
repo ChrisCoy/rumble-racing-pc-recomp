@@ -16,3 +16,7 @@
 - Car x 1 ulp at frame 4 (carspawn2): PCSX2 masks the smaller add operand's low expdiff-1 bits (iFPU.cpp
   FPU_ADD_SUB, also ACC/madd forms); ps2tr `pcsx2_addsub_mask`, native `tools/ee_fpu_cc.py` IR rewrite of listed
   files/lines (`tools/ee_fpu_mask.txt`, `ee_fpu_mask_gen.py`); carspawn2 c006 0 game words, sandbox_drive d000 objects 189->174, d300 exact 123.0k->118.0k (2026-12-10 #7).
+- fnoracle "retail far off" on car_update_drivetrain/car_engine_update (rpm reset to 1000): SLUS_201.74 has one
+  exec section 0x100000-0x1EEF80 that holds .rodata/.data too, so make_machine overwrote the captured runtime
+  .data with ELF initial values and compare skipped .data writes. fnoracle now restores captured pages above
+  text_end and compares them (`fnoracle.text_end`, `ol.compare(skip=)`); both functions agree at --tol 0 (2026-12-12 #10).

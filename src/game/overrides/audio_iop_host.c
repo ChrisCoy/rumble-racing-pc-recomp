@@ -47,7 +47,23 @@ static uint32_t g_iop_reply_seq = 1;
 static int32_t  g_reply_music_prev = -1;
 static uint32_t g_reply_music_subs;
 int32_t audio_iop_music_ring_count(void);
-static const uint8_t kIopReplyStatus[12] = { 0x00, 0x01, 0x01, 0x4B, 0x3B, 0x38, 0x2A, 0x40, 0x4B, 0x4B, 0x40, 0x40 };
+/* AUDIO.IRX state bytes answered in every reply (data[4..15], memdiff #64; all PS2 dumps of boot/menu/race/sandbox):
+ * the IOP keeps the 16-byte state block of the last command buffer it parsed (buf+4, audio_submit_cmd_buffer's copy
+ * of $gp+0x1FD0) and echoes bytes 0..11, except the ones the EE reads back: 4 = IOP-owned (0x3B; byte 3 is 0x4B in
+ * every dump), 6 = byte 5 * 3/4 (0x38 -> 0x2A, 0x0F -> 0x0B, 0x1B -> 0x14, 0x31 -> 0x24), 9 = byte 8, 11 = byte 10.
+ * Boot (f0001): the first buffer carries 0 in 4/6/9/11 and vehicle count byte 2 = 0, the reply 00 01 00 4B 3B 38 2A
+ * 40 4B 4B 40 40. Not modeled: byte 7 reads 0x4B instead of the sent 0x40 around screen transitions (never read back). */
+static uint8_t g_iop_status[12] = { 0x00, 0x01, 0x00, 0x4B, 0x3B, 0x38, 0x2A, 0x40, 0x4B, 0x4B, 0x40, 0x40 };
+
+static void rr_audio_iop_take_state(const volatile uint8_t *blk) {
+    for (int i = 0; i < 12; ++i) {
+        if (i == 4 || i == 6 || i == 9 || i == 11) continue;
+        g_iop_status[i] = blk[i];
+    }
+    g_iop_status[6] = (uint8_t)((blk[5] * 3u) >> 2);
+    g_iop_status[9] = blk[8];
+    g_iop_status[11] = blk[10];
+}
 
 /* entry count + opcode-6 entries for the music chunks the host ring consumed since the last count */
 static void rr_audio_iop_reply_music(volatile uint8_t *d) {
@@ -71,7 +87,7 @@ static void rr_audio_iop_reply(void) {
     if (buf != 0) {
         volatile uint8_t *d = (volatile uint8_t *)(uintptr_t)buf;
         rr_audio_iop_reply_music(d);
-        for (int i = 0; i < 12; ++i) d[4 + i] = kIopReplyStatus[i];
+        for (int i = 0; i < 12; ++i) d[4 + i] = g_iop_status[i];
     }
     if (AUDIO_REPLY_STATE != 0) return; /* audio_iop_sif_handler drops it */
     volatile uint32_t *p = (volatile uint32_t *)AUDIO_REPLY_PKT;
@@ -1429,6 +1445,7 @@ int32_t audio_iop_submit(uint8_t kind, uint32_t node_addr, uint32_t aligned_size
     }
     if (kind == 5) {
         rr_audio_parse_cmd_buffer((const uint8_t *)(uintptr_t)node_addr, aligned_size);
+        rr_audio_iop_take_state((const volatile uint8_t *)(uintptr_t)(node_addr + 4u));
         /* the IOP answer arrives at once: audio_iop_sif_handler sets DONE (and READY); IN_FLIGHT stays 1 as
          * audio_submit_cmd_buffer left it until the next audio_poll_iop_reply, like on the PS2 at a frame end */
         AUDIO_IOP_READY = 1;
