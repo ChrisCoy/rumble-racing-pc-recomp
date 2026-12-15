@@ -930,7 +930,10 @@ int main() {
         }
     }
     input.init();
-    g_input = &input;
+    // RR_DETERMINISTIC=1 (memdiff / fnoracle runs): no live host input. A connected controller or held key otherwise
+    // leaks into scePadRead / the FMV skip and changes the run (memdiff #62: random held buttons kept boot on the
+    // memcard screen); scripted presses (scenario, RR_INPUT_SCRIPT, RR_CTL_PORT) still apply.
+    if (!det_audio) g_input = &input;
     g_profile = (std::getenv("RR_PROFILE") != nullptr);
     parse_input_script(std::getenv("RR_INPUT_SCRIPT"));
     rr_pad_set_poll_cb(pad_poll_host);

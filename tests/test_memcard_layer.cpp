@@ -15,7 +15,7 @@ unsigned memcard_read(unsigned, unsigned, unsigned, unsigned *);
 unsigned memcard_close(unsigned);
 }
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d %s st=%d\n", __FILE__, __LINE__, #x, memcard_get_status()); return 1; } } while (0)
-static unsigned fd = 0;
+static unsigned fd = ~0u; /* mcman fds are 0-based */
 static void spin() { for (int i = 0; i < 2000 && (memcard_poll(), memcard_get_status() == 1 || memcard_get_status() == 2); ++i) {} }
 int main() {
     _putenv("RR_MC_DIR=build-32/mc_layer_dir");
@@ -29,14 +29,14 @@ int main() {
     static char path[] = "BASCUS-97168RRT/save.bin";
     memcard_open(0, 0, (unsigned)(uintptr_t)path, 0x203 | 0x400, (unsigned)(uintptr_t)&fd); spin();
     std::printf("after open status=%d fd=%u\n", memcard_get_status(), fd);
-    CHECK(memcard_get_status() == 4 && fd != 0);
+    CHECK(memcard_get_status() == 4 && fd != ~0u);
     alignas(64) static unsigned char w[128]; alignas(64) static unsigned char rd[128]; unsigned wr = 0, rr = 0;
     for (int i = 0; i < 128; ++i) w[i] = (unsigned char)(i * 5 + 1);
     memcard_write(fd, (int)(uintptr_t)w, 128, &wr, 0); spin();
     std::printf("after write status=%d wr=%u\n", memcard_get_status(), wr);
     CHECK(memcard_get_status() == 4);
     memcard_close(fd); spin(); CHECK(memcard_get_status() == 4);
-    fd = 0; memcard_open(0, 0, (unsigned)(uintptr_t)path, 1, (unsigned)(uintptr_t)&fd); spin(); CHECK(fd != 0);
+    fd = ~0u; memcard_open(0, 0, (unsigned)(uintptr_t)path, 1, (unsigned)(uintptr_t)&fd); spin(); CHECK(fd != ~0u);
     memcard_read(fd, (int)(uintptr_t)rd, 128, &rr); spin();
     CHECK(memcard_get_status() == 4 && !memcmp(w, rd, 128));
     memcard_close(fd); spin();

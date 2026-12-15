@@ -25,10 +25,10 @@ int main() {
     sceMcChdir(0, 0, dir, 0); CHECK(res() == 0);
     char fn[] = "save.bin"; unsigned char w[64], rd[64] = {0};
     for (int i = 0; i < 64; ++i) w[i] = (unsigned char)(i * 7);
-    int fd = (sceMcOpen(0, 0, fn, 0x203 | 0x400), res()); CHECK(fd > 0);
+    int fd = (sceMcOpen(0, 0, fn, 0x203 | 0x400), res()); CHECK(fd >= 0);
     sceMcWrite(fd, (unsigned)(uintptr_t)w, 64); CHECK(res() == 64);
     sceMcClose(fd); CHECK(res() == 0);
-    fd = (sceMcOpen(0, 0, fn, 1), res()); CHECK(fd > 0);
+    fd = (sceMcOpen(0, 0, fn, 1), res()); CHECK(fd >= 0);
     sceMcRead(fd, (unsigned)(uintptr_t)rd, 64); CHECK(res() == 64 && !memcmp(w, rd, 64));
     sceMcClose(fd);
     sceMcDelete(0, 0, fn); CHECK(res() == 0);

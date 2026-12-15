@@ -75,17 +75,18 @@ int sceMcOpen(int port, int slot, void *name, unsigned mode) {
     FILE *f = fopen(p, m);
     if (!f && (mode & 0x200)) f = fopen(p, "w+b");
     if (!f) return done(2, -4);
-    for (int i = 0; i < MC_MAXFD; ++i) if (!g_fd[i]) { g_fd[i] = f; return done(2, i + 1); }
+    /* mcman descriptors are 0-based: the first open file is fd 0 (PCSX2, memdiff #62: save fd D_0022B1D0) */
+    for (int i = 0; i < MC_MAXFD; ++i) if (!g_fd[i]) { g_fd[i] = f; return done(2, i); }
     fclose(f);
     return done(2, -5);
 }
 
-static FILE *fdget(unsigned fd) { return (fd >= 1 && fd <= MC_MAXFD) ? g_fd[fd - 1] : 0; }
+static FILE *fdget(unsigned fd) { return fd < MC_MAXFD ? g_fd[fd] : 0; }
 
 int sceMcClose(unsigned fd) {
     FILE *f = fdget(fd);
     if (!f) return done(3, -3);
-    fclose(f); g_fd[fd - 1] = 0;
+    fclose(f); g_fd[fd] = 0;
     return done(3, 0);
 }
 int sceMcSeek(unsigned fd, unsigned off, unsigned org) {
@@ -147,7 +148,45 @@ int sceMcRename(int port, int slot, void *from, void *to) {
 }
 int sceMcGetEntSpace(int port, int slot, void *name) { (void)port; (void)slot; (void)name; return done(16, 500); }
 
-/* sceMcTblGetDir: 64 bytes {create[8], modify[8], u32 size, u16 attr, u16, u32, u8 pda[2], char name[32]} */
+/* sceMcTblGetDir: 64 bytes {create[8], modify[8], u32 size, u16 attr, u16, u32, u8 pda[2], char name[32]}.
+ * A directory may carry a `.mcdir` manifest (tools/parity/mcd_extract.py): its entries in card order with the MCFS
+ * mode and create/modify sceMcStDateTime, so the listing matches mcman on the real card (memdiff #62: order, dates,
+ * attrs). Entries not in the manifest follow in host order with a fixed date; `.mcdir` itself is never listed. */
+#define MC_MAN_MAX 64
+typedef struct { char name[32]; uint16_t mode; uint8_t cre[8], mod[8]; } McManEnt;
+
+static int hexbytes(const char *h, uint8_t *o, int n) {
+    for (int i = 0; i < n; ++i) { unsigned v; if (sscanf(h + 2 * i, "%2x", &v) != 1) return 0; o[i] = (uint8_t)v; }
+    return 1;
+}
+
+static int load_manifest(const char *dirp, McManEnt *m) {
+    char p[800], line[256];
+    snprintf(p, sizeof p, "%s/.mcdir", dirp);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    int n = 0;
+    while (n < MC_MAN_MAX && fgets(line, sizeof line, f)) {
+        char nm[64], cre[32], mod[32]; unsigned mode;
+        if (sscanf(line, "%63[^\t]\t%x\t%31s\t%31s", nm, &mode, cre, mod) != 4) continue;
+        snprintf(m[n].name, sizeof m[n].name, "%s", nm);
+        m[n].mode = (uint16_t)mode;
+        if (hexbytes(cre, m[n].cre, 8) && hexbytes(mod, m[n].mod, 8)) ++n;
+    }
+    fclose(f);
+    return n;
+}
+
+static void put_ent(uint8_t *o, const char *name, int isdir, uint32_t size, const McManEnt *me) {
+    memset(o, 0, 64);
+    if (me) { memcpy(o, me->cre, 8); memcpy(o + 8, me->mod, 8); }
+    else { o[3] = 12; o[4] = 1; o[5] = 1; o[6] = 0x26; o[7] = 0xD8; memcpy(o + 8, o, 8); } /* 2000-01-01 */
+    uint32_t sz = isdir ? 0 : size;
+    uint16_t at = me ? me->mode : (isdir ? 0x8427 : 0x8497);
+    memcpy(o + 16, &sz, 4); memcpy(o + 20, &at, 2);
+    snprintf((char *)o + 32, 32, "%s", name);
+}
+
 int sceMcGetDir(int port, int slot, void *name, unsigned mode, unsigned maxent, unsigned table) {
     (void)mode;
     char dirp[512], pat[256];
@@ -157,24 +196,32 @@ int sceMcGetDir(int port, int slot, void *name, unsigned mode, unsigned maxent, 
     if (sl) { char d[256]; snprintf(d, sizeof d, "%.*s", (int)(sl - n) ? (int)(sl - n) : 1, n); host_path(port, slot, d, dirp, sizeof dirp); }
     else host_path(port, slot, ".", dirp, sizeof dirp);
     ensure_root(port, slot);
+    static McManEnt man[MC_MAN_MAX];
+    int nman = load_manifest(dirp, man);
+    uint8_t *t = (uint8_t *)(uintptr_t)table;
+    int cnt = 0;
+    for (int i = 0; i < nman && cnt < (int)maxent; ++i) {
+        if (!match(pat, man[i].name)) continue;
+        int isdots = !strcmp(man[i].name, ".") || !strcmp(man[i].name, "..");
+        char fp[800]; snprintf(fp, sizeof fp, "%s/%s", dirp, man[i].name);
+        int kind = isdots ? 1 : path_kind(fp);
+        if (kind < 0) continue; /* deleted since extraction */
+        uint32_t sz = 0;
+        if (kind == 0) { FILE *f = fopen(fp, "rb"); if (f) { fseek(f, 0, SEEK_END); sz = (uint32_t)ftell(f); fclose(f); } }
+        put_ent(t + cnt * 64, man[i].name, kind == 1, sz, &man[i]);
+        ++cnt;
+    }
     char pat_path[800]; snprintf(pat_path, sizeof pat_path, "%s/*", dirp);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pat_path, &fd);
-    if (h == INVALID_HANDLE_VALUE) return done(9, -4);
-    uint8_t *t = (uint8_t *)(uintptr_t)table;
-    int cnt = 0;
+    if (h == INVALID_HANDLE_VALUE) return done(9, cnt ? cnt : -4);
     do {
         if (cnt >= (int)maxent) break;
-        if (!match(pat, fd.cFileName)) continue;
-        int isdir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        uint8_t *o = t + cnt * 64;
-        memset(o, 0, 64);
-        o[1] = 0; o[2] = 0; o[3] = 12; o[4] = 1; o[5] = 1; o[6] = 0x26; o[7] = 0xD8; /* 2000-01-01 */
-        memcpy(o + 8, o, 8);
-        uint32_t sz = isdir ? 0 : (uint32_t)fd.nFileSizeLow;
-        uint16_t at = isdir ? 0x8427 : 0x8497;
-        memcpy(o + 16, &sz, 4); memcpy(o + 20, &at, 2);
-        snprintf((char *)o + 32, 32, "%s", fd.cFileName);
+        if (!strcmp(fd.cFileName, ".mcdir") || !match(pat, fd.cFileName)) continue;
+        int listed = 0;
+        for (int i = 0; i < nman && !listed; ++i) listed = !strcmp(man[i].name, fd.cFileName);
+        if (listed) continue;
+        put_ent(t + cnt * 64, fd.cFileName, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0, (uint32_t)fd.nFileSizeLow, 0);
         ++cnt;
     } while (FindNextFileA(h, &fd));
     FindClose(h);
