@@ -292,3 +292,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-16 #74 memdiff: menu_extras demo-load PRNG aligned via new `#! rand-seeds` header (wrap math_rand_sys_init, seed F1DBF918 from LCG inversion); demo_loading 36913 -> 13941 exact
 2026-12-16 #75 memdiff: menu_extras demo_loading D_001EF770/D_001EFA08 = music-stream start phase (#36 family, native 1 chunk ahead); settled, no code change; next: D_00243840 0x2451D0 words.
 2026-12-16 #76 memdiff: menu_extras demo_loading D_00243840 0x2451D0 = sun z-readback slots 0/1 (#40 family); settled, no code change; next: blk@00D9BC80 stride 0x12C0 +0x10 0x01F89610.
+2026-12-16 #77 memdiff: menu_extras demo_loading blk@00D9BC80 stride-0x12C0 words = fx_obj_create_particles copying res_load_actc_emitter's unwritten stack desc+0x90 (stale stack, #53 family); settled, no code change; next: blk@00AE9370+0x50 '1234'.
