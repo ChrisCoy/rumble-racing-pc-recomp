@@ -10,8 +10,10 @@ run-to-run noise of each side, and diff every dump pair word for word (tools/mem
   python tools/memdiff/run.py SCN --compare-only
 
 Scenario header `#! mod sandbox` boots the Debug Sandbox Arena on both sides (PS2: ps2-decomp/work/SLUS_201.74.modded,
-native: RR_MOD=sandbox); `#! memcard DIR` as in tools/parity; `#! field-phase 1` flips the native deterministic
-interlace field phase (RR_DET_FIELD_PHASE; PS2 phase depends on CD timing during loads). Output: local/memdiff/runs/<scn>/
+native: RR_MOD=sandbox); `#! mod ai_driver` (alone or with sandbox) lets the game's CPU driver drive the human car (PS2:
+campaign.py RAM stub installed at the boot stop, native: RR_MOD=ai_driver); `#! memcard DIR` as in tools/parity; `#! field-phase 1` flips the native deterministic
+interlace field phase (RR_DET_FIELD_PHASE; PS2 phase depends on CD timing during loads); `#! max-frames N` /
+`#! timeout S` raise the PS2 frame budget / native time limit for long scenarios. Output: local/memdiff/runs/<scn>/
 {ps2,native}/dumps/*.bin, noise/*.npy, memdiff.md / memdiff.json. Exit 0 = no game-side exact mismatch.
 Only one PCSX2-driving tool at a time.
 """
@@ -52,6 +54,8 @@ def native(scn: Path, out: Path, h: dict, timeout: float) -> int:
         env["RR_MOD"] = ",".join(h["mod"])
     if "field-phase" in h:   # interlace field phase seeded by PCSX2's CD timing during loads (MEMDIFF.md #23)
         env["RR_DET_FIELD_PHASE"] = (h["field-phase"] or ["1"])[0]
+    if "rand-seeds" in h:    # PCSX2's Count seeds of math_rand_sys_init, in call order (MEMDIFF.md #74)
+        env["RR_DET_RAND_SEEDS"] = (h["rand-seeds"] or [""])[0]
     if "music-lag" in h:     # boot music stream start phase in vsyncs (PCSX2 IOP boot + SPU2 start, MEMDIFF.md #36)
         env["RR_DET_MUSIC_LAG"] = (h["music-lag"] or ["0"])[0]
     memcard = h.get("memcard", [None])[0]
@@ -66,8 +70,11 @@ def ps2(scn: Path, out: Path, h: dict, max_frames: int) -> int:
     out.mkdir(parents=True)
     cmd = [PY, str(REPO / "tools" / "parity" / "ps2_run.py"), str(scn), "--out", str(out), "--lag", "1",
            "--max-frames", str(max_frames)]
-    if "mod" in h:
+    mods = h.get("mod", [])
+    if any(m in ("sandbox", "debug_sandbox") for m in mods):
         cmd += ["--elf", str(MODDED_ELF)]
+    if any(m in ("ai_driver", "ai") for m in mods):
+        cmd += ["--ai-driver"]
     with open(out / "ps2.log", "w") as log:
         rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO)).returncode
     print(f"[ps2] rc={rc} -> {out}", flush=True)
@@ -96,6 +103,12 @@ def main() -> int:
     a, rest = ap.parse_known_args()
     scn = Path(a.scenario).resolve()
     h = headers(scn)
+    # long scenarios (whole races) carry their own limits: `#! max-frames N` (PS2 frame budget), `#! timeout S`
+    # (native seconds); the larger of header and command line wins
+    if h.get("max-frames"):
+        a.max_frames = max(a.max_frames, int(h["max-frames"][0]))
+    if h.get("timeout"):
+        a.timeout = max(a.timeout, float(h["timeout"][0]))
     run = Path(a.out) if a.out else REPO / "local" / "memdiff" / "runs" / scn.stem
     run.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha1(scn.read_bytes()).hexdigest()[:12]

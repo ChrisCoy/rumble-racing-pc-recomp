@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 
 volatile unsigned rr_mod_flags = 0;
@@ -49,4 +50,19 @@ void rr_mods_init_from_env(void) {
         fprintf(stderr, "[mod] enabled:%s%s\n", (f & RR_MOD_SANDBOX) ? " sandbox" : "",
                 (f & RR_MOD_AI_DRIVER) ? " ai_driver" : "");
     }
+}
+
+/* RR_DET_RAND_SEEDS=hex[,hex...] (memdiff `#! rand-seeds`): the k-th math_rand_sys_init call (game_mode_init's
+ * `mfc0 Count` seed, boot then each race load) takes the k-th PCSX2 value instead of the native Count ('-' = keep).
+ * The race-load seed is drawn and consumed (grid, AI, script rand) inside one frame, so a frame-boundary poke
+ * cannot align it (MEMDIFF.md #73/#74). Linked with --wrap=math_rand_sys_init (rr_game only, hence here). */
+extern void __real_math_rand_sys_init(uint32_t seed);
+void __wrap_math_rand_sys_init(uint32_t seed) {
+    static int k;
+    const char *e = getenv("RR_DET_RAND_SEEDS");
+    int i = 0;
+    while (e && *e && i < k) { if (*e++ == ',') i++; }
+    if (e && *e && *e != ',' && *e != '-') seed = (uint32_t)strtoul(e, NULL, 16);
+    k++;
+    __real_math_rand_sys_init(seed);
 }

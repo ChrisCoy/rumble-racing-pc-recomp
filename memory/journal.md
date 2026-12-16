@@ -289,3 +289,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-16 #70 memdiff: item menu_options settled (already fixed by #64/#65; rest = intro-movie family); no code change
 - 2026-12-16 memdiff #71: menu_extras hall_of_champs 0x1F0B30 = render_build_draw_constants stale out_consts+0x10 (part=0), showcase D_001F36D8 = IOP reply in flight; both settled, no code change; next: attract-demo PRNG seed at demo_loading.
 2026-12-16 #73 memdiff: menu_extras demo_loading PRNG seed D_001E9768 = mfc0 Count seed in game_mode_init (cycle timing); settled, no code change; next: PRNG pokes in a menu_extras scratch scenario.
+2026-12-16 #74 memdiff: menu_extras demo-load PRNG aligned via new `#! rand-seeds` header (wrap math_rand_sys_init, seed F1DBF918 from LCG inversion); demo_loading 36913 -> 13941 exact

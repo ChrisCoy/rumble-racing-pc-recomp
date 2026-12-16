@@ -362,7 +362,8 @@ if(RR_BUILD_TESTS)
             frontend_run_screen frontend_screen_main_menu race_sim_update_frame race_render_frame
             race_spawn_starting_grid scene_vis_draw_sectors actor_pickup_on_collect   # debug_sandbox (HOOK 0..6)
             actor_create_id scene_update_actor_sounds                          # debug_sandbox HOOK 7-8 (Zone F)
-            ai_update_car_throttle_steer car_actor_init car_powerup_reset_all)         # ai_driver
+            ai_update_car_throttle_steer car_actor_init car_powerup_reset_all          # ai_driver
+            math_rand_sys_init)  # memdiff `#! rand-seeds` (rr_mods.c)
         # The PS2 side runs the mods as EE FPU code: same float flags + EE FPU launcher as the legacy C (memdiff #42,
         # sandbox clipper x/w truncated to 1679 vs 1680); the launcher leaves src/mods/rr_mods.c and C++ unchanged
         set_source_files_properties(${RR_MOD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv;-ffp-contract=off;-Wno-int-conversion;-Wno-pointer-to-int-cast;-Wno-int-to-pointer-cast"
