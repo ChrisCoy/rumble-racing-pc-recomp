@@ -288,3 +288,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-16 #69 memdiff: scoped item 1 (intro movies): retail mpeg_* needs only 7 sceMpeg* calls hosted on libmpeg2; no code change, needs a supervised multi-step session
 2026-12-16 #70 memdiff: item menu_options settled (already fixed by #64/#65; rest = intro-movie family); no code change
 - 2026-12-16 memdiff #71: menu_extras hall_of_champs 0x1F0B30 = render_build_draw_constants stale out_consts+0x10 (part=0), showcase D_001F36D8 = IOP reply in flight; both settled, no code change; next: attract-demo PRNG seed at demo_loading.
+2026-12-16 #73 memdiff: menu_extras demo_loading PRNG seed D_001E9768 = mfc0 Count seed in game_mode_init (cycle timing); settled, no code change; next: PRNG pokes in a menu_extras scratch scenario.
