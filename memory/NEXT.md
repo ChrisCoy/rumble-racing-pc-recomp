@@ -1,6 +1,6 @@
 # NEXT (keep < ~80 lines: overwrite State / Last Step each iter; history in memory/journal.md and memory/archive/)
 
-**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-13-iter045.md` (older: `-2026-12-12-iter022`, `-2026-12-09-iter001`, `-iter015`, `-2026-12-08-iter002`, `-2026-12-06-n1-n3-history`).
+**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-16-iter083.md` (older: `-2026-12-13-iter045`, `-2026-12-12-iter022`, `-2026-12-09-*`, `-2026-12-08-iter002`, `-2026-12-06-n1-n3-history`).
 **Mode:** UNATTENDED via `tools/agent_loop/run.py` / `run_gemini.py`: one "Next" item per iteration, re-run `rr_game.exe`, update State / Last Step + Next. Memdiff queue: `memory/MEMDIFF.md`; parity queue: `memory/PARITY.md`.
 
 ## Direction (2026-12-05)
@@ -14,8 +14,8 @@ Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in
   - **2P SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Fault addrs: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (`llvm-nm` on PATH).
 
-## Last Step (2026-12-10..13)
-- Memdiff #10–#44 (`memory/MEMDIFF.md`, journal): newlib libm, `-frounding-math`, HAL side effects, deterministic audio, add masking (incl. native mods), stale-stack/DMA-chain/sun-flare settled, first-race-dt anim-prop poke. Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait.
+## Last Step (2026-12-10..16)
+- Memdiff #10–#82 (`memory/MEMDIFF.md`, journal): newlib libm (logf #80), `-frounding-math`, HAL side effects, deterministic audio/memcard/pad, EE add/sub masking (#81 minimap, #82 grid spawn), stale-stack/heap settled; movies stay host FFmpeg (#72). Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait; menu_extras ulp drift from demo car spawn frame 3963 (#79).
 - Earlier (12-08/09): mods (`RR_MOD=sandbox,ai_driver`, `RR_CTL_PORT`), A/B `run_ab.py` (full1 46/6/3/1), power-up/shadow/PRNG/GS fixes.
 
 ## Next
