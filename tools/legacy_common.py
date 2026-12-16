@@ -1026,8 +1026,10 @@ _FREE = re.compile(r"\b(?:libc_free|free)\s*\(")
 # ulp from the EE results, which moves the car physics (memdiff #11). ee_ prefix: no clash with the host C runtime.
 _EE_LIBM = re.compile(
     r"\b(sinf|cosf|tanf|atanf|floorf|scalbnf|__kernel_sinf|__kernel_cosf|__kernel_tanf|__ieee754_rem_pio2f|"
-    r"__kernel_rem_pio2f)(?=\s*\()"
+    r"__kernel_rem_pio2f|__ieee754_logf)(?=\s*\()"
 )
+
+_LOGF = re.compile(r"(?<![\w.])logf\s*\(")
 
 
 _VF8_READ = re.compile(r"    u64 hi;\n    union \{ u32 u; f32 f; \} w;\n    __asm__ volatile\(\"qmfc2.*?return w\.f;", re.S)
@@ -1456,6 +1458,9 @@ def prep(text, mode32=False):
         )
         text = _MALLOC.sub("rr_arena_malloc(", text)
         text = _FREE.sub("rr_arena_free(", text)
+        # logf (only math_init_log2_table, args in [1,2)): the newlib wrapper only adds errno/matherr for x<=0/NaN,
+        # so route it to the bit-exact newlib core instead of the host libm (memdiff #80)
+        text = _LOGF.sub("__ieee754_logf(", text)
         text = _EE_LIBM.sub(lambda m: "ee_" + m.group(1), text)
         text = _GLOBAL_REG.sub(
             lambda m: "static %s %s = (%s)0x001F16F0;" % (m.group(1), m.group(2), m.group(1))

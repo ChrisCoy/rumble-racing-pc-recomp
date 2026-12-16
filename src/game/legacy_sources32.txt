@@ -1526,5 +1526,6 @@ sdk/libm/__kernel_cosf.c
 sdk/libm/__kernel_tanf.c
 sdk/libm/__ieee754_rem_pio2f.c
 sdk/libm/__kernel_rem_pio2f.c
+sdk/libm/__ieee754_logf.c
 sdk/libm/scalbnf.c
 sdk/libm/libm_copysignf.c

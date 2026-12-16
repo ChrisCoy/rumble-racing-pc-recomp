@@ -22,6 +22,8 @@ camera_depth_of_point:22
 # debug sandbox mod (src/mods/debug_sandbox/debug_mod.c + sandbox_map.h): PS2 = ee-gcc -msingle-float, no COP2 (#42)
 debug_mod
 # --- auto (ee_fpu_mask_gen.py) ---
+# newlib __ieee754_logf (math_init_log2_table LUT, was host libm; #80)
+__ieee754_logf
 # whole file: FPU add-class ops and no COP2 macro ops in the original (210 files)
 __ieee754_rem_pio2f
 __kernel_cosf
