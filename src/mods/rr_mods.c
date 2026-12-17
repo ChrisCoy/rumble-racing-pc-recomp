@@ -63,6 +63,7 @@ void __wrap_math_rand_sys_init(uint32_t seed) {
     int i = 0;
     while (e && *e && i < k) { if (*e++ == ',') i++; }
     if (e && *e && *e != ',' && *e != '-') seed = (uint32_t)strtoul(e, NULL, 16);
+    if (getenv("RR_DET_RAND_SEEDS")) fprintf(stderr, "[mod] rand seed #%d = %08X\n", k, (unsigned)seed);
     k++;
     __real_math_rand_sys_init(seed);
 }
