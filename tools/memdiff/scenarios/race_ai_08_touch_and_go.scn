@@ -253,6 +253,9 @@ poke u32 gp+-0x14a8 0x3e1e0823
 poke u32 gp+-0x1508 0x1406c473
 poke u32 gp+-0x14a4 0x5c5581d4
 poke u32 gp+-0x1504 0x19f28ede
+# car-physics clock (car_update_physics_tick += dt, engine wobble phase in car_mesh_update_base):
+# the car-select showroom starts ticking at CD-load-dependent frames (MEMDIFF #102) -> same start
+poke u32 gp+-0x700 0
 press cross
 until u32 SCREEN_PTR == 0 timeout 1200
 until u8 STATE == 4 timeout 2400

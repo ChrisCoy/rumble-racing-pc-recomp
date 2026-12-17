@@ -153,6 +153,9 @@ def race_ai(idx: int, probe: bool = False) -> str:
     if not probe:
         L.append("dump track_preview")
     L += ["# early PRNG poke (track preview) so the AI roster picked at race load matches", *PRNG,
+          "# car-physics clock (car_update_physics_tick += dt, engine wobble phase in car_mesh_update_base):",
+          "# the car-select showroom starts ticking at CD-load-dependent frames (MEMDIFF #102) -> same start",
+          "poke u32 gp+-0x700 0",
           "press cross", "until u32 SCREEN_PTR == 0 timeout 1200", "until u8 STATE == 4 timeout 2400",
           "mark race_start", "wait 3", *PRNG, "wait 1"]
     if probe:
