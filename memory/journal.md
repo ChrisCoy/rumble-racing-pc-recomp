@@ -314,3 +314,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #98 memdiff: menu_extras demo_loading fully classified; race drift seed = scene_vis_cull_sectors f3986 1 ulp, fnoracle agrees (fn + caller), cam pos/dump equal -> transient cam input; no code change.
 2026-12-17 #99 memdiff: menu_extras race drift: PS2 calldump vs native capture of scene_vis_cull_sectors f3991 -> camera/world inputs identical; scratch arena misaligned; no code change.
 2026-12-17 #100 memdiff: race_ai_08 RACE_FRAMES[8]=23600 -> native reaches race_over (25109 vs PS2 26643); fresh ref, first diffs track_preview (D_001EF388/EF780 family); no port change.
+2026-12-17 #101 memdiff: race_ai_08 weather-particle positions = race-load Count seed; PS2 seed from replay header [D_001F4D30]+4 -> `#! rand-seeds -,65AE5D58`; r0000 objs 122->99, r001s 152->97; race drift remains.
