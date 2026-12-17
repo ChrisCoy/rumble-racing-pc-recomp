@@ -309,3 +309,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #93 memdiff: menu_extras collider +0x68/6C = stale stack desc copy (phys_collider_base_init memcpy), accepted; E82740+0x30 write after f3963 not caught by watch; no code change.
 2026-12-17 #94 memdiff: menu_extras arena ptr diffs persist through r005s (not phase); 0x1BF850 = sq row3 of mesh transform; PS2 mx93 keeps pre-load value BD930000 despite logged 0 write -> recorder/DMA question; no code change.
 2026-12-17 #95 memdiff: menu_extras E82770 = shadow mesh row3 from car_create stale stack sp+0x660 (never written; PS2 BD930000.. constant, native 0); not a recorder bug; no code change.
+2026-12-17 #96 memdiff: menu_extras E82770 family settled as history-dependent stale stack (canonical PS2 = actor ptrs, mx93 = floats); dump .bin base 0x100000; no code change.
