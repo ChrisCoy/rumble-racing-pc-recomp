@@ -317,3 +317,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #101 memdiff: race_ai_08 weather-particle positions = race-load Count seed; PS2 seed from replay header [D_001F4D30]+4 -> `#! rand-seeds -,65AE5D58`; r0000 objs 122->99, r001s 152->97; race drift remains.
 2026-12-17 #102 memdiff: race_ai_08 car+0x144 wobble = car-physics clock gp-0x700 4 showroom ticks ahead (CDVD timing #68); race_ai scenarios poke it to 0 at track preview.
 2026-12-17 #104 memdiff: race_ai_08 r0000 D_001ECF90 HUD pulse + *D_001F3AEC 161/240 = Count-derived ms clock D_001F22C0 one tick ahead on PS2 (timing family); no port change.
+2026-12-17 #105 memdiff: race_ai_08 r0000 leftover bss (D_001EF76C/880, D_001EFCC0, D_001F36D4 music flag) = CDVD stream/music-start timing (#68); no port change.
