@@ -34,7 +34,7 @@ RACE_DUMPS = 16         # max in-race dumps
 # RR_DETERMINISTIC run of the probe variant (`--probe`), per track
 RACE_FRAMES: dict[int, int] = {
     0: 19866, 1: 18270, 2: 25219, 3: 26188, 4: 23071, 5: 13183, 6: 16851, 7: 14945,
-    8: 20000,   # not measured: native FAULT 4 frames after the start (ai_driver respawn in the swap window, MEMDIFF.md)
+    8: 23600,   # PS2 race_over at total frame 26642 (native probe FAULTed pre-#58; budget = this + 10000)
     9: 16851, 10: 23977, 11: 17305, 12: 20608, 13: 20629, 14: 3939,
 }
 PW_GRID = "abcdefghijklmnopqrstuvwxyz0123456789"   # 9 x 4 letter grid; row 4 = Space(0-2) Back(3-5) End(6-8)
