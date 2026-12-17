@@ -320,3 +320,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #105 memdiff: race_ai_08 r0000 leftover bss (D_001EF76C/880, D_001EFCC0, D_001F36D4 music flag) = CDVD stream/music-start timing (#68); no port change.
 2026-12-17 #106 memdiff: race_ai_08 r0000 blk@00DDD200 emitter family = stale stack desc+0x90..0x10F copied by fx_obj_create_particles (history-dependent); no port change.
 2026-12-17 #107 memdiff: race_ai_08 r0000 blk@0105DA00/0105E780 +0x44/+0x68 = phys_obj_create box-desc stale stack (retail never writes them); no port change.
+2026-12-17 #108 memdiff: race_ai_08 r0000 HUD sprite node words (0xD01/0x12/ret addrs) = hud_sprite_pool_spawn copy of hud_player_init_widgets stale stack_buf; no port change.
