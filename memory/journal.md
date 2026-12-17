@@ -301,3 +301,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-16 #84 memdiff: menu_extras car+0xFA8 f3964 = car_sample_wheel_ground scalar add.s unmasked (mixed file) -> line mask; found via PS2TR_MASK_ONLY bisect; r001s 8439->6786 exact, 6018->11 ulp; next: *(D_001F08DC+0x58C)/g_camera.
 2026-12-17 #86 memdiff: menu_extras 0x84F290/g_camera traced to f3963 camera_set_fov; camera subtree oracles agree -> input differs; lead = minimap scratch leftovers at 0x1F88FC0; no code change.
 2026-12-17 #87 memdiff: menu_extras g_camera: minimap lead dropped; first diff = 6th camera_rebuild in f3963 (via cam_ctrl_update); oracles agree but last rebuild dumps capture 0 words; no code change.
+2026-12-17 #88 memdiff: menu_extras g_camera: camera_rebuild (0x154750) oracle agrees on all 7 f3963 calls -> inputs differ; watching world_mat/eye/fov (mx_w88.scn); no code change.
