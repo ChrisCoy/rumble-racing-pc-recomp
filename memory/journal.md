@@ -302,3 +302,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #86 memdiff: menu_extras 0x84F290/g_camera traced to f3963 camera_set_fov; camera subtree oracles agree -> input differs; lead = minimap scratch leftovers at 0x1F88FC0; no code change.
 2026-12-17 #87 memdiff: menu_extras g_camera: minimap lead dropped; first diff = 6th camera_rebuild in f3963 (via cam_ctrl_update); oracles agree but last rebuild dumps capture 0 words; no code change.
 2026-12-17 #88 memdiff: menu_extras g_camera: camera_rebuild (0x154750) oracle agrees on all 7 f3963 calls -> inputs differ; watching world_mat/eye/fov (mx_w88.scn); no code change.
+2026-12-17 #89 memdiff: menu_extras g_camera: dumps show world_mat/eye equal at f3964 (PS2 watch values were intermediates); real diff = fov +0x46C 1 ulp; cam_director_update_slot oracle agrees -> rig/target input differs; no code change.
