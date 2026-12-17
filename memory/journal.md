@@ -319,3 +319,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #104 memdiff: race_ai_08 r0000 D_001ECF90 HUD pulse + *D_001F3AEC 161/240 = Count-derived ms clock D_001F22C0 one tick ahead on PS2 (timing family); no port change.
 2026-12-17 #105 memdiff: race_ai_08 r0000 leftover bss (D_001EF76C/880, D_001EFCC0, D_001F36D4 music flag) = CDVD stream/music-start timing (#68); no port change.
 2026-12-17 #106 memdiff: race_ai_08 r0000 blk@00DDD200 emitter family = stale stack desc+0x90..0x10F copied by fx_obj_create_particles (history-dependent); no port change.
+2026-12-17 #107 memdiff: race_ai_08 r0000 blk@0105DA00/0105E780 +0x44/+0x68 = phys_obj_create box-desc stale stack (retail never writes them); no port change.
