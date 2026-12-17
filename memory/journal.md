@@ -304,3 +304,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #88 memdiff: menu_extras g_camera: camera_rebuild (0x154750) oracle agrees on all 7 f3963 calls -> inputs differ; watching world_mat/eye/fov (mx_w88.scn); no code change.
 2026-12-17 #89 memdiff: menu_extras g_camera: dumps show world_mat/eye equal at f3964 (PS2 watch values were intermediates); real diff = fov +0x46C 1 ulp; cam_director_update_slot oracle agrees -> rig/target input differs; no code change.
 2026-12-17 #90 memdiff: menu_extras fov: rig obj equal, fov word not from cam_rig_update_lookat val0C; lookat add/madd mask tried, no effect, reverted; PRNG misaligned in native rerun; no code change.
+2026-12-17 #91 memdiff: menu_extras fov fixed: cam_rig_bind_target sub.s needed PCSX2 add mask (+lookat dist order); native watch arms only 4 slots; demo_loading ulp 2336->9.
