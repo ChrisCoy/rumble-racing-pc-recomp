@@ -312,3 +312,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #96 memdiff: menu_extras E82770 family settled as history-dependent stale stack (canonical PS2 = actor ptrs, mx93 = floats); dump .bin base 0x100000; no code change.
 2026-12-17 #97 memdiff: menu_extras +0x58C packet words = stale stack rows from render_build_draw_constants (3 rows only) via track_render_env_passes -> g_render_state -> VU1 packet; settled; no code change.
 2026-12-17 #98 memdiff: menu_extras demo_loading fully classified; race drift seed = scene_vis_cull_sectors f3986 1 ulp, fnoracle agrees (fn + caller), cam pos/dump equal -> transient cam input; no code change.
+2026-12-17 #99 memdiff: menu_extras race drift: PS2 calldump vs native capture of scene_vis_cull_sectors f3991 -> camera/world inputs identical; scratch arena misaligned; no code change.
