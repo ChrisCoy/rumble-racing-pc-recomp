@@ -37,6 +37,14 @@ Usage (from this repo's root, Git Bash or PowerShell):
   python tools/agent_loop/run.py --profile memdiff --total-budget 10  # memdiff: RAM/function divergences
   python tools/agent_loop/run.py --model sonnet --effort medium   # override per run
   python tools/agent_loop/run.py --dry-run                  # gate + prompt, no claude call
+  python tools/agent_loop/run.py --profile memdiff --iters 0   # no iteration cap (still stops on done/
+                                                             # blocked/no progress x2/stop file)
+Plan usage limit hit: the runner sleeps until the reset time in the message (+2 min) and retries the
+iteration; overload / 5xx / network errors retry after 5, 10, 20... min (max 60). --no-wait-limit stops.
+Time limit per iteration: --iter-timeout (profile default: memdiff 30 min, others 60); the step prompt gets the
+deadline ({deadline}). At the limit the runner kills the session's whole process tree (PCSX2 / rr_game included),
+logs status `timeout` and continues; the next prompt gets a note ({prev}) about the killed iteration's leftovers.
+Two timeouts in a row stop the loop. Each call gets its own --session-id, so a killed one's transcript is analysed.
   python tools/agent_loop/run.py --report [--profile P]     # cost per iteration / per commit
   touch local/agent_loop/STOP                               # port: stop after the current iteration
 """
@@ -46,9 +54,11 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
+import uuid
 import sys
 import time
 from pathlib import Path
@@ -95,6 +105,8 @@ PROFILES = {
         "stop_file": str(ROOT / "local" / "agent_loop" / "MEMDIFF_STOP"),
         "progress": "commit",
         "model": "sonnet", "effort": "medium",
+        # median iteration ~8 min; the 60 min ones were stuck on long PCSX2 captures. The prompt gets the deadline.
+        "timeout": 30,
         "tools": "Bash;Read;Edit;Write;Glob;Grep;Skill;mcp__pcsx2;mcp__ghydra",
         "deny": BASE_DENY,
         "needs": "tools/memdiff/run.py",
@@ -257,13 +269,21 @@ def call_claude(prompt: str, a: argparse.Namespace, n: int, repo: Path, log_dir:
         cmd += ["--effort", a.effort]
     if a.iter_budget:
         cmd += ["--max-budget-usd", str(a.iter_budget)]
+    # own session id: a session killed at the time limit prints no JSON, but its transcript can still be analysed
+    sid = str(uuid.uuid4())
+    cmd += ["--session-id", sid]
     t0 = time.time()
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=repo,
+                         text=True, encoding="utf-8", errors="replace")
     try:
-        p = subprocess.run(cmd, input=prompt, cwd=repo, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=a.iter_timeout * 60)
-        raw, err, rc = p.stdout, p.stderr, p.returncode
-    except subprocess.TimeoutExpired as e:
-        raw = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        raw, err = p.communicate(prompt, timeout=a.iter_timeout * 60)
+        rc = p.returncode
+    except subprocess.TimeoutExpired:
+        kill_tree(p.pid)
+        try:
+            raw, _ = p.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            raw = ""
         err, rc = f"timeout after {a.iter_timeout} min", 124
     (log_dir / f"iter-{n:03d}.json").write_text(raw or "", encoding="utf-8")
     if err.strip():
@@ -274,7 +294,99 @@ def call_claude(prompt: str, a: argparse.Namespace, n: int, repo: Path, log_dir:
         res = {"is_error": True, "result": (raw or "")[-2000:] + "\n" + err[-2000:]}
     res["_rc"] = rc
     res["_secs"] = round(time.time() - t0)
+    res.setdefault("session_id", sid)
+    if rc == 124:
+        res["_timeout"] = True
     return res
+
+
+def kill_tree(pid: int) -> None:
+    """Kill a timed-out session with everything it started (Bash, python tools, PCSX2, rr_game): an orphaned PCSX2
+    or native run would hold the emulator / build files and break the next iteration."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+    else:
+        try:
+            os.killpg(os.getpgid(pid), 9)
+        except OSError:
+            pass
+
+
+# ---- usage limits / transient API failures: wait and retry instead of stopping --------------------------------
+# A `claude -p` that hits the plan limit returns quickly with is_error, api_error_status 429 and a result such as
+# "You've hit your 5-hour limit · resets 6:40pm (Europe/Vilnius)" (weekly: "resets Dec 15, 4pm (...)" or a weekday).
+LIMIT_RE = re.compile(r"hit your .{0,30}limit|usage limit|rate.?limit|limit reached|quota", re.I)
+TRANSIENT_STATUS = {429, 500, 502, 503, 504, 529}
+TRANSIENT_RE = re.compile(r"overloaded|internal server error|connection (error|reset|refused)|ECONNRESET|"
+                          r"ETIMEDOUT|ENOTFOUND|network|fetch failed|socket hang up", re.I)
+RESET_RE = re.compile(
+    r"resets?\s+(?:at\s+)?(?:(?P<mon>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(?P<day>\d{1,2}),?\s+)?"
+    r"(?:(?P<wd>Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(?:at\s+)?"
+    r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>am|pm)?\s*(?:\((?P<tz>[^)]+)\))?", re.I)
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def classify_failure(res: dict) -> str:
+    """'limit' (plan usage exhausted), 'transient' (overload / server / network: retry soon) or '' (real result)."""
+    if not res.get("is_error") and res.get("_rc", 0) == 0:
+        return ""
+    text = str(res.get("result", "")) + " " + str(res.get("error", ""))
+    if LIMIT_RE.search(text):
+        return "limit"
+    if res.get("api_error_status") in TRANSIENT_STATUS or TRANSIENT_RE.search(text):
+        return "transient"
+    return ""
+
+
+def parse_reset(text: str, now: dt.datetime | None = None) -> dt.datetime | None:
+    """Next local datetime the limit resets at, from 'resets 6:40pm (Europe/Vilnius)' style text; None if absent."""
+    m = RESET_RE.search(text or "")
+    if not m or (not m.group("ap") and not m.group("m")):
+        return None
+    tz = None
+    if m.group("tz"):
+        try:
+            import zoneinfo
+            tz = zoneinfo.ZoneInfo(m.group("tz").strip())
+        except Exception:
+            tz = None
+    now = now or (dt.datetime.now(tz) if tz else dt.datetime.now().astimezone())
+    h, mi = int(m.group("h")), int(m.group("m") or 0)
+    ap = (m.group("ap") or "").lower()
+    if ap == "pm" and h != 12:
+        h += 12
+    elif ap == "am" and h == 12:
+        h = 0
+    if h > 23 or mi > 59:
+        return None
+    cand = now.replace(hour=h, minute=mi, second=0, microsecond=0)
+    if m.group("mon"):
+        cand = cand.replace(month=MONTHS.index(m.group("mon")[:3].lower()) + 1, day=int(m.group("day")))
+        if cand <= now:
+            cand = cand.replace(year=cand.year + 1)
+    elif m.group("wd"):
+        cand += dt.timedelta(days=(WEEKDAYS.index(m.group("wd")[:3].lower()) - cand.weekday()) % 7)
+        if cand <= now:
+            cand += dt.timedelta(days=7)
+    elif cand <= now:
+        cand += dt.timedelta(days=1)
+    return cand.astimezone()   # local time of this machine
+
+
+def wait_until(until: dt.datetime, stop_file: Path, why: str) -> bool:
+    """Sleep until `until` (local), checking the stop file every minute. False = stop file appeared."""
+    print(f"[loop] {why}: waiting until {until:%a %H:%M} "
+          f"({max(0, (until - dt.datetime.now().astimezone()).total_seconds()) / 60:.0f} min); "
+          f"touch {stop_file} to quit", flush=True)
+    while True:
+        if stop_file.exists():
+            print(f"[loop] {stop_file} present: stopping (delete it to resume)")
+            return False
+        left = (until - dt.datetime.now().astimezone()).total_seconds()
+        if left <= 0:
+            return True
+        time.sleep(min(60.0, left))
 
 
 def parse_status(text: str) -> tuple[str, str]:
@@ -306,10 +418,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--profile", choices=sorted(PROFILES), default="port")
     ap.add_argument("--repo", help="work tree the iterations run in (default: from the profile)")
-    ap.add_argument("--iters", type=int, default=20, help="max iterations (default 20)")
+    ap.add_argument("--iters", type=int, default=20, help="max iterations (default 20; 0 = no limit)")
+    ap.add_argument("--no-wait-limit", action="store_true",
+                    help="stop on a plan usage limit instead of sleeping until it resets and retrying")
+    ap.add_argument("--limit-poll-min", type=float, default=30,
+                    help="usage limit without a readable reset time: retry every N minutes (default 30)")
+    ap.add_argument("--transient-wait-min", type=float, default=5,
+                    help="overload / server / network error: first retry after N minutes, doubling to 60 (default 5)")
     ap.add_argument("--total-budget", type=float, default=0, help="stop when summed cost_usd >= this (0 = off)")
     ap.add_argument("--iter-budget", type=float, default=0, help="--max-budget-usd per claude call (0 = off)")
-    ap.add_argument("--iter-timeout", type=int, default=60, help="minutes per claude call (default 60)")
+    ap.add_argument("--iter-timeout", type=int, default=None,
+                    help="minutes per claude call (default: the profile's, else 60). The prompt gets the deadline as"
+                         " {deadline}; at the limit the runner kills the session's whole process tree")
     ap.add_argument("--model", help="model alias for the iterations (default: from the profile)")
     ap.add_argument("--effort", help="effort level for the iterations (default: from the profile)")
     ap.add_argument("--step-prompt")
@@ -337,6 +457,8 @@ def main() -> int:
     for k in ("model", "effort", "tools", "deny"):
         if getattr(a, k) is None:
             setattr(a, k, prof[k])
+    if a.iter_timeout is None:
+        a.iter_timeout = int(prof.get("timeout", 60))
     log_dir = ROOT / "local" / "agent_loop" / a.profile
     log_dir.mkdir(parents=True, exist_ok=True)
     ledger = log_dir / "ledger.jsonl"
@@ -360,7 +482,7 @@ def main() -> int:
     compact_cfg = (f"NEXT>{a.compact_next_kb:g}KB|total>{a.compact_kb:g}KB"
                    if (compact_t and (a.compact_kb > 0 or a.compact_next_kb > 0)) else "off")
     print(f"[loop] profile={a.profile}  MODEL={a.model or 'default (settings.json)'}  EFFORT={a.effort or 'default'}  "
-          f"iters<={a.iters}  budget={'$%.2f' % a.total_budget if a.total_budget else 'off'}  compact={compact_cfg}")
+          f"iters<={a.iters or 'unlimited'}  budget={'$%.2f' % a.total_budget if a.total_budget else 'off'}  compact={compact_cfg}")
     print(f"[loop] repo={repo}  gate={'; '.join(gate) or 'none'}  stop-file={stop_file}")
 
     if not a.dry_run:
@@ -375,7 +497,9 @@ def main() -> int:
     spent, stale, red = 0.0, 0, 0
     compacted_prev = False
     start_n = 1 + (sum(1 for _ in ledger.open(encoding="utf-8")) if ledger.exists() else 0)
-    for n in range(start_n, start_n + a.iters):
+    n, done_iters, transient_streak, timeouts, prev_note = start_n - 1, 0, 0, 0, ""
+    while a.iters <= 0 or done_iters < a.iters:
+        n += 1
         if stop_file.exists():
             print(f"[loop] {stop_file} present: stopping (delete it to resume)")
             break
@@ -404,7 +528,9 @@ def main() -> int:
                 )
             else:
                 mode = "step"
-                prompt = build_prompt(step_t, n=n, gate=gate_summary, stop_file=stop_file)
+                deadline = dt.datetime.now() + dt.timedelta(minutes=a.iter_timeout)
+                prompt = build_prompt(step_t, n=n, gate=gate_summary, stop_file=stop_file,
+                                      deadline=f"{deadline:%H:%M} (in {a.iter_timeout} min)", prev=prev_note)
         extra = f" ({mem_stats})" if mode == "compact" else ""
         print(f"[loop] {a.profile} #{n} {dt.datetime.now():%H:%M} gate={'ok' if ok else 'RED'}({gate_info['secs']:.1f}s) -> {mode}{extra} "
               f"(model={a.model or 'default'} effort={a.effort or 'default'})")
@@ -416,7 +542,12 @@ def main() -> int:
         res = call_claude(prompt, a, n, repo, log_dir)
         after = fingerprint(repo)
         status, detail = parse_status(res.get("result", ""))
-        if res.get("is_error") and status == "unknown":
+        failure = classify_failure(res) if status == "unknown" and not res.get("_timeout") else ""
+        if res.get("_timeout") and status == "unknown":
+            status, detail = "timeout", f"killed at the {a.iter_timeout} min limit (transcript: session {res['session_id']})"
+        elif failure:
+            status, detail = ("usage-limit" if failure == "limit" else "transient"), str(res.get("result", ""))[-200:]
+        elif res.get("is_error") and status == "unknown":
             status, detail = "error", (res.get("subtype") or str(res.get("result", ""))[-200:])
         usage = res.get("usage") or {}
         cost = res.get("total_cost_usd") or 0.0
@@ -451,7 +582,41 @@ def main() -> int:
         elif mode == "step":
             compacted_prev = False
 
-        if status in ("done", "blocked", "need-user", "error"):
+        if status in ("usage-limit", "transient") and not (status == "usage-limit" and a.no_wait_limit):
+            # not a real iteration: no ledger-based stop, no stale count; the next attempt re-runs gate + prompt
+            if status == "usage-limit":
+                transient_streak = 0
+                reset = parse_reset(str(res.get("result", "")))
+                until = ((reset + dt.timedelta(minutes=2)) if reset else
+                         dt.datetime.now().astimezone() + dt.timedelta(minutes=a.limit_poll_min))
+                why = f"usage limit ({detail.strip()[:80]})"
+            else:
+                transient_streak += 1
+                mins = min(60.0, a.transient_wait_min * 2 ** (transient_streak - 1))
+                until = dt.datetime.now().astimezone() + dt.timedelta(minutes=mins)
+                why = f"transient API failure #{transient_streak} ({detail.strip()[:80]})"
+            if not wait_until(until, stop_file, why):
+                break
+            continue
+        transient_streak = 0
+        done_iters += 1
+        if status == "timeout":
+            # one slow iteration is not a reason to stop for the night: the next one is told (prev_note) and the
+            # killed one's uncommitted changes are still in the tree; two in a row = something hangs
+            timeouts += 1
+            prev_note = (f"NOTE: iteration #{n} was killed at its {a.iter_timeout} min limit. Its uncommitted changes"
+                         " (if any) are still in the work tree: `git status -s` / `git diff` first, keep only what you"
+                         " can verify this iteration, revert the rest (`git checkout -- <file>`), and avoid what made it"
+                         " slow (see memory/journal.md / the queue item).")
+            if timeouts >= 2:
+                print("[loop] two iterations in a row hit the time limit: stopping")
+                break
+            if a.total_budget and spent >= a.total_budget:
+                print(f"[loop] budget reached (${spent:.2f})")
+                break
+            continue
+        timeouts, prev_note = 0, ""
+        if status in ("done", "blocked", "need-user", "error", "usage-limit"):
             print(f"[loop] stopping: {status} {detail}")
             break
         stale = 0 if row["progressed"] else stale + 1
