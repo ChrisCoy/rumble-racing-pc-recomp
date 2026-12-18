@@ -327,3 +327,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-19 #114 memdiff: race_ai_08 spawn-x 'divergence' = native printf %.3f artifact (raw words equal at r0000); native car log -> %.6f; next: chase f3920 vel z gap.
 - 2026-12-19 #114b memdiff: race_ai_08 first car vel split = PS2 f3911 / native f3910 (vel x 4.670/4.659); next fnoracle car_update_physics_tick 3909:3911.
 - 2026-12-19 #115 memdiff: race_ai_08 fnoracle car_update_physics_tick f3909+f3910 agree (0 differ, 4 cars) -> vel split is in its inputs; next calltrace 3910:3911 for the AI/input writer.
+2026-12-19 | memdiff #116 | race_ai_08 calltrace f3910: input path race_poll_player_inputs/car_process_player_input/ai_update_car_steering x4; fnoracle ai_update_car_steering f3909 agree (4 calls); next same at 3910:3912.
