@@ -490,7 +490,8 @@ class SpeedMeter:
         self.f.close()
 
 
-def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, elf: str | None = None) -> int:
+def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, elf: str | None = None,
+               ai_driver: bool = False) -> int:
     shots = out / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     it = scn.Interp(steps)
@@ -501,6 +502,9 @@ def video_pass(steps, out: Path, max_frames: int, lag: int, stall: float = 240, 
     mode = {"sparse": False}
 
     def arm(cc):   # boot stop: frame stop + recorder frame trace point start counting together
+        if ai_driver:   # campaign.py --ai-driver RAM stub (the CPU driver drives the human car), = native RR_MOD=ai_driver
+            import campaign
+            print(f"[ps2] {campaign.install_ai_driver(cc)}", flush=True)
         if rec.start(cc, SPARSE_PROBES if want_sparse else "") and want_sparse:
             rec.c = cc
             rec.arm_break(1)
@@ -730,12 +734,14 @@ def main() -> int:
     ap.add_argument("--max-seconds", type=float, default=300)
     ap.add_argument("--lag", type=int, default=3, help="captures per shot (stops N..N+lag-1)")
     ap.add_argument("--elf", help="ELF to boot instead of config.toml [inputs].elf (e.g. the sandbox-modded one)")
+    ap.add_argument("--ai-driver", action="store_true",
+                    help="install the campaign.py AI-driver stub at the boot stop (CPU driver on the human car)")
     a = ap.parse_args()
     steps = scn.load(a.scenario)
     out = Path(a.out)
     if a.audio:
         return audio_pass(steps, out, a.max_seconds)
-    return video_pass(steps, out, a.max_frames, a.lag, elf=a.elf)
+    return video_pass(steps, out, a.max_frames, a.lag, elf=a.elf, ai_driver=a.ai_driver)
 
 
 if __name__ == "__main__":
