@@ -324,3 +324,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-17 #109 memdiff: race_ai_08 r0000 01F85BE0 arena words = stream chunk staging buffer at a different CDVD stream phase (watch w109); no port change.
 - 2026-12-17 #110 memdiff: race_ai_08 r0000 `*(D_001F3641+0x43)` = IOP reply music-chunk count (7 vs 0) -> music stream timing (#105), settled, no code change.
 - 2026-12-19 #113 memdiff: race_ai_08 — #111 race_update_cars mask line had no effect (reverted); car spawn x already differs at first car-log frame (-43.000 vs -42.999) = starting-grid spawn, not physics.
+- 2026-12-19 #114 memdiff: race_ai_08 spawn-x 'divergence' = native printf %.3f artifact (raw words equal at r0000); native car log -> %.6f; next: chase f3920 vel z gap.

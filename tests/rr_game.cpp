@@ -643,8 +643,11 @@ void gs_present_frame() {
             const float* v = reinterpret_cast<const float*>(uintptr_t(body + 0x60u));
             const float* w = reinterpret_cast<const float*>(uintptr_t(body + 0x80u));
             const int32_t dt = *reinterpret_cast<const volatile int32_t*>(uintptr_t(0x001F16F0u + 0xBC4u));
-            std::fprintf(stderr, "[car] f=%u pos=%.3f,%.3f,%.3f vel=%.3f,%.3f,%.3f ang=%.3f,%.3f,%.3f dt=%d\n", trace_frame,
-                         p[0], p[1], p[2], v[0], v[1], v[2], w[0], w[1], w[2], dt);
+            std::fprintf(stderr, "[car] f=%u pos=%.6f,%.6f,%.6f vel=%.6f,%.6f,%.6f ang=%.6f,%.6f,%.6f dt=%d\n", trace_frame,
+                         (double)p[0], (double)p[1], (double)p[2], (double)v[0], (double)v[1], (double)v[2],
+                         (double)w[0], (double)w[1], (double)w[2], dt);
+            // %.6f: the 32-bit CRT printed -42.999542 as "-42.999" at %.3f (Python's car.log: "-43.000"),
+            // which looked like a spawn divergence (#114); trajcmp parses any precision.
         }
         trace_frame++;
     }
