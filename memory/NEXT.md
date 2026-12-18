@@ -1,6 +1,6 @@
 # NEXT (keep < ~80 lines: overwrite State / Last Step each iter; history in memory/journal.md and memory/archive/)
 
-**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-16-iter083.md` (older: `-2026-12-13-iter045`, `-2026-12-12-iter022`, `-2026-12-09-*`, `-2026-12-08-iter002`, `-2026-12-06-n1-n3-history`).
+**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-18-iter112.md` (older `NEXT-*` in same dir).
 **Mode:** UNATTENDED via `tools/agent_loop/run.py` / `run_gemini.py`: one "Next" item per iteration, re-run `rr_game.exe`, update State / Last Step + Next. Memdiff queue: `memory/MEMDIFF.md`; parity queue: `memory/PARITY.md`.
 
 ## Direction (2026-12-05)
