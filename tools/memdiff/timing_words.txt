@@ -1,0 +1,13 @@
+# Words whose VALUE depends on when PCSX2's CDVD / IOP / SPU2 answered (load and stream timing), not on game logic.
+# memdiff classifies their mismatches as **timing** (listed in the report, never in the game count / exit code).
+# Add a word only with the proof in memory/MEMDIFF.md "Settled" (the writer is the stream / IOP-reply path on both
+# sides and only the phase differs). What the game DERIVES from them (positions, menu state, race results) stays game.
+#
+# format: ADDR WORDS NAME   ADDR = hex static address, or [hex]+0xOFF = word at OFF from the pointer stored at hex
+#                                  (resolved in the PS2 dump; skipped if NULL)
+001EF76C 3  stream_state          # stream_process_chunks state + music start counter (D_001EF774==3) (#75, #105)
+001EF880 1  stream_chunk_ring_idx # chunk-ring index into D_001EF780, differs in every race dump (#105)
+001EFA08 1  stream_ring_block     # ring block index of the first queued music chunk (#75)
+001EFCC4 1  stream_cd_read_list   # stream_pump_queues CD read-buffer list head, transient (#105)
+001F36D4 1  music_active          # audio_start_music_stream flag: PS2 starts the race music 1+ dumps later (#105)
+[001F3684]+0x0 1 iop_reply_music_n # copied IOP reply item word 0 = music chunks consumed since the last reply (#110, #37)

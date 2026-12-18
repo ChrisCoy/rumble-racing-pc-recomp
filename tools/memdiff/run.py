@@ -47,7 +47,8 @@ def headers(scn: Path) -> dict:
 def native(scn: Path, out: Path, h: dict, timeout: float) -> int:
     if out.exists():
         shutil.rmtree(out)
-    env = {"RR_DETERMINISTIC": "1"}   # fixed game clock (src/game/overrides/host_clock.c): run-to-run identical
+    env = {"RR_DETERMINISTIC": "1",   # fixed game clock (src/game/overrides/host_clock.c): run-to-run identical
+           "RR_CAR_TRACE": "1"}       # per-frame player-car [car] lines in stderr.log (trajcmp.py, = PS2 car.log)
     if any(ln.split()[:1] == ["calls"] for ln in scn.read_text(encoding="utf-8").splitlines()):
         env["RR_NATIVE_EXE"] = str(REPO / "build-32-trace" / "rr_game.exe")   # `calls` needs the instrumented build
     if "mod" in h:

@@ -7,6 +7,9 @@ dump pair taken at the same gs_swap_buffers tick compares word for word. What is
   * the PS2 main-thread stack and the unused RAM above the break (sandbox overlay) (never compared)
   * native host function pointers -> PS2 address of the function with the same name (llvm-nm of rr_game.exe)
   * learned noise: words that differ between two runs of the SAME side (timing / host state), see `noise`
+Mismatches are then classed by owner: game (bug candidates), stale (settled stale-stack families, stale_rules.txt:
+object-type rules + static words, native word 0), timing (CDVD stream / IOP / music phase words, timing_words.txt),
+hal (SDK / hardware layer), clock (raw COP0 Count, clock_words.txt). Only game sets the exit code.
 Float words that differ by at most --ulp units in the last place are reported separately ("ulp") from real
 mismatches ("exact"): the EE FPU rounds toward zero, x86 to nearest, so a lone 1-ulp diff is expected; growth is not.
 
@@ -102,6 +105,11 @@ def is_float(u: np.ndarray) -> np.ndarray:
 
 CLOCK_FILE = Path(__file__).resolve().parent / "clock_words.txt"
 SDK_FILE = Path(__file__).resolve().parent / "sdk_words.txt"
+TIMING_FILE = Path(__file__).resolve().parent / "timing_words.txt"
+STALE_FILE = Path(__file__).resolve().parent / "stale_rules.txt"
+# word classes (diff_pair): 0 = by symbol (game / hal), then the listed / learned ones
+CLASS_NAMES = {1: "clock", 2: "hal", 3: "timing", 4: "stale"}
+OWNERS = ("game", "stale", "timing", "hal", "clock")
 
 
 def clock_mask(ps2: np.ndarray, base: int, path: Path = CLOCK_FILE) -> np.ndarray:
@@ -112,7 +120,7 @@ def clock_mask(ps2: np.ndarray, base: int, path: Path = CLOCK_FILE) -> np.ndarra
         return m
     for line in path.read_text().splitlines():
         f = line.split("#")[0].split()
-        if len(f) < 2:
+        if len(f) < 2 or f[0] in ("vt", "size"):   # stale_rules.txt object rules: stale_rule_mask
             continue
         spec, cnt = f[0], int(f[1])
         if spec.startswith("["):
@@ -129,16 +137,60 @@ def clock_mask(ps2: np.ndarray, base: int, path: Path = CLOCK_FILE) -> np.ndarra
     return m
 
 
+def _offsets(spec: str) -> list[int]:
+    out = []
+    for part in spec.split(","):
+        if ".." in part:
+            lo, hi = (int(x.lstrip("+"), 16) for x in part.split(".."))
+            out += range(lo, hi + 1, 4)
+        elif part:
+            out.append(int(part.lstrip("+"), 16))
+    return out
+
+
+def stale_rule_mask(a: np.ndarray, b: np.ndarray, base: int, lay: sy.Layout, path: Path = STALE_FILE) -> np.ndarray:
+    """True = word of a settled stale-stack family (stale_rules.txt) whose native value is 0."""
+    n = min(len(a), len(b))
+    m = clock_mask(a[:n], base, path)          # static `ADDR WORDS` / `[PTR]+OFF` lines (vt / size lines skipped)
+    if not path.exists():
+        return m
+    vt_rules, size_rules = [], {}
+    for line in path.read_text().splitlines():
+        f = line.split("#")[0].split()
+        if len(f) >= 3 and f[0] in ("vt", "size"):
+            (vt_rules.append((int(f[1], 16), _offsets(f[2]))) if f[0] == "vt"
+             else size_rules.setdefault(int(f[1], 16), []).extend(_offsets(f[2])))
+
+    def mark(obj: int, offs: list[int]) -> None:
+        for o in offs:
+            i = (obj + o - base) >> 2
+            if 0 <= i < n:
+                m[i] = True
+    if size_rules:
+        st, en, us = lay.blocks()
+        for s0, e0, u0 in zip(st, en, us):
+            offs = size_rules.get(e0 - s0)
+            if offs:
+                mark(u0, offs)
+    for vt, offs in vt_rules:
+        for i in np.nonzero(a[:n] == vt)[0]:
+            mark(base + (int(i) << 2), offs)
+    return m & (b[:n] == 0)
+
+
 def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | None = None, code: bool = False,
-              ulp: int = 16, lay: sy.Layout | None = None) -> dict:
+              ulp: int = 16, lay: sy.Layout | None = None, stale: bool = True) -> dict:
     n = min(len(a), len(b))
     a, b = a[:n], normalize_native(b[:n], a[:n])
     lay = lay or sy.Layout(a, base)
     mask = fixed_mask(n, base, lay, code)
     if noise is not None and len(noise) >= n:
         mask |= noise[:n]
-    clk = clock_mask(a, base).astype(np.int8)       # word class: 0 by symbol, 1 clock, 2 SDK (hal)
+    clk = clock_mask(a, base).astype(np.int8)       # word class: CLASS_NAMES (0 = by symbol)
     clk[clock_mask(a, base, SDK_FILE)] = 2
+    clk[clock_mask(a, base, TIMING_FILE) & (clk == 0)] = 3
+    if stale:                                        # last: listed classes keep their name
+        clk[stale_rule_mask(a, b, base, lay) & (clk == 0)] = 4
     d = np.nonzero((a != b) & ~mask)[0]
     kind = np.zeros(len(d), dtype=np.int8)             # 0 exact, 1 ulp
     if len(d):
@@ -161,7 +213,7 @@ def diff_pair(a: np.ndarray, b: np.ndarray, base: int, *, noise: np.ndarray | No
             runs.append({"addr": addr, "words": int(e - s), "span": int(idx[-1] - idx[0] + 1),
                          "exact": int((k == 0).sum()), "ulp": int((k == 1).sum()),
                          "region": lay.region(addr),
-                         "owner": ("clock" if dc[s] == 1 else "hal") if dc[s] else sy.owner(addr, lay.region(addr)),
+                         "owner": CLASS_NAMES[int(dc[s])] if dc[s] else sy.owner(addr, lay.region(addr)),
                          "name": lay.name(addr), "sample": sample})
     return {"compared_words": int(n - mask.sum()), "masked_words": int(mask.sum()), "diff_words": int(len(d)),
             "exact": int((kind == 0).sum()), "ulp": int((kind == 1).sum()), "runs": runs,
@@ -180,7 +232,8 @@ def obj_key(name: str) -> str:
 def summarize(res: dict) -> "OrderedDict[str, dict]":
     objs: OrderedDict[str, dict] = OrderedDict()
     for r in res["runs"]:
-        k = (r["region"], obj_key(r["name"]) + (" (clock)" if r.get("owner") == "clock" else ""))
+        own = r.get("owner", "game")
+        k = (r["region"], obj_key(r["name"]) + (f" ({own})" if own in ("clock", "timing", "stale") else ""))
         o = objs.setdefault(k, {"region": r["region"], "owner": r.get("owner", "game"), "object": k[1],
                                 "addr": r["addr"], "words": 0, "exact": 0,
                                 "ulp": 0, "first": r})
@@ -204,22 +257,77 @@ def counts(res: dict, owner: str) -> tuple[int, int, int]:
     return sum(o["exact"] for o in objs), sum(o["ulp"] for o in objs), len(objs)
 
 
-def report_md(pairs: list[tuple[str, dict, dict, dict]], first_seen: dict, out: Path) -> str:
-    L = ["# memdiff: PS2 (PCSX2) vs native", "",
+def heap_layout_diff(a: np.ndarray, b: np.ndarray, base: int) -> dict:
+    """Heap block layout (game arena blocks + newlib chunks, sy.Layout.blocks) of both sides: once a block lands at
+    another address / with another size, every later word of the moved objects differs, so word diffs there are
+    consequences, not causes."""
+    la, lb = sy.Layout(a, base), sy.Layout(b, base)
+    pa = dict(zip(la.blocks()[0], la.blocks()[1]))
+    pb = dict(zip(lb.blocks()[0], lb.blocks()[1]))
+    bad = sorted(k for k in set(pa) | set(pb) if pa.get(k) != pb.get(k))
+    first = None
+    if bad:
+        k = bad[0]
+        first = {"addr": k, "ps2_end": pa.get(k), "native_end": pb.get(k), "name": la.name(k + 8)}
+    return {"ps2_blocks": len(pa), "native_blocks": len(pb), "differ": len(bad), "first": first,
+            "arena": [la.arena_base, la.arena_size, lb.arena_base, lb.arena_size]}
+
+
+def heap_lines(pairs) -> list[str]:
+    rows = [(n, r.get("heap_layout")) for n, _, _, r in pairs if r.get("heap_layout")]
+    if not rows:
+        return []
+    bad = [(n, h) for n, h in rows if h["differ"] or h["arena"][:2] != h["arena"][2:]]
+    if not bad:
+        return [f"- heap layout: same blocks at the same addresses in all {len(rows)} dumps"]
+    n, h = bad[0]
+    f = h["first"]
+    hx = lambda v: "-" if v is None else f"{v:08X}"   # noqa: E731
+    L = [f"- heap layout: FIRST differs at dump {n}: {h['differ']} of {max(h['ps2_blocks'], h['native_blocks'])} blocks"
+         f" differ" + (f", first block {f['addr']:08X} `{f['name']}` ends PS2 {hx(f['ps2_end'])} / native"
+                       f" {hx(f['native_end'])}" if f else "")
+         + (f"; arena PS2 {h['arena'][0]:08X}+{h['arena'][1]:X} / native {h['arena'][2]:08X}+{h['arena'][3]:X}"
+            if h["arena"][:2] != h["arena"][2:] else "")]
+    L.append("  (word diffs inside moved blocks after this dump are consequences: fix the first moved block first)")
+    return L
+
+
+def behaviour_lines(run: Path | None, pairs=()) -> list[str]:
+    if run is None:
+        return []
+    try:
+        import trajcmp
+        body = trajcmp.summary_lines(run)
+    except Exception as e:  # noqa: BLE001 - the RAM report must not depend on it
+        body = [f"- trajcmp failed: {e}"]
+    return ["## Behaviour (trajcmp.py: timeline step frames + player-car trajectory; heap block layout)", "",
+            "A shifted step, a growing car gap or a moved heap block is a LOGIC / structure divergence: chase it"
+            " before explaining single words.", "", *body, *heap_lines(pairs), ""]
+
+
+def report_md(pairs: list[tuple[str, dict, dict, dict]], first_seen: dict, out: Path, run: Path | None = None) -> str:
+    L = ["# memdiff: PS2 (PCSX2) vs native", "", *behaviour_lines(run, pairs),
          "`exact` = real word mismatches, `ulp` = float words within a few units in the last place.",
          "**game** = memory owned by decomp code the port compiles (or the heap): every exact diff is a bug candidate.",
          "**hal** = SDK / hardware-layer state the port replaces (sif/pad/mc/GS env, stubbed code): expected to differ.",
          "**clock** = raw COP0 Count readings / hardware timing listed in tools/memdiff/clock_words.txt (values derived"
-         " from them stay game).", "",
-         "| dump | frame ps2/native | compared words | game exact | game ulp | game objects | hal exact | clock exact |",
-         "|---|---|---|---|---|---|---|---|"]
+         " from them stay game).",
+         "**timing** = CDVD stream / IOP reply / music-start phase words listed in tools/memdiff/timing_words.txt"
+         " (settled load-timing families: their VALUES depend on when PCSX2's CD / IOP answered).",
+         "**stale** = settled stale-stack families in tools/memdiff/stale_rules.txt (object type / static word, native"
+         " word 0): retail copied never-written stack bytes there.", "",
+         "| dump | frame ps2/native | compared words | game exact | game ulp | game objects | stale exact | timing exact"
+         " | hal exact | clock exact |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
     for name, mp, mn, res in pairs:
         ge, gu, go = counts(res, "game")
+        se, _, so = counts(res, "stale")
+        te, _, _ = counts(res, "timing")
         he, _, _ = counts(res, "hal")
         ce, cu, _ = counts(res, "clock")
-        L.append(f"| {name} | {mp.get('frame')}/{mn.get('frame')} | {res['compared_words']} | {ge} | {gu} | {go} | {he} |"
-                 f" {ce + cu} |")
-    for owner in ("game", "hal", "clock"):
+        L.append(f"| {name} | {mp.get('frame')}/{mn.get('frame')} | {res['compared_words']} | {ge} | {gu} | {go} |"
+                 f" {se} in {so} | {te} | {he} | {ce + cu} |")
+    for owner in OWNERS:
         L += ["", f"## {owner}: objects in first-divergence order", "",
               "| first dump | region | object | exact | ulp | first words (ps2/native) |", "|---|---|---|---|---|---|"]
         for (reg, obj), (dname, o, _) in sorted(first_seen.items(), key=lambda kv: (kv[1][2], kv[1][1]["addr"])):
@@ -273,7 +381,12 @@ def cmd_run(a) -> int:
         pa, base, mp = load(f)
         pn, _, mn = load(g)
         res = diff_pair(pa, pn, base, noise=load_noise(noise_path_for(run, f.stem) + list(a.noise or [])),
-                        code=a.code, ulp=a.ulp)
+                        code=a.code, ulp=a.ulp, stale=not a.no_stale)
+        try:
+            res["heap_layout"] = heap_layout_diff(pa, normalize_native(pn, pa), base)
+        except Exception as e:  # noqa: BLE001
+            res["heap_layout"] = None
+            print(f"[memdiff] {f.stem}: heap layout diff failed: {e}")
         pairs.append((f.stem, mp, mn, res))
     pairs.sort(key=lambda p: (p[1].get("frame", 0), p[0]))
     first_seen: dict = {}
@@ -283,10 +396,14 @@ def cmd_run(a) -> int:
                 first_seen.setdefault(k, (name, o, i))
         ge, gu, go = counts(res, "game")
         he, _, ho = counts(res, "hal")
+        se, _, so = counts(res, "stale")
+        te, _, to = counts(res, "timing")
         print(f"[memdiff] {name} (frame {mp.get('frame')}/{mn.get('frame')}): game exact {ge} ulp {gu} in {go} objects;"
-              f" hal exact {he} in {ho} objects")
+              f" stale {se} in {so}; timing {te} in {to}; hal exact {he} in {ho} objects")
     fs = {k: (v[0], v[1], v[2]) for k, v in first_seen.items()}
-    report_md(pairs, fs, run / "memdiff.md")
+    report_md(pairs, fs, run / "memdiff.md", run)
+    for ln in behaviour_lines(run, pairs)[4:-1]:
+        print(f"[behaviour] {ln}")
     (run / "memdiff.json").write_text(json.dumps(
         {"pairs": [{"dump": n, "ps2": mp, "native": mn, **{k: v for k, v in r.items()}} for n, mp, mn, r in pairs]},
         indent=1))
@@ -329,6 +446,7 @@ def main() -> int:
             p.add_argument("run_dir")
             p.add_argument("--with-ulp", action="store_true", help="list objects with only ulp diffs too")
             p.add_argument("--hal", action="store_true", help="print HAL-side objects too (always in the report)")
+            p.add_argument("--no-stale", action="store_true", help="no stale classification (stale_rules.txt words stay game)")
         p.add_argument("--noise", nargs="*")
         p.add_argument("--code", action="store_true")
         p.add_argument("--ulp", type=int, default=16)

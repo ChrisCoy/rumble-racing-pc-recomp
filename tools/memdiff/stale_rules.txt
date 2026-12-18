@@ -1,0 +1,19 @@
+# Settled stale-stack families: retail copies never-written stack bytes (old return addresses, stack pointers, floats
+# of earlier calls) into these words; the native stand-in frame (rr_frame_, tools/legacy_common.py) holds 0 there.
+# memdiff classes a mismatch **stale** only when a rule matches AND the native word is 0 (a native word that is
+# nonzero and different stays game: that is not this family). Every rule needs its proof in memory/MEMDIFF.md
+# "Settled"; an object TYPE rule settles the family on every scenario / track at once.
+#
+# Rules (offsets relative to the object = heap_alloc user pointer / block data start):
+#   vt   HEX   OFFS  NAME   object whose word +0 (vtable / class handler) == HEX
+#   size HEX   OFFS  NAME   heap block (sy.Layout.blocks, header included) of exactly HEX bytes
+#   ADDR WORDS NAME         static word(s), or [PTR]+0xOFF as in clock_words.txt
+# OFFS = comma list of +0xN or +0xA..+0xB (inclusive, word steps)
+#
+# Not ruled (instances differ too much; still game, see Settled): HUD sprite node byte-stale words (#108, native
+# nonzero), DMA packet copies of the render-state qword (#43), stream node slack (#54).
+vt   0014F6E0  +0x44,+0x64,+0x68,+0x6C  phys_box_collider     # memcpy(obj+0x10, desc+0x10, 0x60): phys_obj_create / car_build_*_desc never store these (#93 #96 #107)
+size 1D8       +0x00..+0x7C             fx_emitter_params     # fx_obj_create_particles copies res_load_actc_emitter desc+0x90 (sp+0xD0..), fx_emitter_desc_init_burst writes only +0x00..+0x80 (#77 #106)
+size 118       +0x30..+0x3C             fx_mesh_grid_xform    # transform row 3 = params+0x40, car_create shadow record sp+0x660 never written (#95 #96)
+001F0B00 4  render_state_rows_row3      # g_render_state +0x210: render_build_draw_constants writes 3 of 4 out_rows (track_render_env_passes sp+0x80) (#39 #97)
+001F0B20 3  render_state_consts_xyz     # g_render_state +0x230 x,y,z: out_consts +0x00..+0x08 never written (#39 #97)

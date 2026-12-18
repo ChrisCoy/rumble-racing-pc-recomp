@@ -40,6 +40,25 @@ What is factored out, so that what remains is a bug candidate:
 | EE vs x86 float rounding | float words within `--ulp` (16) units in the last place are counted as `ulp`, not `exact` |
 | SDK / hardware-layer state the port replaces (sif/pad/mc/cdvd/GS env, stubbed code) | classified **hal** (symbol not referenced by any decomp file the port compiles); listed separately |
 | raw COP0 Count timestamps / hardware timing (timer manager + slots, perf tracker, GS DMA times, replay seed) | classified **clock** from `clock_words.txt` (`ADDR WORDS` or `[PTR]+0xOFF`); values derived from them (sim dt, load factor, PRNG) stay game |
+| CDVD stream / IOP reply / music-start phase words (when PCSX2's CD / IOP answered) | classified **timing** from `timing_words.txt` (same format; every entry needs its Settled proof) |
+| settled stale-stack families (retail copies never-written stack bytes: old return addresses, stack pointers, floats; native 0) | classified **stale** from `stale_rules.txt` (below) |
+
+**Stale rules (`stale_rules.txt`).** A settled stale-stack family is written down once as an object-TYPE rule, so it
+stops showing up on every scenario / track: `vt HEX OFFS` (object whose word +0, the vtable, is HEX), `size HEX OFFS`
+(heap block of exactly HEX bytes), or a static `ADDR WORDS` / `[PTR]+OFF` line. A mismatch is classed **stale** only
+when a rule matches AND the native word is 0 (the native $sp stand-in frame `rr_frame_` holds 0 there); a nonzero
+different native word stays game. `memdiff.py run RUN --no-stale` turns the rules off. Each rule needs its proof in
+MEMDIFF.md "Settled". An automatic native A/B (fill the stand-in frame with a pattern, diff two native runs) was
+tried on 2026-12-18 and dropped: retail CONSUMES stale frame words (phys_collider_base_init
+`buf = *(void **)desc` from car_create's frame: nonzero = no heap_alloc), so any fill changes behaviour (faults at
+0xA5A5A5A5, then a NULL+0x150 write in car_update_fx with a stack-address fill).
+
+**Behaviour (`trajcmp.py`, top of memdiff.md).** Before the word lists the report says whether the native game DID
+the same thing: (1) timeline: the first scenario step reached at a different frame (an `until` / load that waited
+longer), (2) player-car trajectory: PS2 `car.log` vs native `[car]` lines (run.py sets `RR_CAR_TRACE=1`), first PS2
+frame where |pos| differs by > 0.01 / 0.1 / 1 / 10, (3) heap layout: first dump where a game-heap block or
+newlib chunk lands at another address / size (every later word of a moved block is a consequence).
+`python tools/memdiff/trajcmp.py RUN [--around F]` prints the same, plus both car traces around PS2 frame F.
 
 Names: static symbols from `legacy_absyms.s`, `data_map.csv` and `extern T name; /* D_XXXXXXXX */` comments; heap
 words as `*OWNER+0xOFF` (game-heap block or newlib chunk, OWNER = the static variable that points at it) or
@@ -156,6 +175,29 @@ speed. `RR_PS2_EVERY_FRAME=1` = the old per-frame stops. MCP: `pcsx2_recorder_br
 `pcsx2_recorder_start/status/stop/snapshot/add/remove` drive it; `pcsx2_recorder_info`, `pcsx2_recorder_read_memory
 {path, frame, address}` and `pcsx2_recorder_events {kind: calls|writes, match}` read a .rrec without touching the
 emulator (Node 24 zlib zstd).
+
+## Coverage scenarios (menus + every track)
+
+`python tools/memdiff/gen_scenarios.py` writes them into `scenarios/` (edit the generator, not the `.scn`):
+
+| scenario | covers |
+|---|---|
+| `menu_race_select` | 1 Player -> Race Selection, Single Race car select (browse, colour) / track preview (browse) / track records, Championship, Stunt Challenge, Showdown, Single Race Options (laps 3 -> 4 -> 3) |
+| `menu_options` | main-menu Difficulty / Power-Ups toggles, Game Options: Audio Options (music slider), Set Name, Load and Save (memory card screen, Password grid: unlock-all code), Clear Records (No), Rear-View, Controller Config |
+| `menu_extras` | 2 Players, Hall of Champs, Showcase list, then idle on the main menu until the attract demo (CPU-only race, ~60 s) and START back |
+| `race_ai_NN_<track>` | 15 tracks: unlock-all password, 1 Player -> Single Race -> default car -> track N (RIGHT x N), `#! mod ai_driver` = the game's CPU driver drives the human car on both sides, whole 3-lap race + results screen |
+
+All boot cold with the parity memory card (`#! memcard local/parity/memcard`, Continue) and poke the clock-seeded PRNG
+to the same state on both sides at the main menu (and at the track preview / race start, like `race_1p.scn`), so the
+menu carousel, the attract demo track and the race rosters match. One `dump` per screen after it settled; races dump
+at race start, +1/5/10/20/30 s, then every 30 s (frames from the native probe, `RACE_FRAMES`), at the end of the race,
+on the results screen and 10 s later. Navigation is checked on the native side with screenshots:
+`gen_scenarios.py --shots DIR` (menus with a `shot` + screen id `log` per dump) and `--probe DIR` (races without dumps,
+marks `race_start` / `race_over` -> `RACE_FRAMES`). Track list (track preview RIGHT presses): 0 True Grits, 1 Flip Out,
+2 Car Go, 3 So Refined, 4 Passing Through, 5 Sun Burn, 6 Falls Down, 7 The Gauntlet, 8 Touch and Go, 9 Surf and Turf,
+10 Coal Cuts, 11 Wild Kingdom, 12 Over Easy, 13 Outer Limits, 14 Circus Minimus (entry 15 wraps).
+Headers `#! max-frames N` / `#! timeout S` give the long race scenarios their own PS2 frame budget / native time limit.
+A race takes ~5-6 min of PCSX2 time (real-time speed) and ~20 dumps x 31 MiB per side.
 
 ## Gotchas
 
