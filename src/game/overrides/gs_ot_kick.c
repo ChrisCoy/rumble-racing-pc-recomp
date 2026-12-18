@@ -130,6 +130,10 @@ static void gs_update_cached_state(void) {
     if (gsc.mask_draw) gsc.skip = 0;
     const uint32_t fbw = (uint32_t)((gsx.frame[ctxt] >> 16) & 0x3Fu);
     gsc.x_scale = (fbw > 0u && fbw < 10u) ? (640.0f / (float)(fbw * 64u)) : 1.0f;
+    /* The silhouette mask RT is 1:1 buffer pixels at a fixed 512-px stride (the sampling quads use u = px/512).
+     * dyn_shadow sets FRAME.FBW = LOD width/64 (LODs 512x256, 256x256, 128x128, 64x64), so deriving x_scale from FBW
+     * stretched the far LODs 2x/4x/8x horizontally: AI-car shadows shifted sideways and jumped on LOD switches. */
+    if (gsc.mask_draw) gsc.x_scale = 640.0f / 512.0f;
     gsc.ox = gsx.ofx[ctxt] * (1.0f / 16.0f);
     gsc.oy = gsx.ofy[ctxt] * (1.0f / 16.0f);
     gsc.tme = (eff_prim >> 4) & 1;
