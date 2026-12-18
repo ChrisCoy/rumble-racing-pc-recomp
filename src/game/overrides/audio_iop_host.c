@@ -15,17 +15,6 @@
 #define AUDIO_SPEECH_ENABLED (*(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD9u))
 #define AUDIO_IOP_READY      (*(volatile int32_t *)(uintptr_t)(PS2_GP + 0x1FE8u))
 
-/* AUDIO.IRX reply status bytes (audio_poll_iop_reply copies reply data[8], [10], [13], [15] into $gp+0x1FD4, 0x1FD6,
- * 0x1FD9, 0x1FDB). PCSX2 shows the same values in every dump (boot frame 30, menus, races; memdiff #29):
- * 0x3B, 0x2A, 0x4B, 0x40. The game only tests 0x1FD6 (audio_get_music_enabled) and 0x1FD9
- * (audio_get_speech_enabled) for zero, so both stay nonzero like on the PS2. */
-static void rr_audio_store_iop_status(void) {
-    *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FD4u) = 0x3B;
-    AUDIO_MUSIC_ENABLED  = 0x2A;
-    AUDIO_SPEECH_ENABLED = 0x4B;
-    *(volatile uint8_t *)(uintptr_t)(PS2_GP + 0x1FDBu) = 0x40;
-}
-
 /* AUDIO.IRX answer to every command buffer (kind 5) transfer (memdiff #30, PCSX2 in all 9 sandbox_drive dumps):
  * the IOP DMAs a reply into the EE transfer buffer D_001F405C (s32 count of 0x40-B entries at +0x40, then status
  * bytes data[4..15]) and sends a SIF packet that audio_iop_sif_handler copies to D_001F3680 (state 3) when the
@@ -38,10 +27,12 @@ static void rr_audio_store_iop_status(void) {
 #define AUDIO_ACK_TABLE   ((volatile uint8_t *)(uintptr_t)(PS2_GP + 0x2990u)) /* D_001F4080, 8 x 0x40 */
 #define AUDIO_TX_TABLE    ((volatile uint8_t *)(uintptr_t)(PS2_GP + 0x3110u)) /* D_001F4800, 8 x 0x40 */
 
-/* PCSX2 is one reply ahead from boot: its first logged acks (frame 3) are slots 2 and 3 where the port acks 1 and 2,
- * and every later ack matches (scn ack30: 272/272 slots). AUDIO.IRX either sends one packet of its own at start or
- * numbers replies from 1; both give the same EE state from the first race frame on. */
-static uint32_t g_iop_reply_seq = 1;
+/* AUDIO.IRX answers audio_init's first command buffer twice (PCSX2 boot_menu f0001..f0032, memdiff #62): reply slot 0
+ * is consumed by audio_init's poll loop (ack slot 0), slot 1 arrives after it and stays pending (D_001F369C = 3,
+ * D_001F31DC = 1, IN_FLIGHT 0) until the first audio_flush poll acks it; replies then number 2, 3, ... one per
+ * command buffer, so the EE is one reply ahead of a single-answer model (scn ack30: 272/272 slots). */
+static uint32_t g_iop_reply_seq = 0;
+static int      g_iop_boot_second_reply;
 /* music chunks the IOP started since the last reply -> entries opcode 6 (audio_iop_music_ring_dec on the PS2; the
  * host poll does not dispatch them, the host ring count stays authoritative) */
 static int32_t  g_reply_music_prev = -1;
@@ -337,12 +328,42 @@ static void rr_audio_store_bank(uint8_t kind, const RrResNodeView *node) {
                 sz > 4 ? src[4] : 0, sz > 5 ? src[5] : 0, sz > 6 ? src[6] : 0, sz > 7 ? src[7] : 0);
     }
 
+    {
+        const char *dump_dir = getenv("RR_AUDIO_DUMP_BANKS");
+        if (dump_dir && dump_dir[0]) {
+            static const char *kKindName[3] = { "vkh", "vkb", "shd" };
+            char path[512];
+            /* Cshd param1 is always 1; name it after its bank id (+4) instead. */
+            uint32_t id = (kind == 2 && sz >= 6) ? *(const uint16_t *)(src + 4) : node->param1;
+            snprintf(path, sizeof(path), "%s/%s_%02x.bin", dump_dir, kKindName[kind], id);
+            FILE *f = fopen(path, "wb");
+            if (f) {
+                fwrite(src, 1, sz, f);
+                fclose(f);
+            }
+        }
+    }
+
+    /* AUDIO.IRX keeps one bank per slot, so a reload (every race / menu load re-sends MAIN.VKH,
+       the engine banks and the track bank) replaces the old copy. Appending instead filled the
+       64-entry table after ~2 loads and silently dropped later track banks. Cshd param1 is always
+       1, so Cshd banks are keyed by their bank id (+4). The reloaded bank moves to the end so the
+       newest-first searches keep preferring the most recent load. */
+    uint32_t key = (kind == 2 && sz >= 6) ? *(const uint16_t *)(src + 4) : node->param1;
+    for (int i = 0; i < g_num_banks; ++i) {
+        if (g_banks[i].kind == kind && g_banks[i].param1 == key) {
+            free(g_banks[i].data);
+            memmove(&g_banks[i], &g_banks[i + 1], (size_t)(g_num_banks - i - 1) * sizeof(g_banks[0]));
+            g_num_banks--;
+            break;
+        }
+    }
     if (g_num_banks >= RR_MAX_AUDIO_BANKS) return;
     uint8_t *copy = (uint8_t *)malloc(sz);
     if (!copy) return;
     memcpy(copy, src, sz);
     g_banks[g_num_banks].kind = kind;
-    g_banks[g_num_banks].param1 = node->param1;
+    g_banks[g_num_banks].param1 = key;
     g_banks[g_num_banks].size = sz;
     g_banks[g_num_banks].data = copy;
     g_num_banks++;
@@ -385,7 +406,7 @@ static void rr_audio_stop_tagged(int32_t tag) {
     voice_lock();
     for (int i = 0; i < RR_MAX_VOICES; ++i) {
         if (g_voices[i].active && g_voices[i].tag == tag) {
-            if (tag == RR_UI_PREVIEW_TAG || tag < 0) {
+            if (tag == RR_UI_PREVIEW_TAG || tag < 0 || (tag >= 1 && tag <= 64 /* 0x1C emitters */)) {
                 /* SPU2 Key-Off triggers hardware ADSR release rather than instant mute */
                 g_voices[i].releasing = 1;
                 g_voices[i].tag = 0;
@@ -524,48 +545,260 @@ static const RrAudioBank *rr_audio_find_bank(uint8_t kind, uint32_t param1) {
     return NULL;
 }
 
-static void rr_audio_play_sfx_ch(uint16_t sfx_id, int32_t tag, int force_loop, uint8_t vol_ch,
-                                 float pitch, float gain_l, float gain_r) {
+/* One AUDIO.IRX sound-table entry (60 B at IOP 0x14a90 + idx*0x3c), rebuilt from the Cshd
+ * entries (36 B) that name the sfx id. Per AUDIO.IRX 0x6bdc/0x7b8c/0x9d80, every Cshd entry
+ * whose id list (u16 x4 at +8) contains the sfx id adds one sample variant (max 8), and the
+ * first one supplies the 3D parameters: +0x10 min distance and +0x14 max distance (20.12),
+ * +0x18 linear rolloff (16.16 per 20.12 unit), +0x1c flags, +0x20 random pitch range (16.16). */
+#define RR_SFX_MAX_VARIANTS 8
+#define RR_SFX_MAX_ID       0x180
+
+typedef struct RrSfxInfo {
+    const uint8_t *variants[RR_SFX_MAX_VARIANTS];
+    int            num_variants;
+    uint16_t       bank_id;
+    int32_t        min_dist;  /* 20.12 */
+    int32_t        max_dist;  /* 20.12 */
+    int32_t        rolloff;   /* 16.16 */
+    uint32_t       flags;
+    int32_t        pitch_rand; /* 16.16 */
+} RrSfxInfo;
+
+/* Per-sfx round-robin variant cursor (sound table +0x21). */
+static uint8_t  g_sfx_variant_cursor[RR_SFX_MAX_ID];
+static uint32_t g_audio_rand_state = 0x1234567u;
+
+static uint32_t rr_audio_rand(void) {
+    g_audio_rand_state = g_audio_rand_state * 1664525u + 1013904223u;
+    return g_audio_rand_state;
+}
+
+static int rr_cshd_entry_has_id(const uint8_t *ent, uint16_t sfx_id) {
+    for (int k = 0; k < 4; ++k) {
+        uint16_t id = *(const uint16_t *)(ent + 8 + k * 2);
+        if (id != 0 && id == sfx_id) return 1;
+    }
+    return 0;
+}
+
+static int rr_audio_find_sfx(uint16_t sfx_id, RrSfxInfo *info) {
+    memset(info, 0, sizeof(*info));
     for (int b = g_num_banks - 1; b >= 0; --b) {
         if (g_banks[b].kind != 2 || g_banks[b].size < 12) continue;
         const uint8_t *cshd = g_banks[b].data;
-        uint16_t bank_id = *(const uint16_t *)(cshd + 4);
         uint16_t num_entries = *(const uint16_t *)(cshd + 6);
         uint32_t entries_off = *(const uint32_t *)(cshd + 8);
         for (uint16_t e = 0; e < num_entries; ++e) {
             uint32_t off = entries_off + (uint32_t)e * 36u;
             if (off + 36u > g_banks[b].size) break;
             const uint8_t *ent = cshd + off;
-            uint32_t ent_id = *(const uint32_t *)(ent + 8);
-            if (ent_id != (uint32_t)sfx_id) continue;
-
-            uint16_t sample_idx = *(const uint16_t *)(ent + 2);
-            const RrAudioBank *cvkh = rr_audio_find_bank(0, bank_id);
-            const RrAudioBank *cvkb = rr_audio_find_bank(1, bank_id);
-            if (!cvkh || !cvkb || cvkh->size < 0x10u + ((uint32_t)sample_idx + 1u) * 4u) return;
-
-            uint32_t desc_off = *(const uint32_t *)(cvkh->data + 0x10u + (uint32_t)sample_idx * 4u);
-            if (desc_off == 0 || desc_off + 24u > cvkh->size) return;
-            const uint8_t *desc = cvkh->data + desc_off;
-            uint32_t d20 = *(const uint32_t *)(desc + 20);
-            uint32_t vag_off = d20;
-            if (vag_off >= cvkb->size) return;
-            uint32_t num_samples = 0, loop_start = 0;
-            int vag_loops = 0;
-            int16_t *pcm = rr_decode_vag(cvkb->data + vag_off, cvkb->size - vag_off,
-                                         &num_samples, &loop_start, &vag_loops);
-            uint16_t spu_pitch = *(const uint16_t *)(desc + 0x12);
-            float src_rate = (spu_pitch > 0) ? ((float)spu_pitch * (48000.0f / 4096.0f)) : 22050.0f;
-            if (audio_trace_enabled()) {
-                fprintf(stderr, "[audio-play] sfx=%u bank=0x%x idx=%u pitch=0x%04x(%.0fHz) vag_off=0x%x samples=%u loop=%d tag=%d\n",
-                        (unsigned)sfx_id, (unsigned)bank_id, (unsigned)sample_idx,
-                        (unsigned)spu_pitch, src_rate,
-                        vag_off, num_samples, force_loop ? 1 : vag_loops, (int)tag);
+            if (!rr_cshd_entry_has_id(ent, sfx_id)) continue;
+            if (info->num_variants == 0) {
+                info->bank_id    = *(const uint16_t *)(cshd + 4);
+                info->min_dist   = *(const int32_t *)(ent + 0x10);
+                info->max_dist   = *(const int32_t *)(ent + 0x14);
+                info->rolloff    = *(const int32_t *)(ent + 0x18);
+                info->flags      = *(const uint32_t *)(ent + 0x1c);
+                info->pitch_rand = *(const int32_t *)(ent + 0x20);
             }
-            rr_audio_start_voice_ch(pcm, num_samples, loop_start,
-                                    force_loop ? 1 : vag_loops, tag, vol_ch,
-                                    src_rate, pitch, gain_l, gain_r);
-            return;
+            if (info->num_variants < RR_SFX_MAX_VARIANTS) {
+                info->variants[info->num_variants++] = ent;
+            }
+        }
+        if (info->num_variants > 0) return 1;
+    }
+    return 0;
+}
+
+/* AUDIO.IRX 0xa018 with variant=-1: a single variant always plays #0, otherwise the cursor
+ * advances first (so the first key-on plays variant #1) and wraps. */
+static const uint8_t *rr_audio_next_variant(uint16_t sfx_id, const RrSfxInfo *info) {
+    if (info->num_variants <= 1 || sfx_id >= RR_SFX_MAX_ID) {
+        if (sfx_id < RR_SFX_MAX_ID) g_sfx_variant_cursor[sfx_id] = 0;
+        return info->variants[0];
+    }
+    uint8_t idx = (uint8_t)(g_sfx_variant_cursor[sfx_id] + 1u);
+    if (idx >= info->num_variants) idx = 0;
+    g_sfx_variant_cursor[sfx_id] = idx;
+    return info->variants[idx];
+}
+
+static int rr_audio_play_sfx_variant(uint16_t sfx_id, const RrSfxInfo *info, int32_t tag, int force_loop,
+                                     uint8_t vol_ch, float pitch, float gain_l, float gain_r) {
+    const uint8_t *ent = rr_audio_next_variant(sfx_id, info);
+    uint16_t sample_idx = *(const uint16_t *)(ent + 2);
+    const RrAudioBank *cvkh = rr_audio_find_bank(0, info->bank_id);
+    const RrAudioBank *cvkb = rr_audio_find_bank(1, info->bank_id);
+    if (!cvkh || !cvkb || cvkh->size < 0x10u + ((uint32_t)sample_idx + 1u) * 4u) return 0;
+
+    uint32_t desc_off = *(const uint32_t *)(cvkh->data + 0x10u + (uint32_t)sample_idx * 4u);
+    if (desc_off == 0 || desc_off + 24u > cvkh->size) return 0;
+    const uint8_t *desc = cvkh->data + desc_off;
+    uint32_t vag_off = *(const uint32_t *)(desc + 20);
+    if (vag_off >= cvkb->size) return 0;
+    uint32_t num_samples = 0, loop_start = 0;
+    int vag_loops = 0;
+    int16_t *pcm = rr_decode_vag(cvkb->data + vag_off, cvkb->size - vag_off,
+                                 &num_samples, &loop_start, &vag_loops);
+    uint16_t spu_pitch = *(const uint16_t *)(desc + 0x12);
+    float src_rate = (spu_pitch > 0) ? ((float)spu_pitch * (48000.0f / 4096.0f)) : 22050.0f;
+    if (audio_trace_enabled()) {
+        fprintf(stderr, "[audio-play] sfx=%u bank=0x%x var=%u/%d idx=%u pitch=0x%04x(%.0fHz) vag_off=0x%x samples=%u loop=%d tag=%d\n",
+                (unsigned)sfx_id, (unsigned)info->bank_id,
+                (sfx_id < RR_SFX_MAX_ID) ? (unsigned)g_sfx_variant_cursor[sfx_id] : 0u, info->num_variants,
+                (unsigned)sample_idx, (unsigned)spu_pitch, src_rate,
+                vag_off, num_samples, force_loop ? 1 : vag_loops, (int)tag);
+    }
+    if (!pcm || num_samples == 0) {
+        free(pcm);
+        return 0;
+    }
+    rr_audio_start_voice_ch(pcm, num_samples, loop_start,
+                            force_loop ? 1 : vag_loops, tag, vol_ch,
+                            src_rate, pitch, gain_l, gain_r);
+    return 1;
+}
+
+static void rr_audio_play_sfx_ch(uint16_t sfx_id, int32_t tag, int force_loop, uint8_t vol_ch,
+                                 float pitch, float gain_l, float gain_r) {
+    RrSfxInfo info;
+    if (!rr_audio_find_sfx(sfx_id, &info)) return;
+    rr_audio_play_sfx_variant(sfx_id, &info, tag, force_loop, vol_ch, pitch, gain_l, gain_r);
+}
+
+/* --- 3D ambient emitters (cmd 0x1C), per AUDIO.IRX 0x6380 (dispatch), 0x66c8 (start),
+ * 0x67ec (update), 0x6878 (stop) and 0x6400 (per-tick key-on/volume update). ---
+ * The IOP owns the voice: while the emitter is in range, every tick either updates the live
+ * voice's L/R volume or, once the previous voice has ended (key-on callback 0x66ac clears the
+ * handle), keys on the NEXT variant. Nothing is force-looped: one-shot clips (e.g. sfx 229/233
+ * with 3-4 variants) chain through their variants, and VAGs with repeat flags (sfx 288) loop by
+ * themselves. Out of range (beyond the Cshd max distance) the voice is released. */
+#define RR_MAX_EMITTERS 64
+#define RR_EMITTER_TAG(ch) ((int32_t)(ch) + 1) /* 1..64; op 0x1A uses 0x10000+id */
+
+typedef struct RrEmitter {
+    int      active;
+    uint16_t sfx_id;
+    float    pos[3];
+    float    vol;
+    float    pitch;
+} RrEmitter;
+
+static RrEmitter g_emitters[RR_MAX_EMITTERS];
+static float     g_listener_col0[3] = { 1.0f, 0.0f, 0.0f }; /* listener matrix column 0 (IRX 0x56b4 x') */
+
+/* AUDIO.IRX 0x5d14 (distance volume) + 0x5ed4 (pan) + 0x6050 (L/R) for a single listener.
+ * Returns 0 when out of range. Gains are in mixer units (SPU volume / 0x7FFF, the same scale as
+ * the 0x1FFF -> 0.25 UI click); the SFX channel volume (g_ch_vol[1], IRX `master<<7`) is applied
+ * by the mixer. */
+static int rr_audio_irx_3d_gain(const RrSfxInfo *info, const float pos[3], float vol,
+                                float *out_l, float *out_r) {
+    float rel[3] = { pos[0] - g_listener_pos[0], pos[1] - g_listener_pos[1], pos[2] - g_listener_pos[2] };
+    float d = sqrtf(rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]);
+    float min_d = (float)info->min_dist * (1.0f / 4096.0f);
+    float max_d = (float)info->max_dist * (1.0f / 4096.0f);
+    float v;
+    if (d > max_d) {
+        v = 0.0f;
+    } else if (d <= min_d) {
+        v = 1.0f;
+    } else {
+        /* 0x10000 - ((d - min) [20.12] * rolloff [16.16] >> 16) */
+        v = 1.0f - (d - min_d) * (float)info->rolloff * (1.0f / 1048576.0f);
+    }
+    if (vol != 1.0f) v *= vol;
+    if (v <= 0.0f) {
+        *out_l = *out_r = 0.0f;
+        return 0;
+    }
+    float pan = 0.0f;
+    if (g_listener_has_mtx && d >= (2.0f / 4096.0f)) {
+        float x = rel[0] * g_listener_col0[0] + rel[1] * g_listener_col0[1] + rel[2] * g_listener_col0[2];
+        pan = -x / d;
+        if (pan < -1.0f) pan = -1.0f;
+        if (pan >  1.0f) pan =  1.0f;
+    }
+    const float base = v * (16256.0f / 32767.0f); /* (127 << 7) / 0x7FFF; master folded into g_ch_vol[1] */
+    *out_l = base * (1.0f - pan) * 0.5f;
+    *out_r = base * (1.0f + pan) * 0.5f;
+    return 1;
+}
+
+static void rr_emitter_stop(int ch) {
+    if (ch < 0 || ch >= RR_MAX_EMITTERS) return;
+    g_emitters[ch].active = 0;
+    rr_audio_stop_tagged(RR_EMITTER_TAG(ch));
+}
+
+static void rr_emitters_stop_all(void) {
+    for (int ch = 0; ch < RR_MAX_EMITTERS; ++ch) {
+        if (g_emitters[ch].active) rr_emitter_stop(ch);
+    }
+}
+
+static void rr_emitter_cmd(const uint8_t *pkt) {
+    int8_t subop = (int8_t)pkt[1];
+    if (subop == 2) {
+        rr_emitter_stop((int)(int8_t)pkt[4]);
+        return;
+    }
+    int ch = (int)pkt[4];
+    if (ch >= RR_MAX_EMITTERS) return;
+    RrEmitter *em = &g_emitters[ch];
+    float pos[3] = {
+        (float)(*(const int32_t *)(pkt + 0x08)) * (1.0f / 4096.0f),
+        (float)(*(const int32_t *)(pkt + 0x0C)) * (1.0f / 4096.0f),
+        (float)(*(const int32_t *)(pkt + 0x10)) * (1.0f / 4096.0f),
+    };
+    float vol = (float)(*(const int32_t *)(pkt + 0x14)) * (1.0f / 65536.0f);
+    float pitch = (float)(*(const int32_t *)(pkt + 0x18)) * (1.0f / 65536.0f);
+    if (subop == 0) {
+        uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
+        if (em->active) rr_audio_stop_tagged(RR_EMITTER_TAG(ch));
+        em->sfx_id = sfx_id;
+        memcpy(em->pos, pos, sizeof(pos));
+        em->vol = vol;
+        em->pitch = pitch;
+        /* 0x66c8: random detune in [-range, +range) from the sound table (+0x38). */
+        RrSfxInfo info;
+        if (rr_audio_find_sfx(sfx_id, &info) && info.pitch_rand > 0) {
+            uint32_t span = (uint32_t)info.pitch_rand * 2u;
+            int32_t det = (int32_t)(((uint64_t)span * rr_audio_rand()) >> 32) - info.pitch_rand;
+            em->pitch += (float)det * (1.0f / 65536.0f);
+        }
+        em->active = 1;
+        if (audio_trace_enabled()) {
+            fprintf(stderr, "[audio-emit] start ch=%d id=0x%x vol=%.3f pitch=%.3f\n", ch, sfx_id, vol, em->pitch);
+        }
+    } else if (subop == 1) {
+        /* 0x67ec: position always; volume/pitch only while a voice is keyed on. */
+        memcpy(em->pos, pos, sizeof(pos));
+        if (em->active && rr_audio_has_tagged(RR_EMITTER_TAG(ch))) {
+            em->vol = vol;
+            em->pitch = pitch;
+        }
+    }
+}
+
+static void rr_emitters_tick(void) {
+    for (int ch = 0; ch < RR_MAX_EMITTERS; ++ch) {
+        RrEmitter *em = &g_emitters[ch];
+        if (!em->active) continue;
+        int32_t tag = RR_EMITTER_TAG(ch);
+        RrSfxInfo info;
+        if (!rr_audio_find_sfx(em->sfx_id, &info)) {
+            rr_audio_stop_tagged(tag);
+            continue;
+        }
+        float gl = 0.0f, gr = 0.0f;
+        int audible = rr_audio_irx_3d_gain(&info, em->pos, em->vol, &gl, &gr);
+        int has_voice = rr_audio_has_tagged(tag);
+        if (!audible) {
+            if (has_voice) rr_audio_stop_tagged(tag);
+        } else if (has_voice) {
+            rr_audio_update_tagged(tag, em->pitch, gl, gr);
+        } else {
+            rr_audio_play_sfx_variant(em->sfx_id, &info, tag, 0, 1u, em->pitch, gl, gr);
         }
     }
 }
@@ -669,6 +902,10 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
         g_listener_right[0] = (float)(*(const int32_t *)(ls + 0x18)) * (1.0f / 65536.0f);
         g_listener_right[1] = (float)(*(const int32_t *)(ls + 0x1C)) * (1.0f / 65536.0f);
         g_listener_right[2] = (float)(*(const int32_t *)(ls + 0x20)) * (1.0f / 65536.0f);
+        /* AUDIO.IRX 0x5c28 copies the 3x3 at +0x18 row-major; 0x56b4 takes x' = rel . column 0. */
+        g_listener_col0[0] = (float)(*(const int32_t *)(ls + 0x18)) * (1.0f / 65536.0f);
+        g_listener_col0[1] = (float)(*(const int32_t *)(ls + 0x24)) * (1.0f / 65536.0f);
+        g_listener_col0[2] = (float)(*(const int32_t *)(ls + 0x30)) * (1.0f / 65536.0f);
         g_listener_has_mtx = 1;
     }
 
@@ -767,36 +1004,9 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             g_listener_pos[1] = (float)(*(const int32_t *)(pkt + 0x08)) * (1.0f / 4096.0f);
             g_listener_pos[2] = (float)(*(const int32_t *)(pkt + 0x0C)) * (1.0f / 4096.0f);
         } else if (op == 0x1C) {
-            if (g_world_paused) continue;
-            /* audio_cmd_3d_channel: subop 0=start, 1=update, 2=stop */
-            int8_t subop = (int8_t)pkt[1];
-            uint16_t sfx_id = *(const uint16_t *)(pkt + 2);
-            int32_t ch = *(const int32_t *)(pkt + 4);
-            int32_t tag = (ch >= 0) ? (ch + 1) : 1;
-            if (subop >= 2) {
-                rr_audio_stop_tagged(tag);
-            } else {
-                float x = (float)(*(const int32_t *)(pkt + 0x08)) * (1.0f / 4096.0f);
-                float y = (float)(*(const int32_t *)(pkt + 0x0C)) * (1.0f / 4096.0f);
-                float z = (float)(*(const int32_t *)(pkt + 0x10)) * (1.0f / 4096.0f);
-                float vol = (float)(*(const int32_t *)(pkt + 0x14)) * (1.0f / 65536.0f);
-                float pitch = (float)(*(const int32_t *)(pkt + 0x18)) * (1.0f / 65536.0f);
-                if (vol <= 0.0f) vol = 0.5f;
-                if (vol > 1.0f)  vol = 1.0f;
-                if (pitch <= 0.0f) pitch = 1.0f;
-                float gl = 0.0f, gr = 0.0f;
-                rr_audio_calc_3d_gain(x, y, z, vol * 0.12f, &gl, &gr);
-                if (audio_trace_enabled() && subop == 0) {
-                    fprintf(stderr, "[audio-sfx] op=1C start ch=%d id=0x%x vol=%.3f pitch=%.3f gain=%.3f/%.3f\n", ch,
-                            sfx_id, vol, pitch, gl, gr);
-                }
-                if (subop == 0) {
-                    g_stat_sfx_3d++;
-                    rr_audio_play_sfx_ex(sfx_id, tag, 1, pitch, gl, gr);
-                } else {
-                    rr_audio_update_tagged(tag, pitch, gl, gr);
-                }
-            }
+            /* audio_cmd_3d_channel: subop 0=start, 1=update, 2=stop. Emitter state is kept even
+               while paused (AUDIO.IRX only skips the 0x6400 tick); see rr_emitter_cmd. */
+            rr_emitter_cmd(pkt);
         } else if (op == 0x01) {
             g_music_ring.active = 1;
         } else if (op == 0x02) {
@@ -823,6 +1033,8 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             g_speech_ring.active = 0;
             g_speech_was_playing = 0;
         } else if (op == 0x11) {
+            /* AUDIO.IRX 0x93e8 -> 0x65e4: drops every 3D emitter */
+            rr_emitters_stop_all();
             rr_audio_stop_range(1, 0);
         } else if (op == 0x0F) {
             rr_audio_stop_range(0, 1);
@@ -838,6 +1050,9 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
                and suspend world/engine audio until op 0x04, while keeping UI SFX (op 0x21) active. */
             g_world_paused = 1;
             g_engine_preview_mode = 0;
+            /* AUDIO.IRX: op 0x05 (0x9edc(0)) removes all emitters via 0x6604(1); op 0x19
+               (0x9f64) only mutes them via 0x6604(0), so they key on again after op 0x04. */
+            if (op == 0x05) rr_emitters_stop_all();
             rr_audio_stop_all_voices();
             audio_iop_music_ring_reset();
             g_music_ring.active = 0;
@@ -845,6 +1060,10 @@ static void rr_audio_parse_cmd_buffer(const uint8_t *buf, uint32_t size) {
             g_speech_ring.active = 0;
             g_speech_was_playing = 0;
         }
+    }
+
+    if (!g_world_paused) {
+        rr_emitters_tick();
     }
 
     /* Per-frame car engine telemetry at buf+0xA40 (8 slots x 0x40 bytes) */
@@ -1139,11 +1358,15 @@ int32_t audio_iop_init(int32_t arg0, void *arg1) {
     AUDIO_IOP_READY = 1;
     AUDIO_XFER_IN_FLIGHT = 0;
     AUDIO_XFER_DONE = 1;
-    rr_audio_store_iop_status();
+    /* the status bytes ($gp+0x1FD0..0x1FDB) stay 0 until audio_init's poll consumes the first reply: audio_init's
+     * command buffer (0x2400C0+4) carries them as 0 on the PS2 */
+    g_iop_reply_seq = 0;
+    g_iop_boot_second_reply = 1;
     return 0;
 }
 
 int32_t audio_iop_shutdown(void) {
+    memset(g_emitters, 0, sizeof(g_emitters));
     for (int i = 0; i < RR_MAX_VOICES; ++i) {
         g_voices[i].active = 0;
         free(g_voices[i].pcm);
@@ -1214,6 +1437,12 @@ int32_t audio_poll_iop_reply(void) {
         ack[0x1C] = 3;
         *(volatile uint32_t *)ack = 0x40u;
         processed = 1;
+        if (g_iop_boot_second_reply) {
+            /* boot: the second answer to audio_init's command buffer lands after its poll loop (see g_iop_reply_seq) */
+            g_iop_boot_second_reply = 0;
+            AUDIO_XFER_DONE = 1;
+            rr_audio_iop_reply();
+        }
     }
     int speech_done = 0;
     voice_lock();
