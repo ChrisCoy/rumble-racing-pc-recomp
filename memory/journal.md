@@ -338,3 +338,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-19 | memdiff #124 | race_ai_08: fixed f3800 1-ulp: mask fx_emitter_spawn_particles:381 (sub.s 0x131990 guard bits, proven via PS2TR_MASK_ONLY); #123 had tested with stale build-32-trace; fnoracle --tol 0 f3800 all 8 bodies agree; race_over gap not re-run yet.
 2026-12-19 | memdiff #125 | race_ai_08: fnoracle --tol 0 f3820 4 bodies +0x920 1 ulp low = car_collide_resolve timer t-dt unmasked sub.s (mixed file) -> mask car_collide_resolve:51; all 8 bodies agree f3820.
 2026-12-19 | memdiff #126 | race_ai_08: fnoracle car_update_physics_tick --tol 0 f3830 + f3870 all 8 bodies agree (post #124/#125 masks); next = r08_bis --native-only dump check, then full scenario race_over gap.
+2026-12-19 | memdiff #126b | r08_bis --native-only: b3823 still 1918 ulp in 78 objs despite exact car tick -> drift source is outside car_update_physics_tick in f3794..f3823; next = r08_b2 bisect dumps.
