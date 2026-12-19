@@ -65,6 +65,8 @@ Concrete gotchas only. Verbatim pre-compaction: `memory/archive/lessons-2026-12-
 - DIFFER gone under `PS2TR_MASK_ADD=0` -> bisect `PS2TR_MASK_ONLY=lo-hi` (#84/#132); else complement `0-A,B-2000000` (#133). C++ fast path UNMASKED -> `PS2TR_PY_ONLY=1`; `PS2TR_MASK_HITS`.
 - `#! mod ai_driver` scns: callers of 0x17B0D8 throttle_steer jal (race_update_cars) differ on human car by construction; judge CPU cars (#135).
 
+- PCSX2 recorder `watch` on a body word (VU0 sqc2 target) FREEZES it in the PS2 capture (#157: r08_af/ag car-7 body vel + actor constant for 20 f, unwatched r08_ad moves) -> never trust PS2 state of watched qwords; capture values with `calls` dumps in a scn WITHOUT watches.
+
 ## Stale stack / heap
 - COPIED: seed PS2 values / 0x5EED000n env-gated in `build-32/legacy_src` + `--native-only`; only seeded words move => accept (#50/#95). CONSUMED: differs only build-32 vs -trace = host stale stack (#56); constant across PS2 dumps -> `fix_missing_stores` (`padNN[]` hides stores); changing = garbage, settle (#96); behaviour-changing -> `stale_rules.txt`.
 - Heap (#54): words before header / node data ptr = slack; heap_alloc 0x120E60 / heap_free 0x121230 / res_ready_enqueue 0x123BE0 find the differing free. Sysheap `FFFFFFFF` pairs = SDK thread stack (`sdk_words.txt`, #55); constant IOP words = IRX constant.
