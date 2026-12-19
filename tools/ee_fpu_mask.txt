@@ -23,6 +23,8 @@ cam_hover_update:~41-151
 render_obj_draw:59,64,69,204
 # vsub/vmul are VU0 (0x155B38/3C), the two adds FPU add.s 0x155B50/5C (#48; file had no @orig, census missed it)
 camera_depth_of_point:22
+# scale = (f20 + f22*rnd) - f21 (#123: entry +0x50/+0x1C 1 ulp low vs retail at f3799, race_ai_08)
+fx_emitter_spawn_particles:381
 # debug sandbox mod (src/mods/debug_sandbox/debug_mod.c + sandbox_map.h): PS2 = ee-gcc -msingle-float, no COP2 (#42)
 debug_mod
 # newlib __ieee754_logf (math_init_log2_table LUT, was host libm; #80)
