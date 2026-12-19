@@ -43,6 +43,10 @@ ai_update_car_steering:~98-104
 # Car-car ray/box hit: retail FPU add.s/sub.s 0x15101C..0x1513AC unmasked; COP2 only in the vu0_normalize prologue
 # 0x150EB4..0x150ED4 (lines 12-20). race_ai_08 phys_pair_resolve 0xE6EED8 1 ulp at f3799, MASK_ONLY bisect (#132)
 phys_ray_intersect_box:~12-20
+# Pair impulse: retail scalar add.s/adda.s/madd.s 0x14FF5C..0x150800 (restitution, effMass sum, dots, rsqrt/sqrt sums,
+# 0.25+0.75x, |x|*0.5+0.5) unmasked; VU0 = contact vel/relVel (80-95), tangent (194-197/290-293), impulse (221-224/317-320).
+# race_ai_08 phys_pair_resolve 0xE6EF00.. 1-2 ulp at f3801; complement MASK_ONLY bisect -> 0x150000..0x150800 (#133)
+phys_body_integrate_forces:~80-95,194-197,221-224,290-293,317-320
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (210 files)
 __ieee754_rem_pio2f
