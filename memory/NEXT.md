@@ -10,7 +10,7 @@ Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in
 - **Build (`build-32`, i686 llvm-mingw, `RelWithDebInfo -O2`, `-fwrapv -frounding-math` on `rr_game_legacy`, `-O3 -msse2 -mfpmath=sse` on 4 hot overrides):** 1,481 legacy sources, **463 stubs**, **13/13 ctest**. After changing `legacy_sources32.txt`/`legacy_exclude.txt`: `RR_NM=<CMAKE_NM> RR_SYM_PREFIX=_ python tools/gen_link_support.py build-32/librr_game_legacy.a src/game/generated32`.
 - **Real game:** boot -> memcard -> EAGAMES/INTRO.FLM -> Main Menu -> Car/Track Select -> 1P/2P race (HUD, audio, pause/quit, replay) -> finish -> results -> save/reload -> RACE SELECTION, **0 faults**; windowed 1P ~60 FPS (VU1 AOT).
 - **Headless recipes** (always `RR_MC_DIR=D:\projetos\rumble-racing-recomp\local\memcard_empty`, `RR_DISC_DIR=D:\projetos\rumble-racing-recomp\ps2gamefiles\extracted`; fast: `RR_NO_AUDIO=1 RR_STUB_QUIET=1`):
-  - **1P SE1:** `RR_MAX_FRAMES=820 RR_INPUT_SCRIPT="120:cross,260:cross,320:cross,380:cross,520:left,550:left,580:left,620:cross,680:cross,740:cross"`
+  - **1P SE1:** `RR_SCENARIO=tools/parity/scenarios/race_1p.scn RR_PARITY_OUT=<dir> RR_MC_DIR=...\local\parity\memcard` (the old 820-frame `RR_INPUT_SCRIPT` with 3x `left` now stops on a LOCKED car at Car Select, 2026-12-19).
   - **2P SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Fault addrs: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (`llvm-nm` on PATH).
 
