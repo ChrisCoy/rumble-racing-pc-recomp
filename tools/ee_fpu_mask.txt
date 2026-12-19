@@ -29,6 +29,9 @@ debug_mod
 __ieee754_logf
 # 0x1CA070 has no COP2 ops (census listed it as mixed): every add/sub is FPU add.s/sub.s (minimap vertices, #81)
 minimap_build_track_geometry
+# particle scale (f20 + f22*rnd) - f21: FPU add.s 0x13198C + sub.s 0x131990 (the sub's guard bits = race_ai_08 1-ulp
+# E98C00+0x1C/+0x50 at f3800; ps2tr PS2TR_MASK_ONLY without 0x131990 reproduces native, #124)
+fx_emitter_spawn_particles:381
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (210 files)
 __ieee754_rem_pio2f
