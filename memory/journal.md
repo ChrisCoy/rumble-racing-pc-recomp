@@ -339,3 +339,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 2026-12-19 | memdiff #125 | race_ai_08: fnoracle --tol 0 f3820 4 bodies +0x920 1 ulp low = car_collide_resolve timer t-dt unmasked sub.s (mixed file) -> mask car_collide_resolve:51; all 8 bodies agree f3820.
 2026-12-19 | memdiff #126 | race_ai_08: fnoracle car_update_physics_tick --tol 0 f3830 + f3870 all 8 bodies agree (post #124/#125 masks); next = r08_bis --native-only dump check, then full scenario race_over gap.
 2026-12-19 | memdiff #126b | r08_bis --native-only: b3823 still 1918 ulp in 78 objs despite exact car tick -> drift source is outside car_update_physics_tick in f3794..f3823; next = r08_b2 bisect dumps.
+2026-12-19 | memdiff #126c | r08_b2 bisect: b3800 already 897 ulp; earliest lead = `*D_001F245C` 0x97ADE8 (31 ulp, differs since f3794) + lighting blk@00F42CD0; next = watch 0x97ADE8 + watchcmp.
