@@ -37,6 +37,9 @@ fx_emitter_spawn_particles:381
 # spin yaw obj+0x168 += dt*rate*2pi, wrap -= 2pi (unmasked add.s/sub.s accumulate +4 ulp per turn: race_ai_08
 # `*D_001F245C` 0x97ADE8 31 ulp at f3800, watch r08_y #127)
 actor_traffic_update:39,42,45
+# AI steering target ai[0]/ai[2] (+off, + v*scale): retail FPU add.s 0x179914/0x179918 etc. unmasked; VU0 ops only in
+# the 0x179298..0x17932C normalize (lines 98-104). race_ai_08 0xF42C28 1 ulp at f3798, fnoracle DIFFER (#130)
+ai_update_car_steering:~98-104
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (210 files)
 __ieee754_rem_pio2f

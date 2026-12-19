@@ -23,7 +23,7 @@ Concrete gotchas only. Verbatim pre-compaction: `memory/archive/lessons-2026-12-
 ## EE FPU exactness
 - mul/add RZ, div/sqrt RN: MXCSR RZ+FTZ+DAZ (`ee_fpu.c`); `ee_fpu_cc.py` brackets div/sqrt/double to RN. `(s32)(k*angle)` flips -> `ps2_mul_s`/`ps2_cvt_w_s`. div.s x/0 = +-MAX (`ps2_div_s` + `fix_ee_div_zero`; native 0xFFC00000 = this). `-frounding-math` stops clang RN folding.
 - PCSX2 add/sub masks smaller operand's low `expdiff-1` bits (unmasked `x -= dt` drifts 1 ulp/frame). `tools/ee_fpu_mask.txt`: whole files w/o COP2; mixed FPU/VU0 = line lists / `stem:~A-B` (COP1 op 0x11 fmt 0x10 funct 0/1/0x18/0x1c vs COP2 op 0x12; `local/fpuops.py`). Delete .obj after edits. ps2tr `PS2TR_MASK_ADD=0`/`MASK_ONLY`/`MASK_HITS`; C++ fast path UNMASKED -> `PS2TR_PY_ONLY=1`.
-- Plain `a.x += b.x` can be VU0 `vadd` (#46) and "mixed" census can be wrong: confirm COP2 via `ps2tr.binary.original_insns` per pc before line-masking (#81/#82). Census `ee_fpu_mask_gen.py` maps files w/o `@orig` via function_map `path`; rerun after adding decomp files.
+- Plain `a.x += b.x` can be VU0 `vadd` (#46) and "mixed" census can be wrong: confirm COP2 via `ps2tr.binary.original_insns` per pc before line-masking (#81/#82). Census `ee_fpu_mask_gen.py` maps files w/o `@orig` via function_map `path`; rerun after adding decomp files. A "mixed" file is UNMASKED except listed lines: when COP2 ops sit in one block (scan raw words `w>>26==0x12` of `original_code`), use `stem:~A-B` for that block's C lines (ai_update_car_steering #130).
 - Native mods are EE code (ee_fpu_cc + `debug_mod` mask; launcher matches ABSOLUTE `/src/mods/<x>/`, `/legacy_src/`).
 - Host libm ulps NOT benign: newlib float libm `src/sdk/libm` (`_EE_LIBM`, logf #80); still host: asinf/acosf/fmodf/expf/sqrtf.
 
