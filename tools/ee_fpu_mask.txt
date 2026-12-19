@@ -294,3 +294,6 @@ ui_text_draw_wrapped
 #   track_collide_obb_terrain track_find_nearest_sector track_grid_raycast_walls track_light_grid_sample track_raycast_walls track_render_env_passes
 #   track_render_world
 # --- end auto ---
+# particle size (src+0x10 + src+0x14*2*rnd) - src+0x14 (same as fx_emitter_spawn_particles:381): race_ai_08 car 7
+# f3925 fnoracle fx_obj_emit_particle on F82580 DIFFER dst+0x1C/+0x50 1 ulp low (via car_update_fx, #167)
+fx_obj_emit_particle:168
