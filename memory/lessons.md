@@ -23,6 +23,7 @@ Concrete gotchas only. Verbatim pre-compaction: `memory/archive/lessons-2026-12-
 ## EE FPU exactness
 - mul/add RZ, div/sqrt RN: MXCSR RZ+FTZ+DAZ (`ee_fpu.c`); `ee_fpu_cc.py` brackets div/sqrt/double to RN. `(s32)(k*angle)` -> `ps2_mul_s`/`ps2_cvt_w_s`. div.s x/0 = +-MAX (`ps2_div_s` + `fix_ee_div_zero`; 0xFFC00000). `-frounding-math` stops RN folding. VU0 `vrsqrt`/`vdiv` CHOP: `1.0f/sqrtf` over COP2 normalize -> `ps2_rsqrtf_rz` (#128).
 - PCSX2 add/sub masks smaller operand's low `expdiff-1` bits (`x -= dt` drifts 1 ulp/frame). `tools/ee_fpu_mask.txt`: whole files w/o COP2; mixed files UNMASKED except listed lines / `stem:~A-B`. COP2 = raw word `w>>26==0x12` (`local/fpuops.py`); `a.x += b.x` may be VU0 `vadd`, census "mixed" can be wrong: confirm per pc via `ps2tr.binary.original_insns` (#46/#81/#130). Rerun `ee_fpu_mask_gen.py` after new decomp files. Mask edit rebuilds ~1500 objs (~3 min/dir).
+- Mixed (VU0) files are unmasked by default: a 1-ulp float accumulator diff -> simulate the writer with the mask model from a common dump before editing ee_fpu_mask.txt (fx_ribbon_push_point #140). Native-only watch of a NEW scratch scn: call `run.native()` directly (run.py refuses w/o PS2 ref). `calls` scns run build-32-trace: rebuild `--target rr_game` there (its test exes fail to link, cyg_profile).
 - Native mods are EE code (ee_fpu_cc + `debug_mod` mask; launcher matches ABSOLUTE `/src/mods/<x>/`, `/legacy_src/`).
 - Host libm ulps NOT benign: newlib float `src/sdk/libm` (`_EE_LIBM`, logf #80); still host: asinf/acosf/fmodf/expf/sqrtf.
 

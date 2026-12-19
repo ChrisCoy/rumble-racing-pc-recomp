@@ -13,6 +13,7 @@ math_mat3_rotate_vec:6,22-24
 math_build_screen_mtx:28-30
 fx_particle_sim_update:~24-48,154-156,271-274
 track_raycast_walls:~120
+fx_ribbon_push_point:21,27
 race_spawn_starting_grid:153,154,158,159,162,163
 car_sample_wheel_ground:98,101,109,110
 # FPU sub.s timer -= dt at self+0x920 (fnoracle car_update_physics_tick --tol 0 f3820: 4 bodies 1 ulp low, #125)
