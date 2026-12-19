@@ -59,6 +59,7 @@ Concrete gotchas only. Verbatim pre-compaction: `memory/archive/lessons-2026-12-
 - Pair by FRAME: PS2 `<fn>_<k>.bin` k from the `calls` line; PS2 calls.csv F+1 = native `<fn>_<F>_<idx>.lcr`, idx over whole run (f3800 = _00.._07). Check counters D_00245C98 / 0x24A11C / D_001F22B8 match; other scratch runs can be 40 vsyncs off (#148/#149/#154).
 
 ## fnoracle
+- fnoracle "0 call dump(s)" for a late frame: check `[scenario] finished at frame=` in local/memdiff/oracle/<scn>/stderr.log - scratch scenarios end at their last dump; extend with `wait N` (#162). A call-seq DIFFER that only changes the dot depth of the same callee (track_tri_height_normal) with 0 words differ is an inlining artifact.
 - ALWAYS `--tol 0`. Compares RAM words + call trees, NOT float returns (#90); no-arg/heap-ptr fns compare few words (#119). Runs on NATIVE inputs: 'agree' doesn't clear a dump diff -> watch earliest differing word (#134); big fn agrees -> check helpers.
 - `inputs` valid only if its native run = the memdiff run (check one word vs `runs/<scn>/native/dumps`); applies `#!` headers (#139). `run` OVERWRITES `local/memdiff/oracle/<scn>/`. `inputs NATIVE.lcr PS2_CALLDUMP.bin` -> patch-bisect PS2 words; `read_lcr` pages vs calldump (offset addr-BASE). Surviving 1-ulp: diff (b-a)/t rate fields (#91).
 - Host-stack ptr args fail ("unmapped 0x0245xxxx", #131); LCR3 = 4 int args (#132). Never load retail ELF above `text_end()`. `--max` (default 4) caps TOTAL calls: per-car `--max 8 --frames F:F` (~30 s); no F+1 dumps if scn ends at F (#118).
