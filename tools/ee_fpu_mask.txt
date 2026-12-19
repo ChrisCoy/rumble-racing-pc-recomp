@@ -34,6 +34,9 @@ minimap_build_track_geometry
 # particle scale (f20 + f22*rnd) - f21: FPU add.s 0x13198C + sub.s 0x131990 (the sub's guard bits = race_ai_08 1-ulp
 # E98C00+0x1C/+0x50 at f3800; ps2tr PS2TR_MASK_ONLY without 0x131990 reproduces native, #124)
 fx_emitter_spawn_particles:381
+# spin yaw obj+0x168 += dt*rate*2pi, wrap -= 2pi (unmasked add.s/sub.s accumulate +4 ulp per turn: race_ai_08
+# `*D_001F245C` 0x97ADE8 31 ulp at f3800, watch r08_y #127)
+actor_traffic_update:39,42,45
 # --- auto (ee_fpu_mask_gen.py) ---
 # whole file: FPU add-class ops and no COP2 macro ops in the original (210 files)
 __ieee754_rem_pio2f
