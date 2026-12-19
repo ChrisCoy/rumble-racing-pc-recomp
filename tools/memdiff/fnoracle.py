@@ -263,6 +263,12 @@ def run_native(scn: str, env_extra: dict, out: Path, mod: str | None, timeout: f
     mods = mod or (",".join(hdrs["mod"]) if "mod" in hdrs else None)
     if mods:
         env["RR_MOD"] = mods
+    if mods and "ai_driver" in mods:
+        # The interpreter runs the UNPATCHED retail ELF: the ai_driver RAM stub (jal at 0x17B0D8 -> human-car AI pass)
+        # is absent, so race_update_cars (and its callers) show an extra native path_lookahead/steering/throttle_steer
+        # and human-car words (car 0x952E00, its AI/body ~0xF95000..0xF98000, 0x10DC...) as DIFFER. Not a port bug.
+        print("[fnoracle] WARNING: mod ai_driver - functions that reach ai_update_car_throttle_steer via 0x17B0D8 "
+              "(race_update_cars and up) differ on the human car by construction; judge only CPU-car words", flush=True)
     env.update(env_extra)
     with open(out / "stderr.log", "w") as log:
         rc = subprocess.run([str(TRACE_EXE)], env=env, stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO),
