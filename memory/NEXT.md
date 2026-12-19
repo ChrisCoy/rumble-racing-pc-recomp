@@ -1,6 +1,6 @@
 # NEXT (keep < ~80 lines: overwrite State / Last Step each iter; history in memory/journal.md and memory/archive/)
 
-**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-18-iter112.md` (older `NEXT-*` in same dir).
+**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-19-iter136.md` (older `NEXT-*` in same dir).
 **Mode:** UNATTENDED via `tools/agent_loop/run.py` / `run_gemini.py`: one "Next" item per iteration, re-run `rr_game.exe`, update State / Last Step + Next. Memdiff queue: `memory/MEMDIFF.md`; parity queue: `memory/PARITY.md`.
 
 ## Direction (2026-12-05)
@@ -14,9 +14,9 @@ Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in
   - **2P SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Fault addrs: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (`llvm-nm` on PATH).
 
-## Last Step (2026-12-10..16)
-- Memdiff #10–#82 (`memory/MEMDIFF.md`, journal): newlib libm (logf #80), `-frounding-math`, HAL side effects, deterministic audio/memcard/pad, EE add/sub masking (#81 minimap, #82 grid spawn), stale-stack/heap settled; movies stay host FFmpeg (#72). Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait; menu_extras ulp drift from demo car spawn frame 3963 (#79).
-- Earlier (12-08/09): mods (`RR_MOD=sandbox,ai_driver`, `RR_CTL_PORT`), A/B `run_ab.py` (full1 46/6/3/1), power-up/shadow/PRNG/GS fixes.
+## Last Step (2026-12-17..19, memdiff #112–#135)
+- race_ai_08 drift chase: add/sub mask fixes (fx_emitter_spawn_particles, car_collide_resolve, actor_traffic_update, ai_update_car_steering, phys_ray_intersect_box, phys_body_integrate_forces), chopped vrsqrt (track_light_grid_sample #128); #134 lead = fnoracle false positive (#135). See `memory/MEMDIFF.md`.
+- Earlier (12-10..16): memdiff #10–#111 (newlib libm, `-frounding-math`, HAL side effects, deterministic audio/memcard/pad); movies stay host FFmpeg (#72). Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait; menu_extras ulp drift from demo car spawn frame 3963 (#79).
 
 ## Next
 -1. **PS2-reference checks for power-up/shadow fixes (native-only verified):** record PS2 refs (retail `tools/parity/run.py` and/or `SLUS_201.74.modded` via `tools/sandbox/run_ab.py`) and compare:
@@ -37,4 +37,4 @@ Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in
 3. (optional N5/M7) GLSL shaders for hot VU1 microprograms, or M7 (Emscripten/WASM, multiplayer, alt backends).
 
 ## Open Notes
-- Revisit with the oracle (`ps2-decomp/ps2tr/`, PCSX2, `tools/memdiff`) for subtle camera/rendering/physics parity diffs (race_1p car settle offset still open; MXCSR ruled out).
+- Revisit with the oracle (`ps2-decomp/ps2tr/`, PCSX2, `tools/memdiff`) for subtle camera/rendering/physics parity diffs (race_1p car settle offset still open; MXCSR ruled out). race_ai_08 drift queue continues in `memory/MEMDIFF.md`.
