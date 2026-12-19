@@ -1,7 +1,7 @@
 # NEXT (keep < ~80 lines: overwrite State / Last Step each iter; history in memory/journal.md and memory/archive/)
 
-**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-19-iter136.md` (older `NEXT-*` in same dir).
-**Mode:** UNATTENDED via `tools/agent_loop/run.py` / `run_gemini.py`: one "Next" item per iteration, re-run `rr_game.exe`, update State / Last Step + Next. Memdiff queue: `memory/MEMDIFF.md`; parity queue: `memory/PARITY.md`.
+**Phase:** N5 — Playable (N1–N4 complete). Verbatim pre-compaction: `memory/archive/NEXT-2026-12-19-iter156.md` (older `NEXT-*` in same dir).
+**Mode:** UNATTENDED via `tools/agent_loop/run.py` / `run_gemini.py`: one "Next" item per iteration, re-run `rr_game.exe`, update State / Last Step + Next. Queues: `memory/MEMDIFF.md` (memdiff), `memory/PARITY.md` (parity).
 
 ## Direction (2026-12-05)
 Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in `build-32` on the `rr_compat` identity arena, rendering via the GS backend (`gs_ot_kick.c`, `vu1_exec.c`, `gs_load_image.c`, `ipu_decode_image.c` -> `src/platform/`). Do NOT extend frozen scaffolding (`rr_legacy_exp --race/--view`, CSV replay, auto-steer, viewer feeds).
@@ -14,9 +14,10 @@ Run the REAL game (`game_main` -> `engine_init` -> `game_main_loop`) natively in
   - **2P SE1:** `120:cross,260:cross,360:down,400:cross,460:cross` then P1/P2 (`p2:` prefix) `left` + `cross` at `540..660`.
   - Fault addrs: `python tools/resolve_addrs.py build-32/rr_game.exe <log>` (`llvm-nm` on PATH).
 
-## Last Step (2026-12-17..19, memdiff #112–#135)
-- race_ai_08 drift chase: add/sub mask fixes (fx_emitter_spawn_particles, car_collide_resolve, actor_traffic_update, ai_update_car_steering, phys_ray_intersect_box, phys_body_integrate_forces), chopped vrsqrt (track_light_grid_sample #128); #134 lead = fnoracle false positive (#135). See `memory/MEMDIFF.md`.
-- Earlier (12-10..16): memdiff #10–#111 (newlib libm, `-frounding-math`, HAL side effects, deterministic audio/memcard/pad); movies stay host FFmpeg (#72). Open: tick/frame counters + field latch off by the 14-vsync shorter native load wait; menu_extras ulp drift from demo car spawn frame 3963 (#79).
+## Last Step (2026-12-17..19, memdiff #112–#155)
+- race_ai_08 drift chase: add/sub mask fixes (fx_emitter, car_collide_resolve, actor_traffic_update, ai_update_car_steering, phys_ray_intersect_box, phys_body_integrate_forces, fx_ribbon #140, ai_vehicle_follow_path #141, ai_path_init_segment #147), vrsqrt chop (#128), race_update_cars vmulx chop (#150).
+- #151–#155: car-7 vel z 0xE99C28 / actor 0x953760 lead; native == ps2tr for f3799 car update (#154); PS2 r08_af/ag hold car-7 frozen while native + PS2 r08_ad move (#155) -> PS2 captures disagree, not a native bug. See `memory/MEMDIFF.md`.
+- Open (#10–#111 era): counters + field latch off by 14-vsync shorter native load; menu_extras ulp drift from demo car spawn f3963 (#79).
 
 ## Next
 -1. **PS2-reference checks for power-up/shadow fixes (native-only verified):** record PS2 refs (retail `tools/parity/run.py` and/or `SLUS_201.74.modded` via `tools/sandbox/run_ab.py`) and compare:
