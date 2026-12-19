@@ -41,6 +41,9 @@ actor_traffic_update:39,42,45
 # AI path segment dir = next - curr waypoint, len = sqrt(dx^2+dy^2+dz^2): scalar FPU sub.s/add.s unmasked in a mixed
 # file -> s+0x1A4 dir y 1 ulp (race_ai_08 0x97AE24 at r0000; watch r08_r + fnoracle DIFFER f3485, #141)
 ai_vehicle_follow_path:89,90,91,97
+# traffic spawn yaw/pitch = atanf(dx/dz) +- pi (expdiff 5: PCSX2 drops atan's low 4 bits): unmasked -> 0x97B204/B208
+# 40431F3C vs PS2 3D at spawn f3485, the race_ai_08 drift root (#145-#147; rounding sim: mul/div cannot give 3C)
+ai_path_init_segment:132,134,162,164
 # AI steering target ai[0]/ai[2] (+off, + v*scale): retail FPU add.s 0x179914/0x179918 etc. unmasked; VU0 ops only in
 # the 0x179298..0x17932C normalize (lines 98-104). race_ai_08 0xF42C28 1 ulp at f3798, fnoracle DIFFER (#130)
 ai_update_car_steering:~98-104
