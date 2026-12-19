@@ -383,3 +383,4 @@ Format: `YYYY-MM-DD | phase | what was done | commit | next`. One entry per sess
 - 2026-12-19 memdiff #168: race_ai_08 car 7 f3925 last 1-ulp word (body+0x68) = car_update_physics_tick VU0 velocity-removal in RN C; chop helpers -> fnoracle physics_tick 0 differ all cars. Scenario re-run pending.
 2026-12-19 | memdiff #169 | race_ai_08 --native-only after #168 chop fix: first car gap >0.01 f4270 -> f4872, >10 f6711 -> f12665, r010s game objects 57 -> 36; heap first move still r060s; next: narrow f4872
 - #170 memdiff: race_ai_08 fnoracle car_update_physics_tick f4860-4861 0 differ on all 8 cars (call-seq diff = native extra depth only) -> drift is upstream of physics_tick; next: calltrace + controller/AI fnoracle.
+- #171 memdiff: race_ai_08 fnoracle ai_update_car_steering f4860-4861 0 differ all cars; phys_pairs_solve_all has no ptr args (0 words, fnoracle blind); next: physics_tick f4866:4868.
