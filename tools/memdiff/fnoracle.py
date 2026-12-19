@@ -165,6 +165,16 @@ _TEXT_END: int | None = None
 def interp_run(hdr, before: bytes, elf: bytes, keep: set[int]):
     import oracle_lockstep as ol
     m, ram, sp = ol.make_machine(hdr, before, elf)
+    # pointer args into the HOST stack (native caller's locals, e.g. ai_find_nearest_cars' out-params 0x07F7FDxx,
+    # phys_body_add_force's vector) are outside the 32 MB arena -> the interpreter faulted ("write to unmapped
+    # address"). Redirect each to a zeroed 0x40-byte scratch slot in [sp, sp+0x100) (compare() skips that window):
+    # out-params then run and everything else is compared; IN-params read zeros there, so a DIFFER of such a call
+    # is only meaningful if the pointee is pure output (memdiff #132).
+    for i in range(hdr[12]):
+        v = hdr[6 + i]
+        if 0x02000000 <= v < 0x10000000:
+            print(f"   note: a{i} = host-stack ptr {v:08X} -> scratch {sp + 0x40 * i:08X} (zeroed, not compared)")
+            m.w32(4 + i, sp + 0x40 * i + (v & 0xF))
     # put the captured .data back (the native arena holds host data over .text, so only above text_end; pages the
     # sparse capture left out were all zero natively -> keep the ELF bytes there)
     lo, hi = text_end(), max(a + len(d) for a, d in ol.exec_sections(elf))
