@@ -6,7 +6,7 @@
 # Lines are lines of the generated build-*/legacy_src file (what the compiler sees); find the original pc of an add
 # whose masking matters with ps2tr (PS2TR_MASK_LOG, see ps2-decomp/ps2tr/r5900.py) and map it to the C line.
 # Manual section (mixed FPU + VU0 functions):
-car_update_physics_tick:~463,486-489
+car_update_physics_tick:~17,478,501-504
 car_update_chassis_physics:~59-229
 car_update_drivetrain:~14-121
 math_mat3_rotate_vec:6,22-24
