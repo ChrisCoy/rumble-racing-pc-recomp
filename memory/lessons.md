@@ -62,6 +62,7 @@ Concrete gotchas only. Verbatim pre-compaction: `memory/archive/lessons-2026-12-
 - Recorder: dumps lag 2-3 frames, arm at frame 3; PS2 memcheck misses DMA; PS2 `watch` drops stores, logs stale/SQC2-garbage values, `sq` = one word (#95/#127/#129) -> trust native watch.csv (max 4/run) + writers, PS2 values from dumps. rc=1 only from recorder_stop -> write ps2/ok.json by hand. Load-frame 'writer sequence differs' = noise (#98).
 - capstone misdecodes lq/sq/lqc2/sqc2 -> `ps2tr.binary.disasm`. CRT printf vs Python %-format round floats differently: compare raw words (#114).
 - Drift chase (#122): scratch scn of full dumps (`wait N; dump bF`, ~3 min) -> last bit-exact dump -> fnoracle per-car fn right after.
+- fnoracle `inputs` is only valid if its native run = the memdiff run: check one known word (lcr vs `runs/<scn>/native/dumps`) first. #139: fnoracle ignored `#! rand-seeds` (now applied) -> different race. A `calls` scn whose text is unchanged reuses the cached PS2 ref and DROPS calldumps: change the text (comment line) + `RR_PS2_CALL_DUMP=N` to recapture.
 
 ## fnoracle
 - ALWAYS `--tol 0`. Compares RAM words + call trees, NOT float returns (#90); no-arg / heap-ptr fns compare few words (#119). Runs on NATIVE inputs: 'agree' doesn't clear a dump diff -> watch earliest differing word for frame/writer first (#134); big fn agrees -> check helpers.

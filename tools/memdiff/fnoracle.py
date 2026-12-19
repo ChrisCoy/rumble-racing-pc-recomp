@@ -260,6 +260,14 @@ def run_native(scn: str, env_extra: dict, out: Path, mod: str | None, timeout: f
                 "RR_STUB_QUIET": "1", "RR_GAME_SECONDS": str(int(timeout)), "RR_NO_AUDIO": "1",
                 "RR_DETERMINISTIC": "1",
                 "RR_SCENARIO": str(Path(scn).resolve()), "RR_PARITY_OUT": str(out / "scn")})
+    # Same determinism headers as run.py native() (memdiff #139: without rand-seeds the race_ai captures came from a
+    # different race than the memdiff run, so `inputs` vs PS2 calldumps compared unrelated states).
+    if "field-phase" in hdrs:
+        env["RR_DET_FIELD_PHASE"] = (hdrs["field-phase"] or ["1"])[0]
+    if "rand-seeds" in hdrs:
+        env["RR_DET_RAND_SEEDS"] = (hdrs["rand-seeds"] or [""])[0]
+    if "music-lag" in hdrs:
+        env["RR_DET_MUSIC_LAG"] = (hdrs["music-lag"] or ["0"])[0]
     mods = mod or (",".join(hdrs["mod"]) if "mod" in hdrs else None)
     if mods:
         env["RR_MOD"] = mods
